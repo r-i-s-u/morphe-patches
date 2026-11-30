@@ -1,3 +1,9 @@
+## [2.1.0](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.0...v2.1.0) (2026-11-30)
+
+### ✨ New Features
+
+* Add experimental Built-in GmsCore patch ([1eeddd6](https://github.com/r-i-s-u/morphe-patches/commit/1eeddd621f34e913dd207ffcf36a03e5b8c567c9))
+
 ## [2.0.0](https://github.com/r-i-s-u/morphe-patches/compare/v1.36.0...v2.0.0) (2026-11-04)
 
 ### ⚠ BREAKING CHANGES
