@@ -15,6 +15,7 @@ import app.morphe.extension.shared.Logger;
 
 /**
  * Receives the GCM/FCM register and unregister intents that the app would normally send to GmsCore.
+ * The service is declared in the manifest by the "Built-in GmsCore" patch.
  * <p>
  * Phase 1: only logs the received action and extra keys, to verify the redirect works.
  * Checkin, the MCS connection and the registration reply are not implemented yet.
