@@ -52,6 +52,11 @@ public class ExternalDownloaderPreference extends CustomDialogListPreference {
      * Enum representing supported external downloaders with their display names, package names, and download URLs.
      */
     private enum Downloader {
+        // PipeLoad keeps the application id of NewPipe.
+        PIPELOAD("PipeLoad",
+                "org.schabi.newpipe",
+                "https://github.com/r-i-s-u/PipeLoad/releases/latest",
+                true),
         YTDLNIS("YTDLnis",
                 "com.deniscerri.ytdl",
                 "https://ytdlnis.org",
@@ -79,9 +84,6 @@ public class ExternalDownloaderPreference extends CustomDialogListPreference {
         LIBRETUBE("LibreTube",
                 "com.github.libretube",
                 "https://libretube.dev"),
-        NEWPIPE("NewPipe",
-                "org.schabi.newpipe",
-                "https://newpipe.net"),
         PIPEPIPE("PipePipe",
                 "InfinityLoop1309.NewPipeEnhanced",
                 "https://pipepipe.dev"),
