@@ -1,3 +1,9 @@
+## [2.2.0](https://github.com/r-i-s-u/morphe-patches/compare/v2.1.0...v2.2.0) (2026-12-01)
+
+### ✨ New Features
+
+* Make PipeLoad the default external downloader ([582d4e5](https://github.com/r-i-s-u/morphe-patches/commit/582d4e59d464a93055fd20b1590ba469bc163997))
+
 ## [2.1.0](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.0...v2.1.0) (2026-11-30)
 
 ### ✨ New Features
