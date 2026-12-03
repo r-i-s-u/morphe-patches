@@ -11,6 +11,7 @@ import android.database.Cursor;
 import android.net.Uri;
 import android.os.Build;
 import android.os.ParcelFileDescriptor;
+import android.os.Process;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -93,7 +94,9 @@ public class EmbeddedMicroGResources extends ContentProvider {
     @NonNull
     private static File copyRuntimeAsset(@NonNull Context context) throws IOException {
         final File target = new File(context.getCodeCacheDir(), RUNTIME_FILE);
-        final File temporary = new File(context.getCodeCacheDir(), RUNTIME_FILE + ".tmp");
+        // The UI, persistent, and main processes can start at the same time. Give each
+        // process its own temporary file so concurrent initialization cannot interleave APK data.
+        final File temporary = new File(context.getCodeCacheDir(), RUNTIME_FILE + "." + Process.myPid() + ".tmp");
 
         try (InputStream input = context.getAssets().open(RUNTIME_ASSET);
              FileOutputStream output = new FileOutputStream(temporary)) {
