@@ -139,6 +139,21 @@ private fun addEmbeddedRuntimeManifest(appPackage: String) {
         addReceiver("org.microg.gms.auth.gcm.GcmReceiver", false, ":persistent", "app.rixhu.gms.gcm.MESSAGE_RECEIVE", "app.rixhu.gms.gcm.NOTIFY_COMPLETE")
         addService("org.microg.gms.auth.gcm.GcmReceiverService", false, ":persistent")
 
+        if (application.elements("activity").none { it.attribute("android:name") == "org.microg.gms.ui.MainSettingsActivity" }) {
+            application.appendChild("activity") {
+                setAttribute("android:name", "org.microg.gms.ui.MainSettingsActivity")
+                setAttribute("android:exported", "true")
+                setAttribute("android:process", ":ui")
+            }
+        }
+        if (application.elements("activity-alias").none { it.attribute("android:name") == "org.microg.gms.ui.SettingsActivity" }) {
+            application.appendChild("activity-alias") {
+                setAttribute("android:name", "org.microg.gms.ui.SettingsActivity")
+                setAttribute("android:targetActivity", "org.microg.gms.ui.MainSettingsActivity")
+                setAttribute("android:exported", "true")
+            }
+        }
+
         if (application.elements("provider").none { it.attribute("android:name") == "org.microg.gms.gservices.GServicesProvider" }) {
             application.appendChild("provider") {
                 setAttribute("android:name", "org.microg.gms.gservices.GServicesProvider")
@@ -296,6 +311,19 @@ val embeddedGmsCorePatch = bytecodePatch(
 
     execute {
         val appPackage = setOrGetFallbackPackageName(MORPHE_YOUTUBE_PACKAGE_NAME)
+
+        // The shared GmsCore patch normally targets an installed companion app. In embedded
+        // mode route its MicroG settings preference back into this patched YouTube package.
+        listOf("res/xml/morphe_prefs.xml", "res/xml/morphe_prefs_icons_bold.xml").forEach { path ->
+            resourceXml(path).use { preferences ->
+                preferences.elements().filter { it.attribute("android:key") == "microg_settings" }
+                    .forEach { preference ->
+                        preference.elements("intent").forEach {
+                            it.setAttribute("android:targetPackage", appPackage)
+                        }
+                    }
+            }
+        }
 
         // The GmsCore support patch's external-install dialog does not apply to the embedded runtime.
         GmsCorePresenceCheckFingerprint.method.returnEarly()
