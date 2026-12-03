@@ -43,10 +43,8 @@ import com.android.tools.smali.dexlib2.immutable.reference.ImmutableStringRefere
 internal const val EXTENSION_CLASS =
     "Lapp/morphe/extension/shared/patches/GmsCoreSupportPatch;"
 
-/**
- * Old vendor id for maximum backwards compatibility.
- */
-internal const val GMS_CORE_VENDOR_GROUP_ID = "app.revanced"
+/** Vendor group shared by the r-i-s-u GmsCore integration and its YouTube patch. */
+internal const val GMS_CORE_VENDOR_GROUP_ID = "app.rixhu"
 
 /**
  * A patch that allows patched Google apps to run without root and under a different package name
@@ -534,7 +532,7 @@ fun gmsCoreSupportResourcePatch(
 
                 // GmsCore presence detection in extension.
                 application.appendChild("meta-data") {
-                    setAttribute("android:name", "app.revanced.MICROG_PACKAGE_NAME")
+                    setAttribute("android:name", "$GMS_CORE_VENDOR_GROUP_ID.MICROG_PACKAGE_NAME")
                     setAttribute("android:value", "$GMS_CORE_VENDOR_GROUP_ID.android.gms")
                 }
             }
