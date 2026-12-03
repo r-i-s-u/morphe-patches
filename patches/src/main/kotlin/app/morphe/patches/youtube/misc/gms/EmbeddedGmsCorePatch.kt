@@ -119,7 +119,7 @@ private fun addEmbeddedRuntimeManifest(appPackage: String) {
             "app.rixhu.gms.gcm.CONNECTED", "app.rixhu.gms.gcm.REGISTER_ACCOUNT",
             "app.rixhu.gms.gcm.REGISTER_ALL_ACCOUNTS", "$C2DM_PREFIX.intent.RECEIVE",
         )
-        addReceiver("org.microg.gms.checkin.TriggerReceiver", true, actions = "android.intent.action.BOOT_COMPLETED")
+        addReceiver("org.microg.gms.checkin.TriggerReceiver", true, null, "android.intent.action.BOOT_COMPLETED")
         addService("org.microg.gms.auth.loginservice.GoogleLoginService", false)
         application.elements("service").first { it.attribute("android:name") == "org.microg.gms.auth.loginservice.GoogleLoginService" }.apply {
             appendChild("intent-filter") {
