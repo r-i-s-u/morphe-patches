@@ -53,11 +53,20 @@ public class EmbeddedMicroGResources extends ContentProvider {
     }
 
     private static void loadRuntimeResources(@NonNull Context context) throws Exception {
+        final File runtimeApk = copyRuntimeAsset(context);
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
-            throw new UnsupportedOperationException("Embedded MicroG resources require Android 11 or newer");
+            // ResourcesLoader is public only from API 30. On older Android versions use the
+            // same AssetManager path mechanism used by resource overlay loaders.
+            final Object assetManager = context.getResources().getAssets();
+            final Method addAssetPath = assetManager.getClass().getMethod("addAssetPath", String.class);
+            final Object cookie = addAssetPath.invoke(assetManager, runtimeApk.getAbsolutePath());
+            if (!(cookie instanceof Integer) || (Integer) cookie == 0) {
+                throw new IOException("Could not attach embedded MicroG resources to AssetManager");
+            }
+            runtimeResourcesProvider = assetManager;
+            return;
         }
 
-        final File runtimeApk = copyRuntimeAsset(context);
         final Class<?> providerClass = Class.forName("android.content.res.loader.ResourcesProvider");
         final Class<?> loaderClass = Class.forName("android.content.res.loader.ResourcesLoader");
 
