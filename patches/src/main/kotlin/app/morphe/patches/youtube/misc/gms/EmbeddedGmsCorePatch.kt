@@ -106,6 +106,39 @@ private fun findArsclibPackage(tableBlock: Any, packageName: String): Any {
     throw PatchException("Embedded MicroG resource table package $packageName is missing")
 }
 
+/**
+ * Restore the AndroidX/Material parent themes that MicroG's standalone app manifest normally
+ * supplies through its application theme. The host application cannot use that theme globally,
+ * so embedded activities need these base styles to inherit the Material theme directly.
+ */
+private fun fixEmbeddedMicroGThemeInheritance(tableBlock: Any) {
+    val microGPackage = findArsclibPackage(tableBlock, GMS_PREFIX)
+    val parents = mapOf(
+        "Theme.Base.Light" to "Theme.Base",
+        "Theme.Base.Light.NoActionBar" to "Theme.Base.Light",
+        "Theme.Base.Dark" to "Theme.Base",
+        "Theme.Base.Dark.NoActionBar" to "Theme.Base.Dark",
+        "Theme.Base.DayNight.Dialog.Alert.NoActionBar" to "Theme.Base.DayNight.Dialog.Alert",
+    )
+
+    parents.forEach { (styleName, parentName) ->
+        val styleResource = invokeArsclib(microGPackage, "getResource", "style", styleName)
+            ?: throw PatchException("Embedded MicroG theme $styleName is missing")
+        val parentResource = invokeArsclib(microGPackage, "getResource", "style", parentName)
+            ?: throw PatchException("Embedded MicroG parent theme $parentName is missing")
+        val parentId = invokeArsclib(parentResource, "getResourceId") as Int
+        val entries = invokeArsclib(styleResource, "iterator") as Iterator<*>
+        while (entries.hasNext()) {
+            val entry = entries.next() ?: continue
+            val styleBagClass = Class.forName("com.reandroid.arsc.value.style.StyleBag")
+            val styleBag = styleBagClass.getMethod("create", Class.forName("com.reandroid.arsc.value.Entry"))
+                .invoke(null, entry)
+                ?: continue
+            invokeArsclib(styleBag, "setParentId", parentId)
+        }
+    }
+}
+
 private fun addEmbeddedRuntimeManifest() {
     resourceXml("AndroidManifest.xml").use { manifest ->
         val root = manifest.root
@@ -552,6 +585,7 @@ private fun addMicroGResourcesToHostPackageTable() {
         if (alreadyContainsMicroG) {
             throw PatchException("The patched APK already contains the MicroG resource package $GMS_PREFIX")
         }
+        fixEmbeddedMicroGThemeInheritance(microGTableBlock)
         invokeArsclib(inputTableBlock, "merge", microGTableBlock, false)
         invokeArsclib(inputTableBlock, "refresh")
         findArsclibPackage(inputTableBlock, GMS_PREFIX)
