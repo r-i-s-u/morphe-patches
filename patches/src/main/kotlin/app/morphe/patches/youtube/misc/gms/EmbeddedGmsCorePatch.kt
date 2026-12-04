@@ -130,11 +130,8 @@ private fun fixEmbeddedMicroGThemeInheritance(tableBlock: Any) {
         val entries = invokeArsclib(styleResource, "iterator") as Iterator<*>
         while (entries.hasNext()) {
             val entry = entries.next() ?: continue
-            val styleBagClass = Class.forName("com.reandroid.arsc.value.style.StyleBag")
-            val styleBag = styleBagClass.getMethod("create", Class.forName("com.reandroid.arsc.value.Entry"))
-                .invoke(null, entry)
-                ?: continue
-            invokeArsclib(styleBag, "setParentId", parentId)
+            val styleEntry = invokeArsclib(entry, "getResTableMapEntry") ?: continue
+            invokeArsclib(styleEntry, "setParentId", parentId)
         }
     }
 }
