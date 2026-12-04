@@ -144,7 +144,7 @@ private fun fixEmbeddedMicroGThemeInheritance(tableBlock: Any) {
     }
 }
 
-/** Convert MicroG's MaterialToolbar views to the AppCompat Toolbar used by its Activity code. */
+/** Relocate custom view tags in MicroG layouts to match the shaded dependency classes. */
 private fun rewriteEmbeddedToolbarLayout(bytes: ByteArray): ByteArray {
     val documentClass = Class.forName("com.reandroid.arsc.chunk.xml.ResXmlDocument")
     val document = documentClass.getDeclaredConstructor().newInstance()
@@ -569,17 +569,6 @@ private fun addMicroGResourcesToHostPackageTable() {
             }
         }
         val microGPackage = findArsclibPackage(tableBlock, GMS_PREFIX)
-        val appCompatToolbarLayoutPaths = setOf("login_assistant", "settings_root_activity").flatMap { layoutName ->
-            val layoutResource = invokeArsclib(microGPackage, "getResource", "layout", layoutName)
-                ?: throw PatchException("Embedded MicroG layout $layoutName is missing")
-            val entries = invokeArsclib(layoutResource, "iterator") as Iterator<*>
-            buildList {
-                while (entries.hasNext()) {
-                    val entry = entries.next() ?: continue
-                    (invokeArsclib(entry, "getDataAsString") as? String)?.let(::add)
-                }
-            }
-        }.toSet()
         val specTypePairs = invokeArsclib(microGPackage, "listSpecTypePairs") as Iterable<*>
         for (specTypePair in specTypePairs) {
             if (specTypePair == null) continue
@@ -609,7 +598,9 @@ private fun addMicroGResourcesToHostPackageTable() {
                         inputZip.getInputStream(entry).use { input ->
                             val bytes = input.readBytes()
                             outputZip.write(
-                                if (entry.name.endsWith(".xml") && (entry.name in appCompatToolbarLayoutPaths || entry.name.startsWith("res/layout"))) {
+                                // AAPT2 resource archives use flattened names such as res/-1.xml,
+                                // so checking for res/layout misses dependency layouts entirely.
+                                if (entry.name.startsWith("res/") && entry.name.endsWith(".xml")) {
                                     rewriteEmbeddedToolbarLayout(bytes)
                                 } else bytes
                             )
