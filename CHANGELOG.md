@@ -1,3 +1,9 @@
+## [2.0.1](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.0...v2.0.1) (2026-12-04)
+
+### 🐛 Bug Fixes
+
+* Package embedded MicroG resources directly in YouTube ([#2](https://github.com/r-i-s-u/morphe-patches/issues/2)) ([ae88531](https://github.com/r-i-s-u/morphe-patches/commit/ae885312e4472c23bc36c3e555cb5f6949f5a73d))
+
 ## [2.0.0](https://github.com/r-i-s-u/morphe-patches/compare/v1.36.0...v2.0.0) (2026-12-03)
 
 ### ⚠ BREAKING CHANGES
