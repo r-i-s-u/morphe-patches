@@ -377,14 +377,19 @@ private fun addMicroGResourcesToHostPackageTable() {
     loadArsclibModule(resourceApk).use { module ->
         val tableBlock = invokeArsclib(module, "getTableBlock")!!
         val microGPackage = findArsclibPackage(tableBlock, GMS_PREFIX)
-        val resourceEntries = invokeArsclib(microGPackage, "getResources") as Iterator<*>
-        while (resourceEntries.hasNext()) {
-            val resource = resourceEntries.next() as Iterable<*>
-            for (value in resource) {
-                if (value == null) continue
-                val oldPath = invokeArsclib(value, "getDataAsString") as? String
-                val newPath = resourcePathMap[oldPath]
-                if (newPath != null) invokeArsclib(value, "setDataAsString", newPath)
+        val specTypePairs = invokeArsclib(microGPackage, "listSpecTypePairs") as Iterable<*>
+        for (specTypePair in specTypePairs) {
+            if (specTypePair == null) continue
+            val configurations = (invokeArsclib(specTypePair, "uniqueConfigs") as Iterator<*>).asSequence().toList()
+            val resources = invokeArsclib(specTypePair, "getResources") as Iterator<*>
+            while (resources.hasNext()) {
+                val resource = resources.next() ?: continue
+                for (configuration in configurations) {
+                    val value = invokeArsclib(resource, "get", configuration) ?: continue
+                    val oldPath = invokeArsclib(value, "getDataAsString") as? String
+                    val newPath = resourcePathMap[oldPath]
+                    if (newPath != null) invokeArsclib(value, "setDataAsString", newPath)
+                }
             }
         }
         ZipFile(resourceApk).use { inputZip ->
