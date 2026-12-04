@@ -1,3 +1,9 @@
+## [2.0.25](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.24...v2.0.25) (2026-12-04)
+
+### 🐛 Bug Fixes
+
+* register embedded account as Google ([a505d5f](https://github.com/r-i-s-u/morphe-patches/commit/a505d5f4063b5ed5a54ff40d054eee43b949f086))
+
 ## [2.0.24](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.23...v2.0.24) (2026-12-04)
 
 ### 🐛 Bug Fixes
