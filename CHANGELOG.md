@@ -1,3 +1,9 @@
+## [2.0.28](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.27...v2.0.28) (2026-12-04)
+
+### 🐛 Bug Fixes
+
+* use an embedded login theme for account actions ([b73df31](https://github.com/r-i-s-u/morphe-patches/commit/b73df314a46ccf24f7b3dc3d52bc704ce9a15f31))
+
 ## [2.0.27](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.26...v2.0.27) (2026-12-04)
 
 ### 🐛 Bug Fixes

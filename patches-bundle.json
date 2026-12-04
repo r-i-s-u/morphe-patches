@@ -1,8 +1,8 @@
 {
-  "created_at": "2026-12-04T16:57:50",
-  "description": "## [2.0.27](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.26...v2.0.27) (2026-12-04)\n\n### 🐛 Bug Fixes\n\n* complete embedded account sign-in flow ([5d4e718](https://github.com/r-i-s-u/morphe-patches/commit/5d4e718462dcc839568f93c285d5fbb56138c783))",
-  "download_url": "https://github.com/r-i-s-u/morphe-patches/releases/download/v2.0.27/patches-2.0.27.mpp",
+  "created_at": "2026-12-04T17:05:32",
+  "description": "## [2.0.28](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.27...v2.0.28) (2026-12-04)\n\n### 🐛 Bug Fixes\n\n* use an embedded login theme for account actions ([b73df31](https://github.com/r-i-s-u/morphe-patches/commit/b73df314a46ccf24f7b3dc3d52bc704ce9a15f31))",
+  "download_url": "https://github.com/r-i-s-u/morphe-patches/releases/download/v2.0.28/patches-2.0.28.mpp",
   "signature_download_url": "",
-  "version": "2.0.27",
+  "version": "2.0.28",
   "public_key": "g8Ys9leTu2yeixojeR35HrNkK6eOSLpA6nNIizRutqI="
 }
