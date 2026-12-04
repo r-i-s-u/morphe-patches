@@ -65,7 +65,9 @@ kotlin {
 
 dependencies {
     // Decode MicroG's own resource package and merge it into YouTube's resource table.
-    implementation(libs.arsclib)
+    // ARSCLib is already bundled by Morphe Patcher. Keep it compile-only here to avoid
+    // adding a second copy to the Android build's DEX inputs.
+    compileOnly(libs.arsclib)
 
     // Required due to smali, or build fails. Can be removed once smali is bumped.
     implementation(libs.guava)
