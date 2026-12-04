@@ -1,3 +1,9 @@
+## [2.0.6](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.5...v2.0.6) (2026-12-04)
+
+### 🐛 Bug Fixes
+
+* skip standalone MicroG ART profiles ([6e3301c](https://github.com/r-i-s-u/morphe-patches/commit/6e3301cf964362fcfbc3744337b619ab8230b4f4))
+
 ## [2.0.5](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.4...v2.0.5) (2026-12-04)
 
 ### 🐛 Bug Fixes
