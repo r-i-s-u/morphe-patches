@@ -396,6 +396,12 @@ private fun addMicroGResourcesToHostPackageTable() {
     }
     loadArsclibModule(resourceApk).use { module ->
         val tableBlock = invokeArsclib(module, "getTableBlock")!!
+        invokeArsclib(invokeArsclib(tableBlock, "getStringPool")!!, "setKeepStringOrder", true)
+        for (packageBlock in tableBlock as Iterable<*>) {
+            if (packageBlock != null) {
+                invokeArsclib(invokeArsclib(packageBlock, "getSpecStringPool")!!, "setKeepStringOrder", true)
+            }
+        }
         val microGPackage = findArsclibPackage(tableBlock, GMS_PREFIX)
         val specTypePairs = invokeArsclib(microGPackage, "listSpecTypePairs") as Iterable<*>
         for (specTypePair in specTypePairs) {
@@ -477,6 +483,18 @@ private fun addMicroGResourcesToHostPackageTable() {
     val inputTableBlock = invokeArsclib(inputModule, "getTableBlock")!!
     loadArsclibModule(remappedResourceApk).use { module ->
         val microGTableBlock = invokeArsclib(module, "getTableBlock")!!
+        invokeArsclib(invokeArsclib(inputTableBlock, "getStringPool")!!, "setKeepStringOrder", true)
+        for (packageBlock in inputTableBlock as Iterable<*>) {
+            if (packageBlock != null) {
+                invokeArsclib(invokeArsclib(packageBlock, "getSpecStringPool")!!, "setKeepStringOrder", true)
+            }
+        }
+        invokeArsclib(invokeArsclib(microGTableBlock, "getStringPool")!!, "setKeepStringOrder", true)
+        for (packageBlock in microGTableBlock as Iterable<*>) {
+            if (packageBlock != null) {
+                invokeArsclib(invokeArsclib(packageBlock, "getSpecStringPool")!!, "setKeepStringOrder", true)
+            }
+        }
         val alreadyContainsMicroG = try {
             findArsclibPackage(inputTableBlock, GMS_PREFIX)
             true
@@ -486,11 +504,7 @@ private fun addMicroGResourcesToHostPackageTable() {
         if (alreadyContainsMicroG) {
             throw PatchException("The patched APK already contains the MicroG resource package $GMS_PREFIX")
         }
-        try {
-            invokeArsclib(inputTableBlock, "merge", microGTableBlock, false)
-        } catch (_: PatchException) {
-            invokeArsclib(inputTableBlock, "merge", microGTableBlock)
-        }
+        invokeArsclib(inputTableBlock, "merge", microGTableBlock, false)
         invokeArsclib(inputTableBlock, "refresh")
         findArsclibPackage(inputTableBlock, GMS_PREFIX)
     }
