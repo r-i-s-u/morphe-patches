@@ -1,3 +1,9 @@
+## [2.0.16](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.15...v2.0.16) (2026-12-04)
+
+### 🐛 Bug Fixes
+
+* relocate embedded MicroG layout view names ([56291e6](https://github.com/r-i-s-u/morphe-patches/commit/56291e6e3e39dabee88575c832e047de4bd00453))
+
 ## [2.0.15](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.14...v2.0.15) (2026-12-04)
 
 ### 🐛 Bug Fixes
