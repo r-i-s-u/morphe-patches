@@ -1,3 +1,9 @@
+## [2.0.11](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.10...v2.0.11) (2026-12-04)
+
+### 🐛 Bug Fixes
+
+* restore embedded MicroG Material theme inheritance ([ee88f0c](https://github.com/r-i-s-u/morphe-patches/commit/ee88f0c3cc3ea2842ca0f054377b0261b9dde79b))
+
 ## [2.0.10](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.9...v2.0.10) (2026-12-04)
 
 ### 🐛 Bug Fixes
