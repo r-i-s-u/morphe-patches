@@ -67,6 +67,26 @@ private fun invokeArsclib(target: Any, name: String, vararg arguments: Any?): An
     return method.invoke(target, *arguments)
 }
 
+private fun invokeResourceCoder(target: Any, name: String): Any? {
+    val method = target.javaClass.declaredMethods.firstOrNull {
+        it.name == name && it.parameterCount == 0
+    } ?: throw PatchException("Resource coder method ${target.javaClass.name}.$name was not found")
+    method.isAccessible = true
+    return method.invoke(target)
+}
+
+private fun invokeResourceCoder(target: Any, name: String, vararg arguments: Any?): Any? {
+    val method = target.javaClass.declaredMethods.firstOrNull { candidate ->
+        candidate.name == name && candidate.parameterCount == arguments.size &&
+            candidate.parameterTypes.indices.all { index ->
+                val argument = arguments[index]
+                argument == null || candidate.parameterTypes[index].isAssignableFrom(argument.javaClass)
+            }
+    } ?: throw PatchException("Resource coder method ${target.javaClass.name}.$name was not found")
+    method.isAccessible = true
+    return method.invoke(target, *arguments)
+}
+
 private fun loadArsclibModule(apk: File): AutoCloseable {
     val moduleClass = Class.forName("com.reandroid.apk.ApkModule")
     return moduleClass.getMethod("loadApkFile", File::class.java).invoke(null, apk) as AutoCloseable
@@ -376,6 +396,12 @@ private fun addMicroGResourcesToHostPackageTable() {
     }
     loadArsclibModule(resourceApk).use { module ->
         val tableBlock = invokeArsclib(module, "getTableBlock")!!
+        invokeArsclib(invokeArsclib(tableBlock, "getStringPool")!!, "setKeepStringOrder", true)
+        for (packageBlock in tableBlock as Iterable<*>) {
+            if (packageBlock != null) {
+                invokeArsclib(invokeArsclib(packageBlock, "getSpecStringPool")!!, "setKeepStringOrder", true)
+            }
+        }
         val microGPackage = findArsclibPackage(tableBlock, GMS_PREFIX)
         val specTypePairs = invokeArsclib(microGPackage, "listSpecTypePairs") as Iterable<*>
         for (specTypePair in specTypePairs) {
@@ -392,6 +418,9 @@ private fun addMicroGResourcesToHostPackageTable() {
                 }
             }
         }
+        // Resource paths are length-prefixed strings in the table's global string pool.
+        // Updating them changes chunk offsets, so rebuild the table before serializing it.
+        invokeArsclib(tableBlock, "refresh")
         ZipFile(resourceApk).use { inputZip ->
             ZipOutputStream(remappedResourceApk.outputStream()).use { outputZip ->
                 inputZip.entries().asSequence().filterNot { it.isDirectory }.forEach { entry ->
@@ -411,27 +440,33 @@ private fun addMicroGResourcesToHostPackageTable() {
     val decodedRoot = tempRoot.resolve("decoded")
     val microGPackageDirectory: File
     val microGAssetsDirectory: File
+    var microGPackageId: Int? = null
+    var microGPackageName: String? = null
     loadArsclibModule(remappedResourceApk).use { module ->
         val decoderClass = Class.forName("com.reandroid.apk.ApkModuleXmlDecoder")
         val decoder = decoderClass.constructors.first { it.parameterCount == 1 }.newInstance(module)
-        invokeArsclib(decoder, "setKeepResPath", false)
+        // Keep the exact remapped APK entry names. The resource encoder writes these paths back
+        // to the host archive, so aliases would otherwise need private path-map bookkeeping.
+        invokeArsclib(decoder, "setKeepResPath", true)
         invokeArsclib(decoder, "decode", decodedRoot)
 
         val resourcePackages = decodedRoot.resolve("resources").listFiles()?.filter { directory ->
-            File(directory, "package.json").isFile
+            File(directory, "res/values/public.xml").isFile
         }.orEmpty()
         if (resourcePackages.size != 1) {
             throw PatchException("Expected one embedded MicroG resource package, found ${resourcePackages.size}")
         }
         microGPackageDirectory = resourcePackages.single()
-        val metadata = File(microGPackageDirectory, "package.json").readText()
-        val packageId = Regex("\\\"package_id\\\"\\s*:\\s*(\\d+)").find(metadata)
-            ?.groupValues?.get(1)?.toIntOrNull()
-        val packageName = Regex("\\\"package_name\\\"\\s*:\\s*\\\"([^\\\"]+)\\\"").find(metadata)
+        val publicXml = File(microGPackageDirectory, "res/values/public.xml").readText()
+        val packageId = Regex("\\bid\\s*=\\s*\"0x([0-9a-fA-F]+)\"").find(publicXml)
+            ?.groupValues?.get(1)?.toIntOrNull(16)
+        val packageName = Regex("\\bpackage\\s*=\\s*\"([^\"]+)\"").find(publicXml)
             ?.groupValues?.get(1)
         if (packageId != 0x80 || packageName != GMS_PREFIX) {
             throw PatchException("Unexpected MicroG resource package: $packageName (0x${packageId?.toString(16) ?: "?"})")
         }
+        microGPackageId = packageId
+        microGPackageName = packageName
         microGAssetsDirectory = decodedRoot.resolve("root/assets")
     }
 
@@ -444,6 +479,40 @@ private fun addMicroGResourcesToHostPackageTable() {
     val coderClass = coder.javaClass
     val workingDirectory = coderClass.getDeclaredField("workingDir").apply { isAccessible = true }
         .get(coder) as File
+
+    // Add MicroG's package to the exact table the incremental resource encoder will write. Merely
+    // registering its decoded directory is insufficient: without the package block, the encoder
+    // falls back to YouTube's package and writes 0x80 resource IDs into the wrong package.
+    val inputModule = invokeResourceCoder(coder, "inputModule")!!
+    val inputTableBlock = invokeArsclib(inputModule, "getTableBlock")!!
+    loadArsclibModule(remappedResourceApk).use { module ->
+        val microGTableBlock = invokeArsclib(module, "getTableBlock")!!
+        invokeArsclib(invokeArsclib(inputTableBlock, "getStringPool")!!, "setKeepStringOrder", true)
+        for (packageBlock in inputTableBlock as Iterable<*>) {
+            if (packageBlock != null) {
+                invokeArsclib(invokeArsclib(packageBlock, "getSpecStringPool")!!, "setKeepStringOrder", true)
+            }
+        }
+        invokeArsclib(invokeArsclib(microGTableBlock, "getStringPool")!!, "setKeepStringOrder", true)
+        for (packageBlock in microGTableBlock as Iterable<*>) {
+            if (packageBlock != null) {
+                invokeArsclib(invokeArsclib(packageBlock, "getSpecStringPool")!!, "setKeepStringOrder", true)
+            }
+        }
+        val alreadyContainsMicroG = try {
+            findArsclibPackage(inputTableBlock, GMS_PREFIX)
+            true
+        } catch (_: PatchException) {
+            false
+        }
+        if (alreadyContainsMicroG) {
+            throw PatchException("The patched APK already contains the MicroG resource package $GMS_PREFIX")
+        }
+        invokeArsclib(inputTableBlock, "merge", microGTableBlock, false)
+        invokeArsclib(inputTableBlock, "refresh")
+        findArsclibPackage(inputTableBlock, GMS_PREFIX)
+    }
+
     @Suppress("UNCHECKED_CAST")
     val packageDirectories = coderClass.getDeclaredField("packageDirectories").apply { isAccessible = true }
         .get(coder) as MutableMap<String, File>
@@ -470,7 +539,41 @@ private fun addMicroGResourcesToHostPackageTable() {
             Files.copy(source, destination, StandardCopyOption.REPLACE_EXISTING)
         }
     }
+    // With keepResPath enabled, ARSCLib decodes file-backed resources to a shared res-files tree
+    // instead of the package's values directory. Copy those exact remapped paths into this package
+    // workspace so the patcher's regular resource encoder includes them in the APK.
+    val decodedResourceFiles = decodedRoot.resolve("res-files/res")
+    if (decodedResourceFiles.isDirectory) {
+        Files.walk(decodedResourceFiles.toPath()).use { paths ->
+            paths.filter { Files.isRegularFile(it) }.forEach { source ->
+                val destination = targetPackageDirectory.toPath().resolve("res")
+                    .resolve(decodedResourceFiles.toPath().relativize(source))
+                Files.createDirectories(destination.parent)
+                Files.copy(source, destination, StandardCopyOption.REPLACE_EXISTING)
+            }
+        }
+    }
+    File(targetPackageDirectory, "package.json").writeText(
+        "{\"package_id\":${microGPackageId ?: throw PatchException("MicroG resource package ID is missing")}," +
+            "\"package_name\":\"${microGPackageName ?: throw PatchException("MicroG resource package name is missing")}\"}"
+    )
     packageDirectories[GMS_PREFIX] = targetPackageDirectory
+
+    // The decoder's package catalog is read by the encoder before it chooses which package IDs to
+    // preserve. Add MicroG there as well as to packageDirectories, using its stable 0x80 ID.
+    val decoder = coderClass.getDeclaredField("onRequestDecoder").apply { isAccessible = true }.get(coder)
+        ?: throw PatchException("On-request resource decoder is missing")
+    val decoderPackages = decoder.javaClass.getDeclaredField("packages").apply { isAccessible = true }
+        .get(decoder) as MutableMap<String, Any>
+    val decodablePackageClass = decoderPackages.values.firstOrNull()?.javaClass
+        ?: throw PatchException("Resource package catalog is empty")
+    val decodablePackageConstructor = decodablePackageClass.declaredConstructors.firstOrNull {
+        it.parameterCount == 3 && it.parameterTypes[0] == String::class.java &&
+            it.parameterTypes[1] == Int::class.javaPrimitiveType && it.parameterTypes[2] == File::class.java
+    } ?: throw PatchException("Resource package constructor was not found")
+    decodablePackageConstructor.isAccessible = true
+    val decodablePackage = decodablePackageConstructor.newInstance(GMS_PREFIX, 0x80, targetPackageDirectory)
+    decoderPackages[GMS_PREFIX] = decodablePackage
 
     if (microGAssetsDirectory.isDirectory) {
         Files.walk(microGAssetsDirectory.toPath()).use { paths ->
