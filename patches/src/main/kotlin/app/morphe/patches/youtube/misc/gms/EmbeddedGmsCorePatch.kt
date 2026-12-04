@@ -29,6 +29,7 @@ import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.InputStream
 import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.function.Supplier
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
