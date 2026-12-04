@@ -183,15 +183,21 @@ private fun relocateEmbeddedDex(bytes: ByteArray, output: File): ByteArray {
         override fun getInstructionRewriter(rewriters: Rewriters): Rewriter<Instruction> {
             val defaultRewriter = super.getInstructionRewriter(rewriters)
             return Rewriter { instruction ->
-                if (instruction is ReferenceInstruction && instruction.referenceType == ReferenceType.STRING &&
-                    (instruction.reference as StringReference).string == "androidx.work.workdb" &&
-                    instruction is OneRegisterInstruction
-                ) {
+                val oldString = if (instruction is ReferenceInstruction && instruction.referenceType == ReferenceType.STRING) {
+                    (instruction.reference as StringReference).string
+                } else null
+                val newString = when (oldString) {
                     // WorkManager otherwise opens the host YouTube database, which may use a
                     // different schema version. Keep MicroG's scheduler state in its own DB.
-                    // Keep the replacement close to the original string in DEX sort order and
-                    // preserve its instruction width so branch and try offsets remain valid.
-                    val newName = ImmutableStringReference("androidx.work.workdc")
+                    "androidx.work.workdb" -> "androidx.work.workdc"
+                    // GmsCoreSupportPatch rewrites the host's account type to app.rixhu. Keep
+                    // MicroG's inlined AuthConstants.DEFAULT_ACCOUNT_TYPE in sync with it.
+                    "com.google" -> MICROG_BASE_PACKAGE_NAME
+                    else -> null
+                }
+                if (newString != null && instruction is OneRegisterInstruction) {
+                    // Preserve the original instruction width so branch and try offsets remain valid.
+                    val newName = ImmutableStringReference(newString)
                     if (instruction.opcode == Opcode.CONST_STRING_JUMBO) {
                         BuilderInstruction31c(Opcode.CONST_STRING_JUMBO, instruction.registerA, newName)
                     } else {
@@ -359,6 +365,11 @@ private fun addEmbeddedRuntimeManifest() {
                 appendChild("category") { setAttribute("android:name", "android.intent.category.DEFAULT") }
             }
         addService("org.microg.gms.auth.signin.AuthSignInService", true, action = "$GMS_PREFIX.auth.api.signin.service.START")
+        application.elements("service").first { it.attribute("android:name") == "org.microg.gms.auth.signin.AuthSignInService" }
+            .appendChild("intent-filter") {
+                appendChild("action") { setAttribute("android:name", "com.google.android.gms.auth.api.signin.service.START") }
+                appendChild("category") { setAttribute("android:name", "android.intent.category.DEFAULT") }
+            }
         addService("org.microg.gms.auth.signin.SignInConfigurationService", false)
         addService("org.microg.gms.auth.credentials.CredentialsService", true)
         application.elements("service").first { it.attribute("android:name") == "org.microg.gms.auth.credentials.CredentialsService" }
@@ -373,10 +384,47 @@ private fun addEmbeddedRuntimeManifest() {
                 appendChild("action") { setAttribute("android:name", "com.google.android.gms.auth.service.START") }
             }
         addService("org.microg.gms.auth.appcert.AppCertService", true, action = "$GMS_PREFIX.auth.be.appcert.AppCertService")
+        application.elements("service").first { it.attribute("android:name") == "org.microg.gms.auth.appcert.AppCertService" }
+            .appendChild("intent-filter") {
+                appendChild("action") { setAttribute("android:name", "com.google.android.gms.auth.be.appcert.AppCertService") }
+                appendChild("category") { setAttribute("android:name", "android.intent.category.DEFAULT") }
+            }
         addService("org.microg.gms.credential.CredentialManagerService", true, action = "$GMS_PREFIX.credential.manager.service.firstparty.START")
+        application.elements("service").first { it.attribute("android:name") == "org.microg.gms.credential.CredentialManagerService" }
+            .appendChild("intent-filter") {
+                appendChild("action") { setAttribute("android:name", "com.google.android.gms.credential.manager.service.firstparty.START") }
+                appendChild("category") { setAttribute("android:name", "android.intent.category.DEFAULT") }
+            }
         addService("org.microg.gms.auth.credentials.identity.AuthorizationService", true, action = "$GMS_PREFIX.auth.api.identity.service.authorization.START")
+        application.elements("service").first { it.attribute("android:name") == "org.microg.gms.auth.credentials.identity.AuthorizationService" }
+            .appendChild("intent-filter") {
+                appendChild("action") { setAttribute("android:name", "com.google.android.gms.auth.api.identity.service.authorization.START") }
+                appendChild("category") { setAttribute("android:name", "android.intent.category.DEFAULT") }
+            }
         addService("org.microg.gms.auth.credentials.identity.IdentitySignInService", true, action = "$GMS_PREFIX.auth.api.identity.service.signin.START")
+        application.elements("service").first { it.attribute("android:name") == "org.microg.gms.auth.credentials.identity.IdentitySignInService" }
+            .appendChild("intent-filter") {
+                appendChild("action") { setAttribute("android:name", "com.google.android.gms.auth.api.identity.service.signin.START") }
+                appendChild("category") { setAttribute("android:name", "android.intent.category.DEFAULT") }
+            }
         addService("org.microg.gms.auth.folsom.KeyRetrievalService", true, action = "$GMS_PREFIX.auth.key.retrieval.service.START")
+        application.elements("service").first { it.attribute("android:name") == "org.microg.gms.auth.folsom.KeyRetrievalService" }
+            .appendChild("intent-filter") {
+                appendChild("action") { setAttribute("android:name", "com.google.android.gms.auth.key.retrieval.service.START") }
+                appendChild("category") { setAttribute("android:name", "android.intent.category.DEFAULT") }
+            }
+        addService("org.microg.gms.auth.account.data.AccountDataService", true, action = "$GMS_PREFIX.auth.account.data.service.START")
+        application.elements("service").first { it.attribute("android:name") == "org.microg.gms.auth.account.data.AccountDataService" }
+            .appendChild("intent-filter") {
+                appendChild("action") { setAttribute("android:name", "com.google.android.gms.auth.account.data.service.START") }
+                appendChild("category") { setAttribute("android:name", "android.intent.category.DEFAULT") }
+            }
+        addService("org.microg.gms.potokens.PoTokensService", true, action = "$GMS_PREFIX.potokens.service.START")
+        application.elements("service").first { it.attribute("android:name") == "org.microg.gms.potokens.PoTokensService" }
+            .appendChild("intent-filter") {
+                appendChild("action") { setAttribute("android:name", "com.google.android.gms.potokens.service.START") }
+                appendChild("category") { setAttribute("android:name", "android.intent.category.DEFAULT") }
+            }
         listOf(
             "PasswordAndPasskeyService" to "@xml/credentials_provider_passkey",
             "RemoteService" to "@xml/credentials_provider_remote",
@@ -556,6 +604,8 @@ private fun addEmbeddedRuntimeManifest() {
             "org.microg.tools.AccountPickerActivity",
             "$GMS_PREFIX.android.gms.common.account.CHOOSE_ACCOUNT",
             "$GMS_PREFIX.android.gms.common.account.CHOOSE_ACCOUNT_USERTILE",
+            "com.google.android.gms.common.account.CHOOSE_ACCOUNT",
+            "com.google.android.gms.common.account.CHOOSE_ACCOUNT_USERTILE",
             theme = "@style/Theme.App.DayNight.Dialog.Alert.NoActionBar",
             excludeFromRecents = true,
             process = ":ui",
@@ -572,6 +622,7 @@ private fun addEmbeddedRuntimeManifest() {
         addActivity(
             "org.microg.gms.auth.signin.AuthSignInActivity",
             "$GMS_PREFIX.android.gms.auth.GOOGLE_SIGN_IN",
+            "com.google.android.gms.auth.GOOGLE_SIGN_IN",
             theme = "@style/Theme.App.DayNight.Dialog.Alert.NoActionBar",
             configChanges = "keyboardHidden|keyboard|orientation|screenSize",
             process = ":ui",
@@ -579,20 +630,21 @@ private fun addEmbeddedRuntimeManifest() {
         addActivity(
             "org.microg.gms.auth.signin.AssistedSignInActivity",
             "$GMS_PREFIX.android.gms.auth.api.credentials.ASSISTED_SIGNIN",
+            "com.google.android.gms.auth.api.credentials.ASSISTED_SIGNIN",
             theme = "@style/Theme.App",
             launchMode = "singleTask",
             configChanges = "keyboardHidden|keyboard|orientation|screenSize|smallestScreenSize|layoutDirection",
             process = ":ui",
         )
-        addActivity("org.microg.gms.auth.credentials.CredentialPickerActivity", "$GMS_PREFIX.android.gms.auth.api.credentials.PICKER", process = ":ui")
+        addActivity("org.microg.gms.auth.credentials.CredentialPickerActivity", "$GMS_PREFIX.android.gms.auth.api.credentials.PICKER", "com.google.android.gms.auth.api.credentials.PICKER", process = ":ui")
         addActivity("org.microg.gms.ui.UnpackingRedirectActivity", "com.google.android.gms.ui.UNPACKING_REDIRECT", theme = "@style/Theme.App.Translucent", excludeFromRecents = true, process = ":ui")
         addActivity("org.microg.gms.auth.credentials.identity.IdentityFidoProxyActivity", exported = false, theme = "@style/Theme.App.Translucent", excludeFromRecents = true, process = ":ui")
         addActivity("org.microg.gms.auth.credentials.identity.IdentityCredentialChooserActivity", exported = false, theme = "@style/Theme.App.Translucent", excludeFromRecents = true, process = ":ui")
         addActivity("org.microg.gms.auth.credentials.provider.PublicKeyProxyActivity", exported = false, theme = "@style/Theme.App.Translucent", excludeFromRecents = true, process = ":ui")
-        addActivity("org.microg.gms.auth.credentials.provider.SignInProxyActivity", "$GMS_PREFIX.gms.auth.credentials.GOOGLE_ID_PROXY_INTENT", exported = false, theme = "@style/Theme.App.Translucent", excludeFromRecents = true, process = ":ui")
+        addActivity("org.microg.gms.auth.credentials.provider.SignInProxyActivity", "org.microg.gms.auth.credentials.GOOGLE_ID_PROXY_INTENT", exported = false, theme = "@style/Theme.App.Translucent", excludeFromRecents = true, process = ":ui")
         addActivity("org.microg.gms.auth.folsom.ui.GenericActivity", exported = false, process = ":ui")
         addActivity("org.microg.gms.auth.consent.ConsentSignInActivity", exported = false, theme = "@style/Theme.AppCompat.DayNight.Dialog", excludeFromRecents = true, configChanges = "keyboardHidden|keyboard|orientation|screenSize", process = ":ui")
-        addActivity("org.microg.gms.accountaction.AccountActionActivity", theme = "@style/Theme.App", process = ":ui")
+        addActivity("org.microg.gms.accountaction.AccountActionActivity", theme = "@style/Theme.LoginBlue")
         addActivity("org.microg.gms.ui.AskPushPermission", exported = false, theme = "@style/Theme.App.Translucent", excludeFromRecents = true, configChanges = "keyboardHidden|keyboard|orientation|screenSize", process = ":ui")
         addActivity("org.microg.gms.ui.GoogleMoreFragment\$AsActivity", exported = false, process = ":ui")
         addActivity("org.microg.gms.ui.SelfCheckFragment\$AsActivity", exported = false, process = ":ui")
@@ -605,7 +657,7 @@ private fun addEmbeddedRuntimeManifest() {
             }
         }
         addActivity(
-            "org.microg.gms.auth.login.LoginActivity", "$GMS_PREFIX.auth.login.LOGIN",
+            "org.microg.gms.auth.login.LoginActivity", "$GMS_PREFIX.auth.login.LOGIN", "com.google.android.gms.auth.login.LOGIN",
             theme = "@style/Theme.App.Login", launchMode = "singleTask",
             configChanges = "uiMode|orientation|keyboardHidden|keyboard|screenSize",
             windowSoftInputMode = "adjustResize",
