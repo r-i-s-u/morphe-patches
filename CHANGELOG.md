@@ -1,3 +1,9 @@
+## [2.0.15](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.14...v2.0.15) (2026-12-04)
+
+### 🐛 Bug Fixes
+
+* isolate embedded MicroG dependency classes ([8459f0e](https://github.com/r-i-s-u/morphe-patches/commit/8459f0ec8b34c4615854dd4b78c5903a59e9b1bf))
+
 ## [2.0.14](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.13...v2.0.14) (2026-12-04)
 
 ### 🐛 Bug Fixes

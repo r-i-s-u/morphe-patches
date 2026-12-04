@@ -1,8 +1,8 @@
 {
-  "created_at": "2026-12-04T12:45:39",
-  "description": "## [2.0.14](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.13...v2.0.14) (2026-12-04)\n\n### 🐛 Bug Fixes\n\n* use AppCompat toolbars in embedded MicroG screens ([0fc9e0e](https://github.com/r-i-s-u/morphe-patches/commit/0fc9e0efe059cc6cf66d426f7976cb72a99e8abe))",
-  "download_url": "https://github.com/r-i-s-u/morphe-patches/releases/download/v2.0.14/patches-2.0.14.mpp",
+  "created_at": "2026-12-04T13:15:42",
+  "description": "## [2.0.15](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.14...v2.0.15) (2026-12-04)\n\n### 🐛 Bug Fixes\n\n* isolate embedded MicroG dependency classes ([8459f0e](https://github.com/r-i-s-u/morphe-patches/commit/8459f0ec8b34c4615854dd4b78c5903a59e9b1bf))",
+  "download_url": "https://github.com/r-i-s-u/morphe-patches/releases/download/v2.0.15/patches-2.0.15.mpp",
   "signature_download_url": "",
-  "version": "2.0.14",
+  "version": "2.0.15",
   "public_key": "g8Ys9leTu2yeixojeR35HrNkK6eOSLpA6nNIizRutqI="
 }
