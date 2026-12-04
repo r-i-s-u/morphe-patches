@@ -1,8 +1,8 @@
 {
-  "created_at": "2026-12-04T15:23:00",
-  "description": "## [2.0.23](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.22...v2.0.23) (2026-12-04)\n\n### 🐛 Bug Fixes\n\n* isolate embedded MicroG work database ([bce5bd5](https://github.com/r-i-s-u/morphe-patches/commit/bce5bd5e7c62b1cf63edc58ed00c9c1c4aad0c53))\n* rewrite WorkManager database string in dex ([532bcaa](https://github.com/r-i-s-u/morphe-patches/commit/532bcaa145c4566a079d77746b28516f935bb2c6))",
-  "download_url": "https://github.com/r-i-s-u/morphe-patches/releases/download/v2.0.23/patches-2.0.23.mpp",
+  "created_at": "2026-12-04T15:59:58",
+  "description": "## [2.0.24](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.23...v2.0.24) (2026-12-04)\n\n### 🐛 Bug Fixes\n\n* isolate embedded WorkManager database safely ([1753d7e](https://github.com/r-i-s-u/morphe-patches/commit/1753d7ec7e44e095ec0515b88638b82309512a85))",
+  "download_url": "https://github.com/r-i-s-u/morphe-patches/releases/download/v2.0.24/patches-2.0.24.mpp",
   "signature_download_url": "",
-  "version": "2.0.23",
+  "version": "2.0.24",
   "public_key": "g8Ys9leTu2yeixojeR35HrNkK6eOSLpA6nNIizRutqI="
 }

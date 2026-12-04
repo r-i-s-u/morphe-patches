@@ -1,3 +1,9 @@
+## [2.0.24](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.23...v2.0.24) (2026-12-04)
+
+### 🐛 Bug Fixes
+
+* isolate embedded WorkManager database safely ([1753d7e](https://github.com/r-i-s-u/morphe-patches/commit/1753d7ec7e44e095ec0515b88638b82309512a85))
+
 ## [2.0.23](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.22...v2.0.23) (2026-12-04)
 
 ### 🐛 Bug Fixes
