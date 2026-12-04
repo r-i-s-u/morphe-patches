@@ -1,5 +1,5 @@
 /*
- * Experimental support for loading the embedded MicroG resource package.
+ * Loads the MicroG resource table and resource files embedded in the host application.
  */
 
 package app.morphe.extension.shared.gms;
@@ -10,7 +10,6 @@ import android.content.Context;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Build;
-import android.os.ParcelFileDescriptor;
 import android.os.Process;
 
 import java.io.File;
@@ -27,11 +26,13 @@ import app.morphe.extension.shared.Logger;
 
 /**
  * Loads MicroG's resource table before any embedded authenticator or GMS component is started.
- * The runtime APK is bundled by the embedded GmsCore patch at assets/morphe/microg-runtime.apk.
+ * The patch bundles only resources.arsc and its referenced res/ and assets/ files; it does not
+ * install or copy a second APK into the patched application.
  */
 public class EmbeddedMicroGResources extends ContentProvider {
-    private static final String RUNTIME_ASSET = "morphe/microg-runtime.apk";
-    private static final String RUNTIME_FILE = "morphe-runtime.apk";
+    private static final String RESOURCE_ASSET_ROOT = "morphe/microg-resources/";
+    private static final String RESOURCE_DIRECTORY = "morphe-microg-resources-" + Process.myPid();
+    private static final String RESOURCE_DIRECTORY_INDEX = "morphe/microg-resources/index.txt";
 
     // ResourcesLoader holds native resources. Keep both objects alive for the process lifetime.
     @Nullable
@@ -54,15 +55,16 @@ public class EmbeddedMicroGResources extends ContentProvider {
     }
 
     private static void loadRuntimeResources(@NonNull Context context) throws Exception {
-        final File runtimeApk = copyRuntimeAsset(context);
+        final File resourceDirectory = copyResourcesToCache(context);
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
-            // ResourcesLoader is public only from API 30. On older Android versions use the
-            // same AssetManager path mechanism used by resource overlay loaders.
+            // ResourcesLoader is public only from API 30. Build a resource-only archive from the
+            // files already packaged in the host app; it contains no manifest or DEX.
+            final File resourceArchive = createResourceArchive(context, resourceDirectory);
             final Object assetManager = context.getResources().getAssets();
             final Method addAssetPath = assetManager.getClass().getMethod("addAssetPath", String.class);
-            final Object cookie = addAssetPath.invoke(assetManager, runtimeApk.getAbsolutePath());
+            final Object cookie = addAssetPath.invoke(assetManager, resourceArchive.getAbsolutePath());
             if (!(cookie instanceof Integer) || (Integer) cookie == 0) {
-                throw new IOException("Could not attach embedded MicroG resources to AssetManager");
+                throw new IOException("Could not attach MicroG resources to AssetManager");
             }
             runtimeResourcesProvider = assetManager;
             return;
@@ -70,13 +72,9 @@ public class EmbeddedMicroGResources extends ContentProvider {
 
         final Class<?> providerClass = Class.forName("android.content.res.loader.ResourcesProvider");
         final Class<?> loaderClass = Class.forName("android.content.res.loader.ResourcesLoader");
-
-        final Object provider;
-        try (ParcelFileDescriptor descriptor = ParcelFileDescriptor.open(
-                runtimeApk, ParcelFileDescriptor.MODE_READ_ONLY)) {
-            final Method loadFromApk = providerClass.getMethod("loadFromApk", ParcelFileDescriptor.class);
-            provider = loadFromApk.invoke(null, descriptor);
-        }
+        final Method loadFromDirectory = providerClass.getMethod(
+                "loadFromDirectory", String.class, Class.forName("android.content.res.loader.AssetsProvider"));
+        final Object provider = loadFromDirectory.invoke(null, resourceDirectory.getAbsolutePath(), null);
 
         final Object loader = loaderClass.getConstructor().newInstance();
         loaderClass.getMethod("addProvider", providerClass).invoke(loader, provider);
@@ -92,25 +90,84 @@ public class EmbeddedMicroGResources extends ContentProvider {
     }
 
     @NonNull
-    private static File copyRuntimeAsset(@NonNull Context context) throws IOException {
-        final File target = new File(context.getCodeCacheDir(), RUNTIME_FILE);
-        // The UI, persistent, and main processes can start at the same time. Give each
-        // process its own temporary file so concurrent initialization cannot interleave APK data.
-        final File temporary = new File(context.getCodeCacheDir(), RUNTIME_FILE + "." + Process.myPid() + ".tmp");
+    private static File copyResourcesToCache(@NonNull Context context) throws IOException {
+        final File destination = new File(context.getCodeCacheDir(), RESOURCE_DIRECTORY);
+        final File marker = new File(destination, "resources.arsc");
+        if (marker.isFile()) return destination;
 
-        try (InputStream input = context.getAssets().open(RUNTIME_ASSET);
-             FileOutputStream output = new FileOutputStream(temporary)) {
-            final byte[] buffer = new byte[32 * 1024];
-            int count;
-            while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
-            output.getFD().sync();
+        final File temporary = new File(context.getCodeCacheDir(), RESOURCE_DIRECTORY + "." + Process.myPid() + ".tmp");
+        deleteRecursively(temporary);
+        if (!temporary.mkdirs()) throw new IOException("Could not create MicroG resource directory");
+
+        try (java.io.BufferedReader index = new java.io.BufferedReader(
+                new java.io.InputStreamReader(context.getAssets().open(RESOURCE_DIRECTORY_INDEX), java.nio.charset.StandardCharsets.UTF_8))) {
+            String name;
+            while ((name = index.readLine()) != null) {
+                if (name.isEmpty() || name.startsWith("/") || name.contains("..")) {
+                    throw new IOException("Invalid path in MicroG resource index: " + name);
+                }
+                final File outputFile = new File(temporary, name);
+                final String root = temporary.getCanonicalPath() + File.separator;
+                if (!outputFile.getCanonicalPath().startsWith(root)) {
+                    throw new IOException("Invalid path in MicroG resource pack: " + name);
+                }
+                final File parent = outputFile.getParentFile();
+                if (parent != null && !parent.mkdirs() && !parent.isDirectory()) throw new IOException("Could not create " + parent);
+                try (InputStream input = context.getAssets().open(RESOURCE_ASSET_ROOT + name);
+                     FileOutputStream output = new FileOutputStream(outputFile)) {
+                    final byte[] buffer = new byte[32 * 1024];
+                    int count;
+                    while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
+                }
+            }
         }
 
-        if (!temporary.renameTo(target)) {
-            temporary.delete();
-            throw new IOException("Could not install embedded MicroG resource package");
+        if (!new File(temporary, "resources.arsc").isFile()) {
+            deleteRecursively(temporary);
+            throw new IOException("MicroG resources do not contain resources.arsc");
         }
-        return target;
+        deleteRecursively(destination);
+        if (!temporary.renameTo(destination)) {
+            deleteRecursively(temporary);
+            throw new IOException("Could not stage embedded MicroG resources");
+        }
+        return destination;
+    }
+
+    @NonNull
+    private static File createResourceArchive(@NonNull Context context, @NonNull File resourceDirectory) throws IOException {
+        final File archive = new File(context.getCodeCacheDir(), "morphe-microg-resources-" + Process.myPid() + ".zip");
+        try (java.io.FileOutputStream fileOutput = new java.io.FileOutputStream(archive);
+             java.util.zip.ZipOutputStream zip = new java.util.zip.ZipOutputStream(fileOutput)) {
+            addFilesToArchive(resourceDirectory, resourceDirectory, zip);
+        }
+        return archive;
+    }
+
+    private static void addFilesToArchive(@NonNull File root, @NonNull File file,
+            @NonNull java.util.zip.ZipOutputStream zip) throws IOException {
+        final File[] children = file.listFiles();
+        if (children == null) return;
+        for (File child : children) {
+            if (child.isDirectory()) {
+                addFilesToArchive(root, child, zip);
+            } else {
+                final String name = root.toURI().relativize(child.toURI()).getPath();
+                zip.putNextEntry(new java.util.zip.ZipEntry(name));
+                try (InputStream input = new java.io.FileInputStream(child)) {
+                    final byte[] buffer = new byte[32 * 1024];
+                    int count;
+                    while ((count = input.read(buffer)) != -1) zip.write(buffer, 0, count);
+                }
+                zip.closeEntry();
+            }
+        }
+    }
+
+    private static void deleteRecursively(@NonNull File file) {
+        final File[] children = file.listFiles();
+        if (children != null) for (File child : children) deleteRecursively(child);
+        file.delete();
     }
 
     @Nullable @Override public Cursor query(@NonNull Uri uri, @Nullable String[] projection,

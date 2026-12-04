@@ -236,11 +236,11 @@ private fun addEmbeddedRuntimeManifest(appPackage: String) {
 }
 
 private fun embeddedMicroGDexStreams(): Iterable<Supplier<InputStream>> {
-    val apk = inputStreamFromBundledResource("embedded", "microg-runtime.apk")
-        ?: throw PatchException("Embedded MicroG runtime payload is missing from this patch bundle")
+    val dexArchive = inputStreamFromBundledResource("embedded", "microg-runtime-dex.zip")
+        ?: throw PatchException("Embedded MicroG DEX payload is missing from this patch bundle")
 
     val dexFiles = mutableListOf<Pair<Int, ByteArray>>()
-    ZipInputStream(apk).use { zip ->
+    ZipInputStream(dexArchive).use { zip ->
         while (true) {
             val entry = zip.nextEntry ?: break
             val index = when {
@@ -277,13 +277,28 @@ private object GmsCorePresenceCheckFingerprint : Fingerprint(
 
 private val embeddedGmsCoreResourcePatch = resourcePatch {
     execute {
-        val runtime = inputStreamFromBundledResource("embedded", "microg-runtime.apk")
-            ?: throw PatchException("Embedded MicroG runtime payload is missing from this patch bundle")
+        val resources = inputStreamFromBundledResource("embedded", "microg-resources.zip")
+            ?: throw PatchException("Embedded MicroG resource payload is missing from this patch bundle")
 
-        runtime.use { input ->
-            resourceFile("assets/morphe/microg-runtime.apk", copy = false).apply {
+        resources.use { input ->
+            val index = mutableListOf<String>()
+            ZipInputStream(input).use { resourcePack ->
+                while (true) {
+                    val entry = resourcePack.nextEntry ?: break
+                    val allowed = entry.name == "resources.arsc" ||
+                        entry.name.startsWith("res/") || entry.name.startsWith("assets/")
+                    if (allowed && !entry.isDirectory) {
+                        val output = resourceFile("assets/morphe/microg-resources/${entry.name}", copy = false)
+                        output.parentFile.mkdirs()
+                        output.outputStream().use { resourcePack.copyTo(it) }
+                        index += entry.name
+                    }
+                    resourcePack.closeEntry()
+                }
+            }
+            resourceFile("assets/morphe/microg-resources/index.txt", copy = false).apply {
                 parentFile.mkdirs()
-                outputStream().use(input::copyTo)
+                writeText(index.joinToString(separator = "\n", postfix = "\n"))
             }
         }
 
