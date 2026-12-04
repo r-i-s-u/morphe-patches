@@ -1,3 +1,9 @@
+## [2.0.3](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.2...v2.0.3) (2026-12-04)
+
+### 🐛 Bug Fixes
+
+* use compatible MicroG resource table API ([a3e20d3](https://github.com/r-i-s-u/morphe-patches/commit/a3e20d3bcc780f8c5bf87e6e8da535359b0d9b3b))
+
 ## [2.0.2](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.1...v2.0.2) (2026-12-04)
 
 ### 🐛 Bug Fixes
