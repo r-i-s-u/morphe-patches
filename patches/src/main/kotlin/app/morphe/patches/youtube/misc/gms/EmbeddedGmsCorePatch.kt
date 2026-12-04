@@ -367,6 +367,28 @@ private object GmsCorePresenceCheckFingerprint : Fingerprint(
     parameters = listOf("Landroid/app/Activity;")
 )
 
+/** Register a package-specific decoded resource alias for the patcher's shared PathMap. */
+@Suppress("UNCHECKED_CAST")
+private fun addResourcePathAlias(coder: Any, alias: String, archivePath: String) {
+    val pathMapField = coder.javaClass.getDeclaredField("pathMap").apply { isAccessible = true }
+    val pathMap = pathMapField.get(coder)
+    val nameToAlias = pathMap.javaClass.getDeclaredField("nameToAlias").apply { isAccessible = true }
+        .get(pathMap) as MutableMap<String, String>
+    val aliasToName = pathMap.javaClass.getDeclaredField("aliasToName").apply { isAccessible = true }
+        .get(pathMap) as MutableMap<String, String>
+
+    val previousArchive = aliasToName[alias]
+    if (previousArchive != null && previousArchive != archivePath) {
+        throw PatchException("MicroG resource alias conflicts with an existing resource path: $alias")
+    }
+    val previousAlias = nameToAlias[archivePath]
+    if (previousAlias != null && previousAlias != alias) {
+        throw PatchException("MicroG resource archive path is already mapped: $archivePath")
+    }
+    nameToAlias[archivePath] = alias
+    aliasToName[alias] = archivePath
+}
+
 /**
  * Add MicroG's compiled resource package to the patcher's resource workspace as its own package
  * (resource package id 0x80). The patcher then writes its strings, layouts, XML and files directly
@@ -382,16 +404,21 @@ private fun addMicroGResourcesToHostPackageTable() {
     val resourceApk = tempRoot.resolve("microg-resources.apk")
     resourceArchive.use { input -> resourceApk.outputStream().use { output -> input.copyTo(output) } }
 
-    // Give MicroG's file-backed resources unique APK paths. Android resource names remain
-    // unchanged; only their res/ file paths change, preventing collisions with YouTube files.
+    // Give MicroG's file-backed resources unique APK paths. Keep the decoded alias filename
+    // unchanged, since ARSCLib derives the Android resource name from it while encoding.
     val remappedResourceApk = tempRoot.resolve("microg-resources-remapped.apk")
     val resourcePathMap = mutableMapOf<String, String>()
+    val reverseResourcePathMap = mutableMapOf<String, String>()
     ZipFile(resourceApk).use { zip ->
         zip.entries().asSequence().filter { !it.isDirectory && it.name.startsWith("res/") }.forEach { entry ->
             val path = entry.name
             val slash = path.lastIndexOf('/')
             val fileName = path.substring(slash + 1)
-            resourcePathMap[path] = path.substring(0, slash + 1) + "morphe_microg_" + fileName
+            val remappedPath = path.substring(0, slash + 1) + "morphe_microg_" + fileName
+            if (reverseResourcePathMap.put(remappedPath, path) != null) {
+                throw PatchException("Duplicate remapped MicroG resource path: $remappedPath")
+            }
+            resourcePathMap[path] = remappedPath
         }
     }
     loadArsclibModule(resourceApk).use { module ->
@@ -445,8 +472,8 @@ private fun addMicroGResourcesToHostPackageTable() {
     loadArsclibModule(remappedResourceApk).use { module ->
         val decoderClass = Class.forName("com.reandroid.apk.ApkModuleXmlDecoder")
         val decoder = decoderClass.constructors.first { it.parameterCount == 1 }.newInstance(module)
-        // Keep the exact remapped APK entry names. The resource encoder writes these paths back
-        // to the host archive, so aliases would otherwise need private path-map bookkeeping.
+        // Keep the remapped APK entry names while decoding. The package files are copied below
+        // under unique aliases that retain the original Android resource filenames.
         invokeArsclib(decoder, "setKeepResPath", true)
         invokeArsclib(decoder, "decode", decodedRoot)
 
@@ -539,17 +566,22 @@ private fun addMicroGResourcesToHostPackageTable() {
             Files.copy(source, destination, StandardCopyOption.REPLACE_EXISTING)
         }
     }
-    // With keepResPath enabled, ARSCLib decodes file-backed resources to a shared res-files tree
-    // instead of the package's values directory. Copy those exact remapped paths into this package
-    // workspace so the patcher's regular resource encoder includes them in the APK.
+    // With keepResPath enabled, ARSCLib decodes file-backed resources to a shared res-files tree.
+    // Put each file under a package-specific alias. Its filename and final parent directory retain
+    // the Android resource name and qualifiers; PathMap directs the encoder to the unique APK path.
     val decodedResourceFiles = decodedRoot.resolve("res-files/res")
     if (decodedResourceFiles.isDirectory) {
         Files.walk(decodedResourceFiles.toPath()).use { paths ->
             paths.filter { Files.isRegularFile(it) }.forEach { source ->
-                val destination = targetPackageDirectory.toPath().resolve("res")
-                    .resolve(decodedResourceFiles.toPath().relativize(source))
+                val remappedPath = "res/" + decodedResourceFiles.toPath().relativize(source)
+                    .toString().replace(File.separatorChar, '/')
+                val originalPath = reverseResourcePathMap[remappedPath]
+                    ?: throw PatchException("No original MicroG resource path for $remappedPath")
+                val alias = "res/.morphe_microg/" + originalPath.removePrefix("res/")
+                val destination = targetPackageDirectory.toPath().resolve(alias)
                 Files.createDirectories(destination.parent)
                 Files.copy(source, destination, StandardCopyOption.REPLACE_EXISTING)
+                addResourcePathAlias(coder, alias, remappedPath)
             }
         }
     }
