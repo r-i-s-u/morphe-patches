@@ -1,3 +1,9 @@
+## [2.0.17](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.16...v2.0.17) (2026-12-04)
+
+### 🐛 Bug Fixes
+
+* preserve Android drawable XML tags ([aadcf3d](https://github.com/r-i-s-u/morphe-patches/commit/aadcf3d22a705c11979db158310be7208967a915))
+
 ## [2.0.16](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.15...v2.0.16) (2026-12-04)
 
 ### 🐛 Bug Fixes
