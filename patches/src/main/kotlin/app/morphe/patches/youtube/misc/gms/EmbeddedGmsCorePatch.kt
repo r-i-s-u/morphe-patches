@@ -226,7 +226,24 @@ private fun addEmbeddedRuntimeManifest() {
             application.appendChild("activity") {
                 setAttribute("android:name", "org.microg.gms.ui.MainSettingsActivity")
                 setAttribute("android:exported", "true")
-                setAttribute("android:process", ":ui")
+                setAttribute("android:theme", "@style/Theme.App")
+                setAttribute("android:taskAffinity", "org.microg.gms.settings")
+                appendChild("intent-filter") {
+                    appendChild("action") { setAttribute("android:name", "android.intent.action.VIEW") }
+                    appendChild("category") { setAttribute("android:name", "android.intent.category.DEFAULT") }
+                    appendChild("data") { setAttribute("android:scheme", "x-gms-settings") }
+                }
+                appendChild("intent-filter") {
+                    appendChild("action") { setAttribute("android:name", "android.intent.action.MAIN") }
+                    appendChild("category") { setAttribute("android:name", "android.intent.category.DEFAULT") }
+                    appendChild("category") { setAttribute("android:name", "android.intent.category.INFO") }
+                }
+                appendChild("intent-filter") {
+                    appendChild("action") { setAttribute("android:name", "android.intent.action.APPLICATION_PREFERENCES") }
+                    appendChild("action") { setAttribute("android:name", "$GMS_PREFIX.gms.settings.CHECKIN_SETTINGS") }
+                    appendChild("action") { setAttribute("android:name", "$GMS_PREFIX.gms.settings.GCM_SETTINGS") }
+                    appendChild("category") { setAttribute("android:name", "android.intent.category.DEFAULT") }
+                }
             }
         }
         if (application.elements("activity-alias").none { it.attribute("android:name") == "org.microg.gms.ui.SettingsActivity" }) {
@@ -245,12 +262,25 @@ private fun addEmbeddedRuntimeManifest() {
             }
         }
 
-        fun addActivity(name: String, vararg actions: String, process: String? = null, exported: Boolean = true) {
+        fun addActivity(
+            name: String,
+            vararg actions: String,
+            exported: Boolean = true,
+            theme: String? = null,
+            excludeFromRecents: Boolean = false,
+            launchMode: String? = null,
+            configChanges: String? = null,
+            windowSoftInputMode: String? = null,
+        ) {
             if (application.elements("activity").any { it.attribute("android:name") == name }) return
             application.appendChild("activity") {
                 setAttribute("android:name", name)
                 setAttribute("android:exported", exported.toString())
-                process?.let { setAttribute("android:process", it) }
+                theme?.let { setAttribute("android:theme", it) }
+                if (excludeFromRecents) setAttribute("android:excludeFromRecents", "true")
+                launchMode?.let { setAttribute("android:launchMode", it) }
+                configChanges?.let { setAttribute("android:configChanges", it) }
+                windowSoftInputMode?.let { setAttribute("android:windowSoftInputMode", it) }
                 if (actions.isNotEmpty()) {
                     appendChild("intent-filter") {
                         actions.forEach { actionName ->
@@ -267,20 +297,30 @@ private fun addEmbeddedRuntimeManifest() {
             "org.microg.tools.AccountPickerActivity",
             "$GMS_PREFIX.android.gms.common.account.CHOOSE_ACCOUNT",
             "$GMS_PREFIX.android.gms.common.account.CHOOSE_ACCOUNT_USERTILE",
-            process = ":ui",
+            theme = "@style/Theme.App.DayNight.Dialog.Alert.NoActionBar",
+            excludeFromRecents = true,
         )
-        addActivity("org.microg.gms.auth.AskPermissionActivity", process = ":ui", exported = false)
-        addActivity("org.microg.gms.auth.AskPackageOverrideActivity", process = ":ui", exported = false)
-        addActivity("org.microg.gms.auth.TokenActivity", process = ":ui")
+        addActivity(
+            "org.microg.gms.auth.AskPermissionActivity", exported = false,
+            theme = "@style/Theme.AppCompat.DayNight.Dialog", excludeFromRecents = true,
+        )
+        addActivity(
+            "org.microg.gms.auth.AskPackageOverrideActivity", exported = false,
+            theme = "@style/Theme.App.Translucent", excludeFromRecents = true,
+        )
+        addActivity("org.microg.gms.auth.TokenActivity")
         addActivity(
             "org.microg.gms.auth.signin.AuthSignInActivity",
             "$GMS_PREFIX.android.gms.auth.GOOGLE_SIGN_IN",
-            process = ":ui",
+            theme = "@style/Theme.App.DayNight.Dialog.Alert.NoActionBar",
+            configChanges = "keyboardHidden|keyboard|orientation|screenSize",
         )
         addActivity(
             "org.microg.gms.auth.signin.AssistedSignInActivity",
             "$GMS_PREFIX.android.gms.auth.api.credentials.ASSISTED_SIGNIN",
-            process = ":ui",
+            theme = "@style/Theme.App",
+            launchMode = "singleTask",
+            configChanges = "keyboardHidden|keyboard|orientation|screenSize|smallestScreenSize|layoutDirection",
         )
         if (application.elements("provider").none { it.attribute("android:name") == "org.microg.gms.auth.AccountContentProvider" }) {
             application.appendChild("provider") {
@@ -289,23 +329,29 @@ private fun addEmbeddedRuntimeManifest() {
                 setAttribute("android:exported", "true")
             }
         }
-        addActivity("org.microg.gms.auth.login.LoginActivity", "$GMS_PREFIX.auth.login.LOGIN", process = ":ui")
+        addActivity(
+            "org.microg.gms.auth.login.LoginActivity", "$GMS_PREFIX.auth.login.LOGIN",
+            theme = "@style/Theme.App.Login", launchMode = "singleTask",
+            configChanges = "uiMode|orientation|keyboardHidden|keyboard|screenSize",
+            windowSoftInputMode = "adjustResize",
+        )
         addActivity(
             "org.microg.gms.accountsettings.ui.MainActivity",
             "$GMS_PREFIX.accountsettings.MY_ACCOUNT",
             "$GMS_PREFIX.accountsettings.ACCOUNT_PREFERENCES_SETTINGS",
             "$GMS_PREFIX.accountsettings.PRIVACY_SETTINGS",
             "$GMS_PREFIX.accountsettings.SECURITY_SETTINGS",
-            process = ":ui",
+            theme = "@style/Theme.App",
         )
         addActivity(
             "org.microg.gms.accountsettings.ui.LoaderActivity",
             "$GMS_PREFIX.accountsettings.action.VIEW_SETTINGS",
             "$GMS_PREFIX.accountsettings.action.BROWSE_SETTINGS",
-            process = ":ui",
+            theme = "@style/Theme.App.DayNight.Dialog.Alert.NoActionBar",
+            excludeFromRecents = true,
         )
-        addActivity("com.google.android.gms.family.v2.manage.FamilyManagementActivity", "$GMS_PREFIX.family.v2.MANAGE", process = ":ui")
-        addActivity("com.google.android.gms.family.v2.manage.DeleteMemberActivity", "$GMS_PREFIX.family.v2.DELETE_MEMBER", process = ":ui")
+        addActivity("com.google.android.gms.family.v2.manage.FamilyManagementActivity", "$GMS_PREFIX.family.v2.MANAGE")
+        addActivity("com.google.android.gms.family.v2.manage.DeleteMemberActivity", "$GMS_PREFIX.family.v2.DELETE_MEMBER")
 
     }
 
