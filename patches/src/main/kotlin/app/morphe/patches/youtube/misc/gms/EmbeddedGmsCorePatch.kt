@@ -137,6 +137,30 @@ private fun fixEmbeddedMicroGThemeInheritance(tableBlock: Any) {
     }
 }
 
+/** Convert MicroG's MaterialToolbar views to the AppCompat Toolbar used by its Activity code. */
+private fun rewriteEmbeddedToolbarLayout(bytes: ByteArray): ByteArray {
+    val documentClass = Class.forName("com.reandroid.arsc.chunk.xml.ResXmlDocument")
+    val document = documentClass.getDeclaredConstructor().newInstance()
+    invokeArsclib(document, "readBytes", ByteArrayInputStream(bytes))
+
+    var changed = false
+    val elements = invokeArsclib(document, "recursiveElements") as Iterator<*>
+    while (elements.hasNext()) {
+        val element = elements.next() ?: continue
+        if (invokeArsclib(element, "getName") == "com.google.android.material.appbar.MaterialToolbar") {
+            invokeArsclib(element, "setName", "androidx.appcompat.widget.Toolbar")
+            // This Material 3 overlay discards the host AppCompat theme context and causes the
+            // MaterialToolbar constructor to reject the Activity theme.
+            invokeArsclib(element, "removeAttributesWithId", 0x01010000)
+            changed = true
+        }
+    }
+
+    if (!changed) return bytes
+    invokeArsclib(document, "refreshFull")
+    return invokeArsclib(document, "getBytes") as ByteArray
+}
+
 private fun addEmbeddedRuntimeManifest() {
     resourceXml("AndroidManifest.xml").use { manifest ->
         val root = manifest.root
@@ -489,6 +513,17 @@ private fun addMicroGResourcesToHostPackageTable() {
             }
         }
         val microGPackage = findArsclibPackage(tableBlock, GMS_PREFIX)
+        val appCompatToolbarLayoutPaths = setOf("login_assistant", "settings_root_activity").flatMap { layoutName ->
+            val layoutResource = invokeArsclib(microGPackage, "getResource", "layout", layoutName)
+                ?: throw PatchException("Embedded MicroG layout $layoutName is missing")
+            val entries = invokeArsclib(layoutResource, "iterator") as Iterator<*>
+            buildList {
+                while (entries.hasNext()) {
+                    val entry = entries.next() ?: continue
+                    (invokeArsclib(entry, "getDataAsString") as? String)?.let(::add)
+                }
+            }
+        }.toSet()
         val specTypePairs = invokeArsclib(microGPackage, "listSpecTypePairs") as Iterable<*>
         for (specTypePair in specTypePairs) {
             if (specTypePair == null) continue
@@ -515,7 +550,14 @@ private fun addMicroGResourcesToHostPackageTable() {
                     if (entry.name == "resources.arsc") {
                         outputZip.write(invokeArsclib(tableBlock, "getBytes") as ByteArray)
                     } else {
-                        inputZip.getInputStream(entry).use { it.copyTo(outputZip) }
+                        inputZip.getInputStream(entry).use { input ->
+                            val bytes = input.readBytes()
+                            outputZip.write(
+                                if (entry.name in appCompatToolbarLayoutPaths && entry.name.endsWith(".xml")) {
+                                    rewriteEmbeddedToolbarLayout(bytes)
+                                } else bytes
+                            )
+                        }
                     }
                     outputZip.closeEntry()
                 }
