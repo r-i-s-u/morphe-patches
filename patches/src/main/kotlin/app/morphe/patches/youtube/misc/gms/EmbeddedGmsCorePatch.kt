@@ -38,14 +38,19 @@ import java.util.zip.ZipOutputStream
 import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.Opcodes
+import com.android.tools.smali.dexlib2.ReferenceType
+import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction31c
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction21c
 import com.android.tools.smali.dexlib2.dexbacked.DexBackedDexFile
+import com.android.tools.smali.dexlib2.iface.instruction.Instruction
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
+import com.android.tools.smali.dexlib2.iface.reference.StringReference
+import com.android.tools.smali.dexlib2.immutable.reference.ImmutableStringReference
 import com.android.tools.smali.dexlib2.rewriter.DexRewriter
 import com.android.tools.smali.dexlib2.rewriter.Rewriter
 import com.android.tools.smali.dexlib2.rewriter.RewriterModule
 import com.android.tools.smali.dexlib2.rewriter.Rewriters
-import com.android.tools.smali.dexlib2.immutable.reference.ImmutableStringReference
 import com.android.tools.smali.dexlib2.writer.pool.DexPool
 
 private const val C2DM_PREFIX = "app.rixhu.android.c2dm"
@@ -175,10 +180,22 @@ private fun relocateEmbeddedClassName(className: String): String {
 private fun relocateEmbeddedDex(bytes: ByteArray, output: File): ByteArray {
     val input = DexBackedDexFile.fromInputStream(Opcodes.getDefault(), ByteArrayInputStream(bytes))
     val rewriter = DexRewriter(object : RewriterModule() {
-        override fun getStringRewriter(rewriters: Rewriters): Rewriter<String> = Rewriter { value ->
-            // WorkManager otherwise opens the host YouTube database, which may use a
-            // different schema version. Keep MicroG's scheduler state in its own database.
-            if (value == "androidx.work.workdb") "morphe_embedded_microg_workdb" else value
+        override fun getInstructionRewriter(rewriters: Rewriters): Rewriter<Instruction> {
+            val defaultRewriter = super.getInstructionRewriter(rewriters)
+            return Rewriter { instruction ->
+                if (instruction is ReferenceInstruction && instruction.referenceType == ReferenceType.STRING &&
+                    (instruction.reference as StringReference).string == "androidx.work.workdb" &&
+                    instruction is OneRegisterInstruction
+                ) {
+                    // WorkManager otherwise opens the host YouTube database, which may use a
+                    // different schema version. Keep MicroG's scheduler state in its own DB.
+                    BuilderInstruction31c(
+                        Opcode.CONST_STRING_JUMBO,
+                        instruction.registerA,
+                        ImmutableStringReference("morphe_embedded_microg_workdb"),
+                    )
+                } else defaultRewriter.rewrite(instruction)
+            }
         }
 
         override fun getTypeRewriter(rewriters: Rewriters): Rewriter<String> = Rewriter { type ->
