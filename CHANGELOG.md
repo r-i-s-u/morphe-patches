@@ -1,3 +1,10 @@
+## [2.0.21](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.20...v2.0.21) (2026-12-04)
+
+### 🐛 Bug Fixes
+
+* compile embedded MicroG auth patch ([5c301dc](https://github.com/r-i-s-u/morphe-patches/commit/5c301dcb5a67fbb97b9ae6ad16216263589eabaa))
+* wire embedded MicroG auth and push services ([c60bd3c](https://github.com/r-i-s-u/morphe-patches/commit/c60bd3ce988a297367e3cf32a7663631fa393aff))
+
 ## [2.0.20](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.19...v2.0.20) (2026-12-04)
 
 ### 🐛 Bug Fixes
