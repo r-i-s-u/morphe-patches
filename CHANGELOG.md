@@ -1,3 +1,9 @@
+## [2.0.8](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.7...v2.0.8) (2026-12-04)
+
+### 🐛 Bug Fixes
+
+* add embedded MicroG resources directly to APK ([#9](https://github.com/r-i-s-u/morphe-patches/issues/9)) ([cc69b1d](https://github.com/r-i-s-u/morphe-patches/commit/cc69b1d671a07908af6251d00499c887b322c31a))
+
 ## [2.0.7](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.6...v2.0.7) (2026-12-04)
 
 ### 🐛 Bug Fixes

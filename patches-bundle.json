@@ -1,8 +1,8 @@
 {
-  "created_at": "2026-12-04T09:28:03",
-  "description": "## [2.0.7](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.6...v2.0.7) (2026-12-04)\n\n### 🐛 Bug Fixes\n\n* preserve MicroG resource names when embedding ([#8](https://github.com/r-i-s-u/morphe-patches/issues/8)) ([2b2b225](https://github.com/r-i-s-u/morphe-patches/commit/2b2b225efd8836cd1c9c55ee2e3fcae2c5c962cd))",
-  "download_url": "https://github.com/r-i-s-u/morphe-patches/releases/download/v2.0.7/patches-2.0.7.mpp",
+  "created_at": "2026-12-04T09:46:28",
+  "description": "## [2.0.8](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.7...v2.0.8) (2026-12-04)\n\n### 🐛 Bug Fixes\n\n* add embedded MicroG resources directly to APK ([#9](https://github.com/r-i-s-u/morphe-patches/issues/9)) ([cc69b1d](https://github.com/r-i-s-u/morphe-patches/commit/cc69b1d671a07908af6251d00499c887b322c31a))",
+  "download_url": "https://github.com/r-i-s-u/morphe-patches/releases/download/v2.0.8/patches-2.0.8.mpp",
   "signature_download_url": "",
-  "version": "2.0.7",
+  "version": "2.0.8",
   "public_key": "g8Ys9leTu2yeixojeR35HrNkK6eOSLpA6nNIizRutqI="
 }
