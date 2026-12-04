@@ -1,8 +1,8 @@
 {
-  "created_at": "2026-12-04T16:39:29",
-  "description": "## [2.0.26](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.25...v2.0.26) (2026-12-04)\n\n### 🐛 Bug Fixes\n\n* match embedded account type to host namespace ([21c70d4](https://github.com/r-i-s-u/morphe-patches/commit/21c70d4cf2b87a3eff94cf96d54fbbfe97e6f3f0))",
-  "download_url": "https://github.com/r-i-s-u/morphe-patches/releases/download/v2.0.26/patches-2.0.26.mpp",
+  "created_at": "2026-12-04T16:57:50",
+  "description": "## [2.0.27](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.26...v2.0.27) (2026-12-04)\n\n### 🐛 Bug Fixes\n\n* complete embedded account sign-in flow ([5d4e718](https://github.com/r-i-s-u/morphe-patches/commit/5d4e718462dcc839568f93c285d5fbb56138c783))",
+  "download_url": "https://github.com/r-i-s-u/morphe-patches/releases/download/v2.0.27/patches-2.0.27.mpp",
   "signature_download_url": "",
-  "version": "2.0.26",
+  "version": "2.0.27",
   "public_key": "g8Ys9leTu2yeixojeR35HrNkK6eOSLpA6nNIizRutqI="
 }

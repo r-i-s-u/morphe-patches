@@ -1,3 +1,9 @@
+## [2.0.27](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.26...v2.0.27) (2026-12-04)
+
+### 🐛 Bug Fixes
+
+* complete embedded account sign-in flow ([5d4e718](https://github.com/r-i-s-u/morphe-patches/commit/5d4e718462dcc839568f93c285d5fbb56138c783))
+
 ## [2.0.26](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.25...v2.0.26) (2026-12-04)
 
 ### 🐛 Bug Fixes
