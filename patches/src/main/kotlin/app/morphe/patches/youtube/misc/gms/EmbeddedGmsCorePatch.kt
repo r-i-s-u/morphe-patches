@@ -72,6 +72,20 @@ private fun loadArsclibModule(apk: File): AutoCloseable {
     return moduleClass.getMethod("loadApkFile", File::class.java).invoke(null, apk) as AutoCloseable
 }
 
+private fun findArsclibPackage(tableBlock: Any, packageName: String): Any {
+    val packages = try {
+        invokeArsclib(tableBlock, "getPackages") as Iterator<*>
+    } catch (_: PatchException) {
+        val packageArray = invokeArsclib(tableBlock, "getPackageArray")!!
+        invokeArsclib(packageArray, "iterator") as Iterator<*>
+    }
+    while (packages.hasNext()) {
+        val candidate = packages.next() ?: continue
+        if (invokeArsclib(candidate, "getName") == packageName) return candidate
+    }
+    throw PatchException("Embedded MicroG resource table package $packageName is missing")
+}
+
 private fun addEmbeddedRuntimeManifest() {
     resourceXml("AndroidManifest.xml").use { manifest ->
         val root = manifest.root
@@ -362,10 +376,8 @@ private fun addMicroGResourcesToHostPackageTable() {
     }
     loadArsclibModule(resourceApk).use { module ->
         val tableBlock = invokeArsclib(module, "getTableBlock")!!
-        val packages = invokeArsclib(tableBlock, "getPackages", GMS_PREFIX) as Iterator<*>
-        if (!packages.hasNext()) throw PatchException("Embedded MicroG resource table package $GMS_PREFIX is missing")
-        val microGPackage = packages.next()
-        val resourceEntries = invokeArsclib(microGPackage!!, "getResources") as Iterator<*>
+        val microGPackage = findArsclibPackage(tableBlock, GMS_PREFIX)
+        val resourceEntries = invokeArsclib(microGPackage, "getResources") as Iterator<*>
         while (resourceEntries.hasNext()) {
             val resource = resourceEntries.next() as Iterable<*>
             for (value in resource) {
