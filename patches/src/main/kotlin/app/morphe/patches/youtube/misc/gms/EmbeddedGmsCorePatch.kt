@@ -647,9 +647,12 @@ private fun addEmbeddedRuntimeManifest() {
 
     val authenticator = resourceFile("res/xml/morphe_embedded_authenticator.xml", false)
     authenticator.parentFile.mkdirs()
+    // GmsCoreSupportPatch rewrites the host's com.google account type to app.rixhu.
+    // The embedded authenticator must advertise the same type so AccountManager.addAccount
+    // can resolve it from the patched host.
     authenticator.writeText("""<?xml version="1.0" encoding="utf-8"?>
 <account-authenticator xmlns:android="http://schemas.android.com/apk/res/android"
-    android:accountType="com.google" android:customTokens="true"
+    android:accountType="$MICROG_BASE_PACKAGE_NAME" android:customTokens="true"
     android:icon="@android:drawable/ic_dialog_info" android:smallIcon="@android:drawable/ic_dialog_info"
     android:label="@string/morphe_embedded_account_label" />
 """)
