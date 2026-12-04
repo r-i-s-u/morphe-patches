@@ -189,11 +189,14 @@ private fun relocateEmbeddedDex(bytes: ByteArray, output: File): ByteArray {
                 ) {
                     // WorkManager otherwise opens the host YouTube database, which may use a
                     // different schema version. Keep MicroG's scheduler state in its own DB.
-                    BuilderInstruction31c(
-                        Opcode.CONST_STRING_JUMBO,
-                        instruction.registerA,
-                        ImmutableStringReference("morphe_embedded_microg_workdb"),
-                    )
+                    // Keep the replacement close to the original string in DEX sort order and
+                    // preserve its instruction width so branch and try offsets remain valid.
+                    val newName = ImmutableStringReference("androidx.work.workdc")
+                    if (instruction.opcode == Opcode.CONST_STRING_JUMBO) {
+                        BuilderInstruction31c(Opcode.CONST_STRING_JUMBO, instruction.registerA, newName)
+                    } else {
+                        BuilderInstruction21c(Opcode.CONST_STRING, instruction.registerA, newName)
+                    }
                 } else defaultRewriter.rewrite(instruction)
             }
         }
