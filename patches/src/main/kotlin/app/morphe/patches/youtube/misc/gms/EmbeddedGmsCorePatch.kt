@@ -67,6 +67,14 @@ private fun invokeArsclib(target: Any, name: String, vararg arguments: Any?): An
     return method.invoke(target, *arguments)
 }
 
+private fun invokeResourceCoder(target: Any, name: String): Any? {
+    val method = target.javaClass.declaredMethods.firstOrNull {
+        it.name == name && it.parameterCount == 0
+    } ?: throw PatchException("Resource coder method ${target.javaClass.name}.$name was not found")
+    method.isAccessible = true
+    return method.invoke(target)
+}
+
 private fun loadArsclibModule(apk: File): AutoCloseable {
     val moduleClass = Class.forName("com.reandroid.apk.ApkModule")
     return moduleClass.getMethod("loadApkFile", File::class.java).invoke(null, apk) as AutoCloseable
@@ -447,6 +455,32 @@ private fun addMicroGResourcesToHostPackageTable() {
     val coderClass = coder.javaClass
     val workingDirectory = coderClass.getDeclaredField("workingDir").apply { isAccessible = true }
         .get(coder) as File
+
+    // Add MicroG's package to the exact table the incremental resource encoder will write. Merely
+    // registering its decoded directory is insufficient: without the package block, the encoder
+    // falls back to YouTube's package and writes 0x80 resource IDs into the wrong package.
+    val inputModule = invokeResourceCoder(coder, "inputModule")!!
+    val inputTableBlock = invokeArsclib(inputModule, "getTableBlock")!!
+    loadArsclibModule(remappedResourceApk).use { module ->
+        val microGTableBlock = invokeArsclib(module, "getTableBlock")!!
+        val alreadyContainsMicroG = try {
+            findArsclibPackage(inputTableBlock, GMS_PREFIX)
+            true
+        } catch (_: PatchException) {
+            false
+        }
+        if (alreadyContainsMicroG) {
+            throw PatchException("The patched APK already contains the MicroG resource package $GMS_PREFIX")
+        }
+        try {
+            invokeArsclib(inputTableBlock, "merge", microGTableBlock, false)
+        } catch (_: PatchException) {
+            invokeArsclib(inputTableBlock, "merge", microGTableBlock)
+        }
+        invokeArsclib(inputTableBlock, "refresh")
+        findArsclibPackage(inputTableBlock, GMS_PREFIX)
+    }
+
     @Suppress("UNCHECKED_CAST")
     val packageDirectories = coderClass.getDeclaredField("packageDirectories").apply { isAccessible = true }
         .get(coder) as MutableMap<String, File>
