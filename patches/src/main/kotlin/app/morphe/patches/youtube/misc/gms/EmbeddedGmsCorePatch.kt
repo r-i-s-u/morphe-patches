@@ -579,6 +579,9 @@ private fun addMicroGResourcesToHostPackageTable() {
         Files.walk(microGAssetsDirectory.toPath()).use { paths ->
             paths.filter { Files.isRegularFile(it) }.forEach { source ->
                 val relativePath = microGAssetsDirectory.toPath().relativize(source).toString().replace(File.separatorChar, '/')
+                // These ART optimization profiles describe MicroG as a standalone APK and do not
+                // apply after its DEX is merged into YouTube. YouTube also ships its own profile.
+                if (relativePath.startsWith("dexopt/")) return@forEach
                 val archivePath = "assets/$relativePath"
                 val target = resourceFile(archivePath, copy = false)
                 if (listApkEntries(archivePath).isNotEmpty()) {
