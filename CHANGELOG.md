@@ -1,3 +1,9 @@
+## [2.0.14](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.13...v2.0.14) (2026-12-04)
+
+### 🐛 Bug Fixes
+
+* use AppCompat toolbars in embedded MicroG screens ([0fc9e0e](https://github.com/r-i-s-u/morphe-patches/commit/0fc9e0efe059cc6cf66d426f7976cb72a99e8abe))
+
 ## [2.0.13](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.12...v2.0.13) (2026-12-04)
 
 ### 🐛 Bug Fixes
