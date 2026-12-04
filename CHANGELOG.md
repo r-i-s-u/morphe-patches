@@ -1,3 +1,14 @@
+## [2.0.5](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.4...v2.0.5) (2026-12-04)
+
+### 🐛 Bug Fixes
+
+* correct embedded resource table merge ([8de34e3](https://github.com/r-i-s-u/morphe-patches/commit/8de34e3b5cc603f83465b7e2afddb7d23f37f1e3))
+* decode embedded MicroG package resources ([87a92e0](https://github.com/r-i-s-u/morphe-patches/commit/87a92e028324adad8b3a4209618823bf5da4da3a))
+* merge embedded MicroG resource package ([35abfaf](https://github.com/r-i-s-u/morphe-patches/commit/35abfaff52903e39af612d19ce5486cf268be3e2))
+* preserve embedded MicroG resource package ([eca3c40](https://github.com/r-i-s-u/morphe-patches/commit/eca3c409d67ce6c2b5e584145e2d0cafe0cff4b9))
+* preserve resource table order during merge ([65ecf02](https://github.com/r-i-s-u/morphe-patches/commit/65ecf02f882aa161799510e6d047b475e0c1f4b6))
+* refresh embedded MicroG resource table ([96ac0f7](https://github.com/r-i-s-u/morphe-patches/commit/96ac0f76b718317496691f203d91ef99181cdca9))
+
 ## [2.0.4](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.3...v2.0.4) (2026-12-04)
 
 ### 🐛 Bug Fixes
