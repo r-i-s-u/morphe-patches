@@ -440,6 +440,8 @@ private fun addMicroGResourcesToHostPackageTable() {
     val decodedRoot = tempRoot.resolve("decoded")
     val microGPackageDirectory: File
     val microGAssetsDirectory: File
+    var microGPackageId: Int? = null
+    var microGPackageName: String? = null
     loadArsclibModule(remappedResourceApk).use { module ->
         val decoderClass = Class.forName("com.reandroid.apk.ApkModuleXmlDecoder")
         val decoder = decoderClass.constructors.first { it.parameterCount == 1 }.newInstance(module)
@@ -449,20 +451,22 @@ private fun addMicroGResourcesToHostPackageTable() {
         invokeArsclib(decoder, "decode", decodedRoot)
 
         val resourcePackages = decodedRoot.resolve("resources").listFiles()?.filter { directory ->
-            File(directory, "package.json").isFile
+            File(directory, "res/values/public.xml").isFile
         }.orEmpty()
         if (resourcePackages.size != 1) {
             throw PatchException("Expected one embedded MicroG resource package, found ${resourcePackages.size}")
         }
         microGPackageDirectory = resourcePackages.single()
-        val metadata = File(microGPackageDirectory, "package.json").readText()
-        val packageId = Regex("\\\"package_id\\\"\\s*:\\s*(\\d+)").find(metadata)
-            ?.groupValues?.get(1)?.toIntOrNull()
-        val packageName = Regex("\\\"package_name\\\"\\s*:\\s*\\\"([^\\\"]+)\\\"").find(metadata)
+        val publicXml = File(microGPackageDirectory, "res/values/public.xml").readText()
+        val packageId = Regex("\\bid\\s*=\\s*\"0x([0-9a-fA-F]+)\"").find(publicXml)
+            ?.groupValues?.get(1)?.toIntOrNull(16)
+        val packageName = Regex("\\bpackage\\s*=\\s*\"([^\"]+)\"").find(publicXml)
             ?.groupValues?.get(1)
         if (packageId != 0x80 || packageName != GMS_PREFIX) {
             throw PatchException("Unexpected MicroG resource package: $packageName (0x${packageId?.toString(16) ?: "?"})")
         }
+        microGPackageId = packageId
+        microGPackageName = packageName
         microGAssetsDirectory = decodedRoot.resolve("root/assets")
     }
 
@@ -535,6 +539,24 @@ private fun addMicroGResourcesToHostPackageTable() {
             Files.copy(source, destination, StandardCopyOption.REPLACE_EXISTING)
         }
     }
+    // With keepResPath enabled, ARSCLib decodes file-backed resources to a shared res-files tree
+    // instead of the package's values directory. Copy those exact remapped paths into this package
+    // workspace so the patcher's regular resource encoder includes them in the APK.
+    val decodedResourceFiles = decodedRoot.resolve("res-files/res")
+    if (decodedResourceFiles.isDirectory) {
+        Files.walk(decodedResourceFiles.toPath()).use { paths ->
+            paths.filter { Files.isRegularFile(it) }.forEach { source ->
+                val destination = targetPackageDirectory.toPath().resolve("res")
+                    .resolve(decodedResourceFiles.toPath().relativize(source))
+                Files.createDirectories(destination.parent)
+                Files.copy(source, destination, StandardCopyOption.REPLACE_EXISTING)
+            }
+        }
+    }
+    File(targetPackageDirectory, "package.json").writeText(
+        "{\"package_id\":${microGPackageId ?: throw PatchException("MicroG resource package ID is missing")}," +
+            "\"package_name\":\"${microGPackageName ?: throw PatchException("MicroG resource package name is missing")}\"}"
+    )
     packageDirectories[GMS_PREFIX] = targetPackageDirectory
 
     // The decoder's package catalog is read by the encoder before it chooses which package IDs to
