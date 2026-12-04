@@ -7,6 +7,10 @@ plugins {
 
 group = "app.morphe"
 
+repositories {
+    maven { url = uri("https://jitpack.io") }
+}
+
 patches {
     about {
         // Pull request builds pass -PpatchesName to tell test builds apart from releases.
@@ -50,6 +54,9 @@ kotlin {
 }
 
 dependencies {
+    // Decode MicroG's own resource package and merge it into YouTube's resource table.
+    implementation(libs.arsclib)
+
     // Required due to smali, or build fails. Can be removed once smali is bumped.
     implementation(libs.guava)
 
