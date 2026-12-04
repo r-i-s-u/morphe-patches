@@ -155,7 +155,10 @@ private fun rewriteEmbeddedToolbarLayout(bytes: ByteArray): ByteArray {
     while (elements.hasNext()) {
         val element = elements.next() ?: continue
         val name = invokeArsclib(element, "getName") as? String ?: continue
-        val relocated = relocateEmbeddedClassName(name)
+        val targetName = if (name == "com.google.android.material.appbar.MaterialToolbar") {
+            "androidx.appcompat.widget.Toolbar"
+        } else name
+        val relocated = relocateEmbeddedClassName(targetName)
         if (relocated != name) {
             invokeArsclib(element, "setName", relocated)
             changed = true
@@ -181,6 +184,8 @@ private fun shouldRelocateEmbeddedClass(className: String): Boolean {
         !name.startsWith("android.") && !name.startsWith("java.") &&
         !name.startsWith("javax.") && !name.startsWith("dalvik.") &&
         !name.startsWith("sun.") && !name.startsWith("libcore.") &&
+        !name.startsWith("org.xmlpull.") && !name.startsWith("org.xml.sax.") &&
+        !name.startsWith("org.w3c.") &&
         !name.startsWith("org.microg.") && !name.startsWith("app.rixhu.") &&
         !name.startsWith("com.google.android.gms.")
 }
