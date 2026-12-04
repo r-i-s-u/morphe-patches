@@ -443,7 +443,6 @@ private fun addEmbeddedRuntimeManifest() {
         settingsProvider.setAttribute("android:grantUriPermissions", "true")
         settingsProvider.setAttribute("android:readPermission", "$MORPHE_YOUTUBE_PACKAGE_NAME.permission.READ_SETTINGS")
         settingsProvider.setAttribute("android:writePermission", "$MORPHE_YOUTUBE_PACKAGE_NAME.permission.WRITE_SETTINGS")
-        }
         fun addProvider(name: String, authority: String, exported: Boolean, grantUriPermissions: Boolean = false, process: String? = null) {
             if (application.elements("provider").any { it.attribute("android:name") == name }) return
             application.appendChild("provider") {
