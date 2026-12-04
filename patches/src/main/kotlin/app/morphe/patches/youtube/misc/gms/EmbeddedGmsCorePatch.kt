@@ -147,7 +147,7 @@ private fun rewriteEmbeddedToolbarLayout(bytes: ByteArray): ByteArray {
 
 private const val EMBEDDED_SHADED_PREFIX = "org.microg.gms.embedded.shaded."
 
-/** Keep platform and MicroG's externally addressed API classes stable; isolate bundled libraries. */
+/** Keep platform and MicroG entry points stable; isolate bundled libraries and GMS API models. */
 private fun shouldRelocateEmbeddedClass(className: String): Boolean {
     val name = className.removePrefix("L").removeSuffix(";").replace('/', '.')
     return name.isNotEmpty() && !name.startsWith("[") &&
@@ -158,7 +158,10 @@ private fun shouldRelocateEmbeddedClass(className: String): Boolean {
         !name.startsWith("org.w3c.") && !name.startsWith("org.chromium.support_lib_boundary.") &&
         !name.startsWith("org.json.") &&
         !name.startsWith("org.microg.") && !name.startsWith("app.rixhu.") &&
-        !name.startsWith("com.google.android.gms.")
+        // YouTube ships classes under this namespace too. Leaving MicroG's SafeParcelable
+        // models here makes its GetServiceRequest CREATOR resolve YouTube's Scope.CREATOR,
+        // whose type is incompatible with MicroG's SafeParcelableCreatorAndWriter contract.
+        (!name.startsWith("com.google.android.gms.") || name.startsWith("com.google.android.gms.common."))
 }
 
 private fun relocateEmbeddedClassName(className: String): String {
