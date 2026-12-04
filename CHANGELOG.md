@@ -1,3 +1,10 @@
+## [2.0.23](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.22...v2.0.23) (2026-12-04)
+
+### 🐛 Bug Fixes
+
+* isolate embedded MicroG work database ([bce5bd5](https://github.com/r-i-s-u/morphe-patches/commit/bce5bd5e7c62b1cf63edc58ed00c9c1c4aad0c53))
+* rewrite WorkManager database string in dex ([532bcaa](https://github.com/r-i-s-u/morphe-patches/commit/532bcaa145c4566a079d77746b28516f935bb2c6))
+
 ## [2.0.22](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.21...v2.0.22) (2026-12-04)
 
 ### 🐛 Bug Fixes
