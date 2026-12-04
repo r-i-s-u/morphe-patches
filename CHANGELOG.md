@@ -1,3 +1,9 @@
+## [2.0.10](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.9...v2.0.10) (2026-12-04)
+
+### 🐛 Bug Fixes
+
+* launch embedded MicroG activities in host process ([89c1b8c](https://github.com/r-i-s-u/morphe-patches/commit/89c1b8c936ceb0099cd7351f457cdf1a25a10999))
+
 ## [2.0.9](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.8...v2.0.9) (2026-12-04)
 
 ### 🐛 Bug Fixes
