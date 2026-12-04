@@ -644,7 +644,7 @@ private fun addEmbeddedRuntimeManifest() {
         addActivity("org.microg.gms.auth.credentials.provider.SignInProxyActivity", "org.microg.gms.auth.credentials.GOOGLE_ID_PROXY_INTENT", exported = false, theme = "@style/Theme.App.Translucent", excludeFromRecents = true, process = ":ui")
         addActivity("org.microg.gms.auth.folsom.ui.GenericActivity", exported = false, process = ":ui")
         addActivity("org.microg.gms.auth.consent.ConsentSignInActivity", exported = false, theme = "@style/Theme.AppCompat.DayNight.Dialog", excludeFromRecents = true, configChanges = "keyboardHidden|keyboard|orientation|screenSize", process = ":ui")
-        addActivity("org.microg.gms.accountaction.AccountActionActivity", theme = "@style/Theme.LoginBlue")
+        addActivity("org.microg.gms.accountaction.AccountActionActivity", theme = "@style/Theme.App.Login")
         addActivity("org.microg.gms.ui.AskPushPermission", exported = false, theme = "@style/Theme.App.Translucent", excludeFromRecents = true, configChanges = "keyboardHidden|keyboard|orientation|screenSize", process = ":ui")
         addActivity("org.microg.gms.ui.GoogleMoreFragment\$AsActivity", exported = false, process = ":ui")
         addActivity("org.microg.gms.ui.SelfCheckFragment\$AsActivity", exported = false, process = ":ui")
