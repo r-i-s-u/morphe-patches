@@ -1,8 +1,8 @@
 {
-  "created_at": "2026-12-04T14:43:23",
-  "description": "## [2.0.21](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.20...v2.0.21) (2026-12-04)\n\n### 🐛 Bug Fixes\n\n* compile embedded MicroG auth patch ([5c301dc](https://github.com/r-i-s-u/morphe-patches/commit/5c301dcb5a67fbb97b9ae6ad16216263589eabaa))\n* wire embedded MicroG auth and push services ([c60bd3c](https://github.com/r-i-s-u/morphe-patches/commit/c60bd3ce988a297367e3cf32a7663631fa393aff))",
-  "download_url": "https://github.com/r-i-s-u/morphe-patches/releases/download/v2.0.21/patches-2.0.21.mpp",
+  "created_at": "2026-12-04T15:00:32",
+  "description": "## [2.0.22](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.21...v2.0.22) (2026-12-04)\n\n### 🐛 Bug Fixes\n\n* isolate embedded GMS parcel models ([44d6702](https://github.com/r-i-s-u/morphe-patches/commit/44d6702c124157892fd138b14a02e23e6c0d26e3))",
+  "download_url": "https://github.com/r-i-s-u/morphe-patches/releases/download/v2.0.22/patches-2.0.22.mpp",
   "signature_download_url": "",
-  "version": "2.0.21",
+  "version": "2.0.22",
   "public_key": "g8Ys9leTu2yeixojeR35HrNkK6eOSLpA6nNIizRutqI="
 }

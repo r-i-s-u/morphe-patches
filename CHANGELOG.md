@@ -1,3 +1,9 @@
+## [2.0.22](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.21...v2.0.22) (2026-12-04)
+
+### 🐛 Bug Fixes
+
+* isolate embedded GMS parcel models ([44d6702](https://github.com/r-i-s-u/morphe-patches/commit/44d6702c124157892fd138b14a02e23e6c0d26e3))
+
 ## [2.0.21](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.20...v2.0.21) (2026-12-04)
 
 ### 🐛 Bug Fixes
