@@ -7,20 +7,6 @@ plugins {
 
 group = "app.morphe"
 
-repositories {
-    mavenCentral()
-    google()
-    maven {
-        name = "GitHubPackages"
-        url = uri("https://maven.pkg.github.com/MorpheApp/registry")
-        credentials {
-            username = providers.gradleProperty("gpr.user").getOrElse(System.getenv("GITHUB_ACTOR"))
-            password = providers.gradleProperty("gpr.key").getOrElse(System.getenv("GITHUB_TOKEN"))
-        }
-    }
-    maven { url = uri("https://jitpack.io") }
-}
-
 patches {
     about {
         // Pull request builds pass -PpatchesName to tell test builds apart from releases.
@@ -64,11 +50,6 @@ kotlin {
 }
 
 dependencies {
-    // Decode MicroG's own resource package and merge it into YouTube's resource table.
-    // ARSCLib is already bundled by Morphe Patcher. Keep it compile-only here to avoid
-    // adding a second copy to the Android build's DEX inputs.
-    compileOnly(libs.arsclib)
-
     // Required due to smali, or build fails. Can be removed once smali is bumped.
     implementation(libs.guava)
 

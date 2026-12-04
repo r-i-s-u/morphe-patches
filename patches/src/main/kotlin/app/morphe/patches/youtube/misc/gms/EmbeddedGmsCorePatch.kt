@@ -25,9 +25,6 @@ import app.morphe.patches.youtube.misc.gms.Constants.MORPHE_YOUTUBE_PACKAGE_NAME
 import app.morphe.patches.youtube.misc.extension.sharedExtensionPatch
 import app.morphe.patches.youtube.shared.Constants.COMPATIBILITY_YOUTUBE
 import app.morphe.util.inputStreamFromBundledResource
-import com.reandroid.apk.ApkModule
-import com.reandroid.apk.ApkModuleXmlDecoder
-import com.reandroid.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.InputStream
@@ -46,6 +43,34 @@ import com.android.tools.smali.dexlib2.immutable.reference.ImmutableStringRefere
 
 private const val C2DM_PREFIX = "app.rixhu.android.c2dm"
 private const val GMS_PREFIX = "app.rixhu.android.gms"
+
+private fun invokeArsclib(target: Any, name: String, vararg arguments: Any?): Any? {
+    fun accepts(parameter: Class<*>, argument: Any?): Boolean {
+        if (argument == null) return !parameter.isPrimitive
+        if (!parameter.isPrimitive) return parameter.isAssignableFrom(argument.javaClass)
+        return when (parameter) {
+            java.lang.Boolean.TYPE -> argument is Boolean
+            java.lang.Byte.TYPE -> argument is Byte
+            java.lang.Character.TYPE -> argument is Char
+            java.lang.Short.TYPE -> argument is Short
+            java.lang.Integer.TYPE -> argument is Int
+            java.lang.Long.TYPE -> argument is Long
+            java.lang.Float.TYPE -> argument is Float
+            java.lang.Double.TYPE -> argument is Double
+            else -> false
+        }
+    }
+    val method = target.javaClass.methods.firstOrNull { candidate ->
+        candidate.name == name && candidate.parameterCount == arguments.size &&
+            candidate.parameterTypes.indices.all { index -> accepts(candidate.parameterTypes[index], arguments[index]) }
+    } ?: throw PatchException("ARSCLib method ${target.javaClass.name}.$name was not found")
+    return method.invoke(target, *arguments)
+}
+
+private fun loadArsclibModule(apk: File): AutoCloseable {
+    val moduleClass = Class.forName("com.reandroid.apk.ApkModule")
+    return moduleClass.getMethod("loadApkFile", File::class.java).invoke(null, apk) as AutoCloseable
+}
 
 private fun addEmbeddedRuntimeManifest() {
     resourceXml("AndroidManifest.xml").use { manifest ->
@@ -335,15 +360,19 @@ private fun addMicroGResourcesToHostPackageTable() {
             resourcePathMap[path] = path.substring(0, slash + 1) + "morphe_microg_" + fileName
         }
     }
-    ApkModule.loadApkFile(resourceApk).use { module ->
-        val packages = module.tableBlock.getPackages(GMS_PREFIX)
+    loadArsclibModule(resourceApk).use { module ->
+        val tableBlock = invokeArsclib(module, "getTableBlock")!!
+        val packages = invokeArsclib(tableBlock, "getPackages", GMS_PREFIX) as Iterator<*>
         if (!packages.hasNext()) throw PatchException("Embedded MicroG resource table package $GMS_PREFIX is missing")
         val microGPackage = packages.next()
-        microGPackage.resources.forEachRemaining { resource ->
-            resource.forEach { value ->
-                val oldPath = value.dataAsString
+        val resourceEntries = invokeArsclib(microGPackage!!, "getResources") as Iterator<*>
+        while (resourceEntries.hasNext()) {
+            val resource = resourceEntries.next() as Iterable<*>
+            for (value in resource) {
+                if (value == null) continue
+                val oldPath = invokeArsclib(value, "getDataAsString") as? String
                 val newPath = resourcePathMap[oldPath]
-                if (newPath != null) value.setDataAsString(newPath)
+                if (newPath != null) invokeArsclib(value, "setDataAsString", newPath)
             }
         }
         ZipFile(resourceApk).use { inputZip ->
@@ -352,7 +381,7 @@ private fun addMicroGResourcesToHostPackageTable() {
                     val newName = resourcePathMap[entry.name] ?: entry.name
                     outputZip.putNextEntry(ZipEntry(newName))
                     if (entry.name == "resources.arsc") {
-                        outputZip.write(module.tableBlock.bytes)
+                        outputZip.write(invokeArsclib(tableBlock, "getBytes") as ByteArray)
                     } else {
                         inputZip.getInputStream(entry).use { it.copyTo(outputZip) }
                     }
@@ -365,9 +394,11 @@ private fun addMicroGResourcesToHostPackageTable() {
     val decodedRoot = tempRoot.resolve("decoded")
     val microGPackageDirectory: File
     val microGAssetsDirectory: File
-    ApkModule.loadApkFile(remappedResourceApk).use { module ->
-        val decoder = ApkModuleXmlDecoder(module).apply { setKeepResPath(false) }
-        decoder.decode(decodedRoot)
+    loadArsclibModule(remappedResourceApk).use { module ->
+        val decoderClass = Class.forName("com.reandroid.apk.ApkModuleXmlDecoder")
+        val decoder = decoderClass.constructors.first { it.parameterCount == 1 }.newInstance(module)
+        invokeArsclib(decoder, "setKeepResPath", false)
+        invokeArsclib(decoder, "decode", decodedRoot)
 
         val resourcePackages = decodedRoot.resolve("resources").listFiles()?.filter { directory ->
             File(directory, "package.json").isFile
@@ -376,11 +407,13 @@ private fun addMicroGResourcesToHostPackageTable() {
             throw PatchException("Expected one embedded MicroG resource package, found ${resourcePackages.size}")
         }
         microGPackageDirectory = resourcePackages.single()
-        val metadata = JSONObject(File(microGPackageDirectory, "package.json"))
-        val packageId = metadata.getInt("package_id")
-        val packageName = metadata.optString("package_name")
+        val metadata = File(microGPackageDirectory, "package.json").readText()
+        val packageId = Regex("\\\"package_id\\\"\\s*:\\s*(\\d+)").find(metadata)
+            ?.groupValues?.get(1)?.toIntOrNull()
+        val packageName = Regex("\\\"package_name\\\"\\s*:\\s*\\\"([^\\\"]+)\\\"").find(metadata)
+            ?.groupValues?.get(1)
         if (packageId != 0x80 || packageName != GMS_PREFIX) {
-            throw PatchException("Unexpected MicroG resource package: $packageName (0x${packageId.toString(16)})")
+            throw PatchException("Unexpected MicroG resource package: $packageName (0x${packageId?.toString(16) ?: "?"})")
         }
         microGAssetsDirectory = decodedRoot.resolve("root/assets")
     }
@@ -403,7 +436,9 @@ private fun addMicroGResourcesToHostPackageTable() {
     }
     packageDirectories.values.forEach { existingPackageDirectory ->
         val metadataFile = File(existingPackageDirectory, "package.json")
-        if (metadataFile.isFile && JSONObject(metadataFile).getInt("package_id") == 0x80) {
+        val existingPackageId = metadataFile.takeIf { it.isFile }?.readText()
+            ?.let { Regex("\\\"package_id\\\"\\s*:\\s*(\\d+)").find(it)?.groupValues?.get(1)?.toIntOrNull() }
+        if (existingPackageId == 0x80) {
             throw PatchException("The patched APK already uses resource package id 0x80")
         }
     }
