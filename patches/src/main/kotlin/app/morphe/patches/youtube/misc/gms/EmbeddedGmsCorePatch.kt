@@ -392,6 +392,9 @@ private fun addMicroGResourcesToHostPackageTable() {
                 }
             }
         }
+        // Resource paths are length-prefixed strings in the table's global string pool.
+        // Updating them changes chunk offsets, so rebuild the table before serializing it.
+        invokeArsclib(tableBlock, "refresh")
         ZipFile(resourceApk).use { inputZip ->
             ZipOutputStream(remappedResourceApk.outputStream()).use { outputZip ->
                 inputZip.entries().asSequence().filterNot { it.isDirectory }.forEach { entry ->
