@@ -49,6 +49,7 @@ import com.android.tools.smali.dexlib2.immutable.reference.ImmutableStringRefere
 import com.android.tools.smali.dexlib2.writer.pool.DexPool
 
 private const val C2DM_PREFIX = "app.rixhu.android.c2dm"
+private const val MICROG_BASE_PACKAGE_NAME = "app.rixhu"
 private const val GMS_PREFIX = "app.rixhu.android.gms"
 
 private fun invokeArsclib(target: Any, name: String, vararg arguments: Any?): Any? {
@@ -113,37 +114,6 @@ private fun findArsclibPackage(tableBlock: Any, packageName: String): Any {
     throw PatchException("Embedded MicroG resource table package $packageName is missing")
 }
 
-/**
- * Restore the AndroidX/Material parent themes that MicroG's standalone app manifest normally
- * supplies through its application theme. The host application cannot use that theme globally,
- * so embedded activities need these base styles to inherit the Material theme directly.
- */
-private fun fixEmbeddedMicroGThemeInheritance(tableBlock: Any) {
-    val microGPackage = findArsclibPackage(tableBlock, GMS_PREFIX)
-    val parents = mapOf(
-        // Theme.App's Material 3 base in this MicroG build is not an AppCompat descendant.
-        // MaterialToolbar enforces the AppCompat parent at construction time, so make the
-        // embedded app theme inherit the Material Components bridge while retaining Theme.App's
-        // MicroG color items. Its login and settings themes inherit from Theme.App.
-        "Theme.App" to "Theme.MaterialComponents.DayNight.NoActionBar",
-        "Theme.App.DayNight.Dialog.Alert.NoActionBar" to "Theme.MaterialComponents.DayNight.Dialog.Alert",
-    )
-
-    parents.forEach { (styleName, parentName) ->
-        val styleResource = invokeArsclib(microGPackage, "getResource", "style", styleName)
-            ?: throw PatchException("Embedded MicroG theme $styleName is missing")
-        val parentResource = invokeArsclib(microGPackage, "getResource", "style", parentName)
-            ?: throw PatchException("Embedded MicroG parent theme $parentName is missing")
-        val parentId = invokeArsclib(parentResource, "getResourceId") as Int
-        val entries = invokeArsclib(styleResource, "iterator") as Iterator<*>
-        while (entries.hasNext()) {
-            val entry = entries.next() ?: continue
-            val styleEntry = invokeArsclib(entry, "getResTableMapEntry") ?: continue
-            invokeArsclib(styleEntry, "setParentId", parentId)
-        }
-    }
-}
-
 /** Relocate custom view tags in MicroG layouts to match the shaded dependency classes. */
 private fun rewriteEmbeddedToolbarLayout(bytes: ByteArray): ByteArray {
     val documentClass = Class.forName("com.reandroid.arsc.chunk.xml.ResXmlDocument")
@@ -186,6 +156,7 @@ private fun shouldRelocateEmbeddedClass(className: String): Boolean {
         !name.startsWith("sun.") && !name.startsWith("libcore.") &&
         !name.startsWith("org.xmlpull.") && !name.startsWith("org.xml.sax.") &&
         !name.startsWith("org.w3c.") && !name.startsWith("org.chromium.support_lib_boundary.") &&
+        !name.startsWith("org.json.") &&
         !name.startsWith("org.microg.") && !name.startsWith("app.rixhu.") &&
         !name.startsWith("com.google.android.gms.")
 }
@@ -238,6 +209,11 @@ private fun addEmbeddedRuntimeManifest() {
 
         addPermission("$C2DM_PREFIX.permission.RECEIVE", "normal")
         addPermission("$C2DM_PREFIX.permission.SEND", "signature")
+        addPermission("$MICROG_BASE_PACKAGE_NAME.android.gtalkservice.permission.GTALK_SERVICE", "signature")
+        addPermission("$MICROG_BASE_PACKAGE_NAME.gms.STATUS_BROADCAST", "normal")
+        addPermission("$GMS_PREFIX.auth.permission.GOOGLE_ACCOUNT_CHANGE", "signature")
+        addPermission("$MORPHE_YOUTUBE_PACKAGE_NAME.permission.READ_SETTINGS", "signature")
+        addPermission("$MORPHE_YOUTUBE_PACKAGE_NAME.permission.WRITE_SETTINGS", "signature")
         listOf(
             "android.permission.INTERNET",
             "android.permission.ACCESS_NETWORK_STATE",
@@ -245,7 +221,21 @@ private fun addEmbeddedRuntimeManifest() {
             "android.permission.AUTHENTICATE_ACCOUNTS",
             "android.permission.GET_ACCOUNTS",
             "android.permission.USE_CREDENTIALS",
+            "android.permission.PROVIDE_REMOTE_CREDENTIALS",
+            "android.permission.PROVIDE_DEFAULT_ENABLED_CREDENTIAL_SERVICE",
+            "android.permission.MANAGE_ACCOUNTS",
+            "android.permission.READ_SYNC_SETTINGS",
+            "android.permission.WRITE_SYNC_SETTINGS",
+            "android.permission.READ_SYNC_STATS",
             "android.permission.RECEIVE_BOOT_COMPLETED",
+            "android.permission.POST_NOTIFICATIONS",
+            "android.permission.ACCESS_WIFI_STATE",
+            "android.permission.FOREGROUND_SERVICE",
+            "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
+            "android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS",
+            "$MICROG_BASE_PACKAGE_NAME.android.gtalkservice.permission.GTALK_SERVICE",
+            "$MICROG_BASE_PACKAGE_NAME.gms.STATUS_BROADCAST",
+            "$GMS_PREFIX.auth.permission.GOOGLE_ACCOUNT_CHANGE",
         ).forEach { permission ->
             if (manifest.elements("uses-permission").none { it.attribute("android:name") == permission }) {
                 root.insertChild(application.index, "uses-permission") { setAttribute("android:name", permission) }
@@ -294,13 +284,13 @@ private fun addEmbeddedRuntimeManifest() {
             }
         addService("org.microg.gms.gcm.McsService", false, ":persistent")
         addService("org.microg.gms.gcm.GcmInGmsService", false, ":persistent")
-        addReceiver("org.microg.gms.gcm.PushRegisterReceiver", true, ":persistent", "app.rixhu.iid.TOKEN_REQUEST", "com.google.android.iid.TOKEN_REQUEST")
+        addReceiver("org.microg.gms.gcm.PushRegisterReceiver", true, ":persistent", "$MICROG_BASE_PACKAGE_NAME.iid.TOKEN_REQUEST")
         addReceiver(
             "org.microg.gms.gcm.GcmRegistrationReceiver", false, ":persistent",
-            "app.rixhu.gms.gcm.CONNECTED", "app.rixhu.gms.gcm.REGISTER_ACCOUNT",
-            "app.rixhu.gms.gcm.REGISTER_ALL_ACCOUNTS", "$C2DM_PREFIX.intent.RECEIVE",
+            "$MICROG_BASE_PACKAGE_NAME.gms.gcm.CONNECTED", "$MICROG_BASE_PACKAGE_NAME.gms.gcm.REGISTER_ACCOUNT",
+            "$MICROG_BASE_PACKAGE_NAME.gms.gcm.REGISTER_ALL_ACCOUNTS", "$C2DM_PREFIX.intent.RECEIVE",
         )
-        addReceiver("org.microg.gms.gcm.SendReceiver", true, ":persistent", "$GMS_PREFIX.android.gcm.intent.SEND")
+        addReceiver("org.microg.gms.gcm.SendReceiver", true, ":persistent", "$MICROG_BASE_PACKAGE_NAME.android.gcm.intent.SEND")
         addReceiver("org.microg.gms.gcm.ServiceInfoReceiver", false, ":persistent")
         addReceiver(
             "org.microg.gms.gcm.TriggerReceiver", true, ":persistent",
@@ -308,11 +298,15 @@ private fun addEmbeddedRuntimeManifest() {
             "android.intent.action.AIRPLANE_MODE",
             "android.net.conn.CONNECTIVITY_CHANGE",
             "android.net.conn.BACKGROUND_DATA_SETTING_CHANGED",
-            "$GMS_PREFIX.gms.gcm.RECONNECT",
+            "$MICROG_BASE_PACKAGE_NAME.gms.gcm.RECONNECT",
             "android.intent.action.MY_PACKAGE_REPLACED",
             "android.intent.action.PACKAGE_RESTARTED",
         )
-        addReceiver("org.microg.gms.checkin.TriggerReceiver", true, null, "android.intent.action.BOOT_COMPLETED")
+        addReceiver("org.microg.gms.checkin.TriggerReceiver", true, null,
+            "android.intent.action.BOOT_COMPLETED", "android.intent.action.AIRPLANE_MODE",
+            "android.server.checkin.CHECKIN", "android.intent.action.MY_PACKAGE_REPLACED",
+            "android.intent.action.PACKAGE_RESTARTED",
+        )
         addService("org.microg.gms.auth.loginservice.GoogleLoginService", false)
         application.elements("service").first { it.attribute("android:name") == "org.microg.gms.auth.loginservice.GoogleLoginService" }.apply {
             appendChild("intent-filter") {
@@ -324,14 +318,57 @@ private fun addEmbeddedRuntimeManifest() {
             }
             appendChild("meta-data") {
                 setAttribute("android:name", "android.accounts.AccountAuthenticator.customTokens")
-                setAttribute("android:value", "true")
+                setAttribute("android:value", "1")
             }
         }
 
-        addService("org.microg.gms.auth.GetToken", true)
+        addService("com.google.android.gms.auth.GetToken", true)
         addService("org.microg.gms.signin.SignInService", true, action = "$GMS_PREFIX.signin.service.START")
+        application.elements("service").first { it.attribute("android:name") == "org.microg.gms.signin.SignInService" }
+            .appendChild("intent-filter") {
+                appendChild("action") { setAttribute("android:name", "com.google.android.gms.signin.service.START") }
+                appendChild("category") { setAttribute("android:name", "android.intent.category.DEFAULT") }
+            }
         addService("org.microg.gms.auth.signin.AuthSignInService", true, action = "$GMS_PREFIX.auth.api.signin.service.START")
         addService("org.microg.gms.auth.signin.SignInConfigurationService", false)
+        addService("org.microg.gms.auth.credentials.CredentialsService", true)
+        application.elements("service").first { it.attribute("android:name") == "org.microg.gms.auth.credentials.CredentialsService" }
+            .appendChild("intent-filter") {
+                appendChild("action") { setAttribute("android:name", "$GMS_PREFIX.auth.api.credentials.service.START") }
+                appendChild("action") { setAttribute("android:name", "com.google.android.gms.auth.api.credentials.service.START") }
+            }
+        addService("org.microg.gms.auth.proxy.AuthProxyService", true)
+        application.elements("service").first { it.attribute("android:name") == "org.microg.gms.auth.proxy.AuthProxyService" }
+            .appendChild("intent-filter") {
+                appendChild("action") { setAttribute("android:name", "$GMS_PREFIX.auth.service.START") }
+                appendChild("action") { setAttribute("android:name", "com.google.android.gms.auth.service.START") }
+            }
+        addService("org.microg.gms.auth.appcert.AppCertService", true, action = "$GMS_PREFIX.auth.be.appcert.AppCertService")
+        addService("org.microg.gms.credential.CredentialManagerService", true, action = "$GMS_PREFIX.credential.manager.service.firstparty.START")
+        addService("org.microg.gms.auth.credentials.identity.AuthorizationService", true, action = "$GMS_PREFIX.auth.api.identity.service.authorization.START")
+        addService("org.microg.gms.auth.credentials.identity.IdentitySignInService", true, action = "$GMS_PREFIX.auth.api.identity.service.signin.START")
+        addService("org.microg.gms.auth.folsom.KeyRetrievalService", true, action = "$GMS_PREFIX.auth.key.retrieval.service.START")
+        listOf(
+            "PasswordAndPasskeyService" to "@xml/credentials_provider_passkey",
+            "RemoteService" to "@xml/credentials_provider_remote",
+            "GoogleIdService" to "@xml/credentials_provider_google_id",
+        ).forEach { (serviceName, providerMetadata) ->
+            val componentName = "com.google.android.gms.auth.api.credentials.credman.service.$serviceName"
+            if (application.elements("service").none { it.attribute("android:name") == componentName }) {
+                application.appendChild("service") {
+                    setAttribute("android:name", componentName)
+                    setAttribute("android:permission", "android.permission.BIND_CREDENTIAL_PROVIDER_SERVICE")
+                    setAttribute("android:exported", "true")
+                    appendChild("intent-filter") {
+                        appendChild("action") { setAttribute("android:name", "android.service.credentials.CredentialProviderService") }
+                    }
+                    appendChild("meta-data") {
+                        setAttribute("android:name", "android.credentials.provider")
+                        setAttribute("android:resource", providerMetadata)
+                    }
+                }
+            }
+        }
         addReceiver("org.microg.gms.auth.gcm.GcmReceiver", false, ":persistent", "app.rixhu.gms.gcm.MESSAGE_RECEIVE", "app.rixhu.gms.gcm.NOTIFY_COMPLETE")
         addService("org.microg.gms.auth.gcm.GcmReceiverService", false, ":persistent")
 
@@ -341,6 +378,7 @@ private fun addEmbeddedRuntimeManifest() {
                 setAttribute("android:exported", "true")
                 setAttribute("android:theme", "@style/Theme.App")
                 setAttribute("android:taskAffinity", "org.microg.gms.settings")
+                setAttribute("android:process", ":ui")
                 appendChild("intent-filter") {
                     appendChild("action") { setAttribute("android:name", "android.intent.action.VIEW") }
                     appendChild("category") { setAttribute("android:name", "android.intent.category.DEFAULT") }
@@ -353,8 +391,11 @@ private fun addEmbeddedRuntimeManifest() {
                 }
                 appendChild("intent-filter") {
                     appendChild("action") { setAttribute("android:name", "android.intent.action.APPLICATION_PREFERENCES") }
-                    appendChild("action") { setAttribute("android:name", "$GMS_PREFIX.gms.settings.CHECKIN_SETTINGS") }
-                    appendChild("action") { setAttribute("android:name", "$GMS_PREFIX.gms.settings.GCM_SETTINGS") }
+                    appendChild("action") { setAttribute("android:name", "$MICROG_BASE_PACKAGE_NAME.gms.settings.CHECKIN_SETTINGS") }
+                    appendChild("action") { setAttribute("android:name", "$MICROG_BASE_PACKAGE_NAME.gms.settings.GCM_SETTINGS") }
+                    appendChild("action") { setAttribute("android:name", "$MICROG_BASE_PACKAGE_NAME.gms.settings.MICROG_APP_GCM_SETTINGS") }
+                    appendChild("action") { setAttribute("android:name", "$GMS_PREFIX.settings.EXPOSURE_NOTIFICATION_SETTINGS") }
+                    appendChild("action") { setAttribute("android:name", "$GMS_PREFIX.settings.ADM_SETTINGS") }
                     appendChild("category") { setAttribute("android:name", "android.intent.category.DEFAULT") }
                 }
             }
@@ -362,6 +403,19 @@ private fun addEmbeddedRuntimeManifest() {
         if (application.elements("activity-alias").none { it.attribute("android:name") == "org.microg.gms.ui.SettingsActivity" }) {
             application.appendChild("activity-alias") {
                 setAttribute("android:name", "org.microg.gms.ui.SettingsActivity")
+                setAttribute("android:targetActivity", "org.microg.gms.ui.MainSettingsActivity")
+                setAttribute("android:exported", "true")
+                appendChild("intent-filter") {
+                    appendChild("action") { setAttribute("android:name", "android.intent.action.APPLICATION_PREFERENCES") }
+                    appendChild("action") { setAttribute("android:name", "android.intent.action.MAIN") }
+                    appendChild("category") { setAttribute("android:name", "android.intent.category.DEFAULT") }
+                    appendChild("category") { setAttribute("android:name", "android.intent.category.INFO") }
+                }
+            }
+        }
+        if (application.elements("activity-alias").none { it.attribute("android:name") == "com.google.android.gms.app.settings.GoogleSettingsLink" }) {
+            application.appendChild("activity-alias") {
+                setAttribute("android:name", "com.google.android.gms.app.settings.GoogleSettingsLink")
                 setAttribute("android:targetActivity", "org.microg.gms.ui.MainSettingsActivity")
                 setAttribute("android:exported", "true")
             }
@@ -374,14 +428,68 @@ private fun addEmbeddedRuntimeManifest() {
                 setAttribute("android:exported", "true")
             }
         }
-        if (application.elements("provider").none { it.attribute("android:name") == "org.microg.gms.settings.SettingsProvider" }) {
-            application.appendChild("provider") {
+        val settingsProvider = application.elements("provider")
+            .firstOrNull { it.attribute("android:name") == "org.microg.gms.settings.SettingsProvider" }
+            ?: application.appendChild("provider") {
                 setAttribute("android:name", "org.microg.gms.settings.SettingsProvider")
-                setAttribute("android:authorities", "$MORPHE_YOUTUBE_PACKAGE_NAME.microg.settings")
                 setAttribute("android:exported", "true")
                 setAttribute("android:grantUriPermissions", "true")
             }
+        // The merged MicroG manifest still carries its standalone applicationId in this
+        // authority. SettingsContract derives it from the host package at runtime, so rewrite
+        // the existing provider too, or login's first check-in preference query returns null.
+        settingsProvider.setAttribute("android:authorities", "$MORPHE_YOUTUBE_PACKAGE_NAME.microg.settings")
+        settingsProvider.setAttribute("android:exported", "true")
+        settingsProvider.setAttribute("android:grantUriPermissions", "true")
+        settingsProvider.setAttribute("android:readPermission", "$MORPHE_YOUTUBE_PACKAGE_NAME.permission.READ_SETTINGS")
+        settingsProvider.setAttribute("android:writePermission", "$MORPHE_YOUTUBE_PACKAGE_NAME.permission.WRITE_SETTINGS")
         }
+        fun addProvider(name: String, authority: String, exported: Boolean, grantUriPermissions: Boolean = false, process: String? = null) {
+            if (application.elements("provider").any { it.attribute("android:name") == name }) return
+            application.appendChild("provider") {
+                setAttribute("android:name", name)
+                setAttribute("android:authorities", authority)
+                setAttribute("android:exported", exported.toString())
+                if (grantUriPermissions) setAttribute("android:grantUriPermissions", "true")
+                process?.let { setAttribute("android:process", it) }
+            }
+        }
+        addProvider("org.microg.gms.feeds.SubscribedFeedsProvider", "app.rixhu.android.gsf.subscribedfeeds", true)
+        addProvider("org.microg.gms.phenotype.ConfigurationProvider", "app.rixhu.android.gms.phenotype", true)
+        addProvider("org.microg.gms.settings.GmsFileProvider", "app.rixhu.android.gms.fileprovider", false, grantUriPermissions = true)
+        addProvider("org.microg.gms.chimera.ServiceProvider", "app.rixhu.android.gms.chimera", true)
+        application.elements("provider").first { it.attribute("android:name") == "org.microg.gms.settings.GmsFileProvider" }
+            .appendChild("meta-data") {
+                setAttribute("android:name", "android.support.FILE_PROVIDER_PATHS")
+                setAttribute("android:resource", "@xml/file_provider_paths")
+            }
+        addProvider("org.microg.gms.embedded.shaded.androidx.startup.InitializationProvider", "$MORPHE_YOUTUBE_PACKAGE_NAME.androidx-startup", false)
+        application.elements("provider").firstOrNull { it.attribute("android:name") == "org.microg.gms.embedded.shaded.androidx.startup.InitializationProvider" }
+            ?.apply {
+                listOf(
+                    "org.microg.gms.phenotype.PhenotypeInitializer",
+                    "org.microg.gms.embedded.shaded.androidx.work.WorkManagerInitializer",
+                    "org.microg.gms.embedded.shaded.androidx.emoji2.text.EmojiCompatInitializer",
+                    "org.microg.gms.embedded.shaded.androidx.lifecycle.ProcessLifecycleInitializer",
+                    "org.microg.gms.embedded.shaded.okhttp3.internal.platform.PlatformInitializer",
+                    "org.microg.gms.embedded.shaded.androidx.profileinstaller.ProfileInstallerInitializer",
+                ).forEach { initializer ->
+                    appendChild("meta-data") {
+                        setAttribute("android:name", initializer)
+                        setAttribute("android:value", "androidx.startup")
+                    }
+                }
+            }
+        addReceiver("org.microg.gms.phenotype.PhenotypePackageReceiver", false, null,
+            "android.intent.action.BOOT_COMPLETED", "android.intent.action.MY_PACKAGE_REPLACED",
+        )
+        application.elements("receiver").first { it.attribute("android:name") == "org.microg.gms.phenotype.PhenotypePackageReceiver" }
+            .appendChild("intent-filter") {
+                appendChild("action") { setAttribute("android:name", "android.intent.action.PACKAGE_FULLY_REMOVED") }
+                appendChild("action") { setAttribute("android:name", "android.intent.action.PACKAGE_DATA_CLEARED") }
+                appendChild("data") { setAttribute("android:scheme", "package") }
+            }
+        addService("org.microg.gms.phenotype.PhenotypeService", true, action = "$GMS_PREFIX.phenotype.service.START")
 
         fun addActivity(
             name: String,
@@ -392,6 +500,7 @@ private fun addEmbeddedRuntimeManifest() {
             launchMode: String? = null,
             configChanges: String? = null,
             windowSoftInputMode: String? = null,
+            process: String? = null,
         ) {
             if (application.elements("activity").any { it.attribute("android:name") == name }) return
             application.appendChild("activity") {
@@ -402,6 +511,7 @@ private fun addEmbeddedRuntimeManifest() {
                 launchMode?.let { setAttribute("android:launchMode", it) }
                 configChanges?.let { setAttribute("android:configChanges", it) }
                 windowSoftInputMode?.let { setAttribute("android:windowSoftInputMode", it) }
+                process?.let { setAttribute("android:process", it) }
                 if (actions.isNotEmpty()) {
                     appendChild("intent-filter") {
                         actions.forEach { actionName ->
@@ -420,21 +530,23 @@ private fun addEmbeddedRuntimeManifest() {
             "$GMS_PREFIX.android.gms.common.account.CHOOSE_ACCOUNT_USERTILE",
             theme = "@style/Theme.App.DayNight.Dialog.Alert.NoActionBar",
             excludeFromRecents = true,
+            process = ":ui",
         )
         addActivity(
             "org.microg.gms.auth.AskPermissionActivity", exported = false,
-            theme = "@style/Theme.AppCompat.DayNight.Dialog", excludeFromRecents = true,
+            theme = "@style/Theme.AppCompat.DayNight.Dialog", excludeFromRecents = true, process = ":ui",
         )
         addActivity(
             "org.microg.gms.auth.AskPackageOverrideActivity", exported = false,
-            theme = "@style/Theme.App.Translucent", excludeFromRecents = true,
+            theme = "@style/Theme.App.Translucent", excludeFromRecents = true, process = ":ui",
         )
-        addActivity("org.microg.gms.auth.TokenActivity")
+        addActivity("com.google.android.gms.auth.TokenActivity", process = ":ui")
         addActivity(
             "org.microg.gms.auth.signin.AuthSignInActivity",
             "$GMS_PREFIX.android.gms.auth.GOOGLE_SIGN_IN",
             theme = "@style/Theme.App.DayNight.Dialog.Alert.NoActionBar",
             configChanges = "keyboardHidden|keyboard|orientation|screenSize",
+            process = ":ui",
         )
         addActivity(
             "org.microg.gms.auth.signin.AssistedSignInActivity",
@@ -442,7 +554,21 @@ private fun addEmbeddedRuntimeManifest() {
             theme = "@style/Theme.App",
             launchMode = "singleTask",
             configChanges = "keyboardHidden|keyboard|orientation|screenSize|smallestScreenSize|layoutDirection",
+            process = ":ui",
         )
+        addActivity("org.microg.gms.auth.credentials.CredentialPickerActivity", "$GMS_PREFIX.android.gms.auth.api.credentials.PICKER", process = ":ui")
+        addActivity("org.microg.gms.ui.UnpackingRedirectActivity", "com.google.android.gms.ui.UNPACKING_REDIRECT", theme = "@style/Theme.App.Translucent", excludeFromRecents = true, process = ":ui")
+        addActivity("org.microg.gms.auth.credentials.identity.IdentityFidoProxyActivity", exported = false, theme = "@style/Theme.App.Translucent", excludeFromRecents = true, process = ":ui")
+        addActivity("org.microg.gms.auth.credentials.identity.IdentityCredentialChooserActivity", exported = false, theme = "@style/Theme.App.Translucent", excludeFromRecents = true, process = ":ui")
+        addActivity("org.microg.gms.auth.credentials.provider.PublicKeyProxyActivity", exported = false, theme = "@style/Theme.App.Translucent", excludeFromRecents = true, process = ":ui")
+        addActivity("org.microg.gms.auth.credentials.provider.SignInProxyActivity", "$GMS_PREFIX.gms.auth.credentials.GOOGLE_ID_PROXY_INTENT", exported = false, theme = "@style/Theme.App.Translucent", excludeFromRecents = true, process = ":ui")
+        addActivity("org.microg.gms.auth.folsom.ui.GenericActivity", exported = false, process = ":ui")
+        addActivity("org.microg.gms.auth.consent.ConsentSignInActivity", exported = false, theme = "@style/Theme.AppCompat.DayNight.Dialog", excludeFromRecents = true, configChanges = "keyboardHidden|keyboard|orientation|screenSize", process = ":ui")
+        addActivity("org.microg.gms.accountaction.AccountActionActivity", theme = "@style/Theme.App", process = ":ui")
+        addActivity("org.microg.gms.ui.AskPushPermission", exported = false, theme = "@style/Theme.App.Translucent", excludeFromRecents = true, configChanges = "keyboardHidden|keyboard|orientation|screenSize", process = ":ui")
+        addActivity("org.microg.gms.ui.GoogleMoreFragment\$AsActivity", exported = false, process = ":ui")
+        addActivity("org.microg.gms.ui.SelfCheckFragment\$AsActivity", exported = false, process = ":ui")
+        addActivity("org.microg.gms.ui.SettingsDashboardActivity", exported = false, theme = "@style/Theme.App", process = ":ui")
         if (application.elements("provider").none { it.attribute("android:name") == "org.microg.gms.auth.AccountContentProvider" }) {
             application.appendChild("provider") {
                 setAttribute("android:name", "org.microg.gms.auth.AccountContentProvider")
@@ -455,6 +581,7 @@ private fun addEmbeddedRuntimeManifest() {
             theme = "@style/Theme.App.Login", launchMode = "singleTask",
             configChanges = "uiMode|orientation|keyboardHidden|keyboard|screenSize",
             windowSoftInputMode = "adjustResize",
+            process = ":ui",
         )
         addActivity(
             "org.microg.gms.accountsettings.ui.MainActivity",
@@ -462,15 +589,29 @@ private fun addEmbeddedRuntimeManifest() {
             "$GMS_PREFIX.accountsettings.ACCOUNT_PREFERENCES_SETTINGS",
             "$GMS_PREFIX.accountsettings.PRIVACY_SETTINGS",
             "$GMS_PREFIX.accountsettings.SECURITY_SETTINGS",
-            theme = "@style/Theme.App",
+            "com.google.android.gms.accountsettings.MY_ACCOUNT",
+            "com.google.android.gms.accountsettings.ACCOUNT_PREFERENCES_SETTINGS",
+            "com.google.android.gms.accountsettings.PRIVACY_SETTINGS",
+            "com.google.android.gms.accountsettings.SECURITY_SETTINGS",
+            exported = false, theme = "@style/Theme.App", process = ":ui",
         )
         addActivity(
             "org.microg.gms.accountsettings.ui.LoaderActivity",
             "$GMS_PREFIX.accountsettings.action.VIEW_SETTINGS",
             "$GMS_PREFIX.accountsettings.action.BROWSE_SETTINGS",
+            "com.google.android.gms.accountsettings.action.VIEW_SETTINGS",
+            "com.google.android.gms.accountsettings.action.BROWSE_SETTINGS",
             theme = "@style/Theme.App.DayNight.Dialog.Alert.NoActionBar",
             excludeFromRecents = true,
+            process = ":ui",
         )
+        application.elements("activity").first { it.attribute("android:name") == "org.microg.gms.accountsettings.ui.LoaderActivity" }
+            .appendChild("intent-filter") {
+                appendChild("action") { setAttribute("android:name", "$GMS_PREFIX.accountsettings.action.BROWSE_SETTINGS") }
+                appendChild("action") { setAttribute("android:name", "com.google.android.gms.accountsettings.action.BROWSE_SETTINGS") }
+                appendChild("category") { setAttribute("android:name", "android.intent.category.DEFAULT") }
+                appendChild("category") { setAttribute("android:name", "android.intent.category.BROWSABLE") }
+            }
         addActivity("com.google.android.gms.family.v2.manage.FamilyManagementActivity", "$GMS_PREFIX.family.v2.MANAGE")
         addActivity("com.google.android.gms.family.v2.manage.DeleteMemberActivity", "$GMS_PREFIX.family.v2.DELETE_MEMBER")
 
@@ -687,7 +828,6 @@ private fun addMicroGResourcesToHostPackageTable() {
         if (alreadyContainsMicroG) {
             throw PatchException("The patched APK already contains the MicroG resource package $GMS_PREFIX")
         }
-        fixEmbeddedMicroGThemeInheritance(microGTableBlock)
         invokeArsclib(inputTableBlock, "merge", microGTableBlock, false)
         invokeArsclib(inputTableBlock, "refresh")
         findArsclibPackage(inputTableBlock, GMS_PREFIX)
