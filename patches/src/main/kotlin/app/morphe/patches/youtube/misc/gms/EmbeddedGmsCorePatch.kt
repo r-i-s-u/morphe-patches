@@ -649,7 +649,7 @@ private fun addEmbeddedRuntimeManifest() {
     authenticator.parentFile.mkdirs()
     authenticator.writeText("""<?xml version="1.0" encoding="utf-8"?>
 <account-authenticator xmlns:android="http://schemas.android.com/apk/res/android"
-    android:accountType="app.rixhu" android:customTokens="true"
+    android:accountType="com.google" android:customTokens="true"
     android:icon="@android:drawable/ic_dialog_info" android:smallIcon="@android:drawable/ic_dialog_info"
     android:label="@string/morphe_embedded_account_label" />
 """)
