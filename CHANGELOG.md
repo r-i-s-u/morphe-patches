@@ -1,3 +1,9 @@
+## [2.0.13](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.12...v2.0.13) (2026-12-04)
+
+### 🐛 Bug Fixes
+
+* give embedded MicroG screens an AppCompat theme ([c03caae](https://github.com/r-i-s-u/morphe-patches/commit/c03caaebb3ab0dd9fc86c1d01ccaec63f81be3fd))
+
 ## [2.0.12](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.11...v2.0.12) (2026-12-04)
 
 ### 🐛 Bug Fixes
