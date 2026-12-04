@@ -1,3 +1,12 @@
+## [2.0.2](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.1...v2.0.2) (2026-12-04)
+
+### 🐛 Bug Fixes
+
+* merge embedded MicroG resources into APK ([e2e3920](https://github.com/r-i-s-u/morphe-patches/commit/e2e39208fbd613e05c6e6ffe15a115c35e1c7de7))
+* retain patch dependency repositories ([2800c8b](https://github.com/r-i-s-u/morphe-patches/commit/2800c8ba475950c815bf398fc6aa65ff0531db0e))
+* reuse patcher ARSCLib at runtime ([dc231d8](https://github.com/r-i-s-u/morphe-patches/commit/dc231d83f0c7150eeb95738ba05a42e24a1a7675))
+* use patcher provided ARSCLib ([94782ec](https://github.com/r-i-s-u/morphe-patches/commit/94782ecfdc4d739ee454262013fdde85e3a9d925))
+
 ## [2.0.1](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.0...v2.0.1) (2026-12-04)
 
 ### 🐛 Bug Fixes
