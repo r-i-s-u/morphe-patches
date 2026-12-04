@@ -1,3 +1,9 @@
+## [2.0.12](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.11...v2.0.12) (2026-12-04)
+
+### 🐛 Bug Fixes
+
+* use ARSCLib entry API for embedded theme fix ([1ce7cad](https://github.com/r-i-s-u/morphe-patches/commit/1ce7cadafe7d86bd790578b1e4bc552a40c7b4ab))
+
 ## [2.0.11](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.10...v2.0.11) (2026-12-04)
 
 ### 🐛 Bug Fixes
