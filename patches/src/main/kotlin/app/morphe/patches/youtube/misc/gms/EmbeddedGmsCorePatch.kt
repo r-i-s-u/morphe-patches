@@ -185,7 +185,7 @@ private fun shouldRelocateEmbeddedClass(className: String): Boolean {
         !name.startsWith("javax.") && !name.startsWith("dalvik.") &&
         !name.startsWith("sun.") && !name.startsWith("libcore.") &&
         !name.startsWith("org.xmlpull.") && !name.startsWith("org.xml.sax.") &&
-        !name.startsWith("org.w3c.") &&
+        !name.startsWith("org.w3c.") && !name.startsWith("org.chromium.support_lib_boundary.") &&
         !name.startsWith("org.microg.") && !name.startsWith("app.rixhu.") &&
         !name.startsWith("com.google.android.gms.")
 }
