@@ -1,3 +1,9 @@
+## [2.0.18](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.17...v2.0.18) (2026-12-04)
+
+### 🐛 Bug Fixes
+
+* keep platform XML pull parser types unshaded ([1a58ce7](https://github.com/r-i-s-u/morphe-patches/commit/1a58ce79261c1ce52ad4efe92f1795725032b27e))
+
 ## [2.0.17](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.16...v2.0.17) (2026-12-04)
 
 ### 🐛 Bug Fixes
