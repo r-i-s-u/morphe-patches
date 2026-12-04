@@ -187,6 +187,8 @@ private fun shouldRelocateEmbeddedClass(className: String): Boolean {
 
 private fun relocateEmbeddedClassName(className: String): String {
     val normalized = className.removePrefix("L").removeSuffix(";").replace('/', '.')
+    // Keep Android drawable/layout tags such as vector, selector, and shape unchanged.
+    if (!normalized.contains('.')) return className
     if (!shouldRelocateEmbeddedClass(normalized)) return className
     return EMBEDDED_SHADED_PREFIX + normalized
 }
