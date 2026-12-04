@@ -9,7 +9,10 @@ import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
 import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.bytecodePatch
+import app.morphe.patcher.patch.fileWorkspace
+import app.morphe.patcher.patch.listApkEntries
 import app.morphe.patcher.patch.resourceFile
+import app.morphe.patcher.patch.resourceContext
 import app.morphe.patcher.patch.resourcePatch
 import app.morphe.patcher.patch.resourceXml
 import app.morphe.patcher.string
@@ -23,22 +26,53 @@ import app.morphe.patches.youtube.misc.extension.sharedExtensionPatch
 import app.morphe.patches.youtube.shared.Constants.COMPATIBILITY_YOUTUBE
 import app.morphe.util.inputStreamFromBundledResource
 import java.io.ByteArrayInputStream
+import java.io.File
 import java.io.InputStream
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.function.Supplier
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
 import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
 import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction21c
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.immutable.reference.ImmutableStringReference
 
-private const val EMBEDDED_RESOURCES_PROVIDER =
-    "app.morphe.extension.shared.gms.EmbeddedMicroGResources"
-
 private const val C2DM_PREFIX = "app.rixhu.android.c2dm"
 private const val GMS_PREFIX = "app.rixhu.android.gms"
 
-private fun addEmbeddedRuntimeManifest(appPackage: String) {
+private fun invokeArsclib(target: Any, name: String, vararg arguments: Any?): Any? {
+    fun accepts(parameter: Class<*>, argument: Any?): Boolean {
+        if (argument == null) return !parameter.isPrimitive
+        if (!parameter.isPrimitive) return parameter.isAssignableFrom(argument.javaClass)
+        return when (parameter) {
+            java.lang.Boolean.TYPE -> argument is Boolean
+            java.lang.Byte.TYPE -> argument is Byte
+            java.lang.Character.TYPE -> argument is Char
+            java.lang.Short.TYPE -> argument is Short
+            java.lang.Integer.TYPE -> argument is Int
+            java.lang.Long.TYPE -> argument is Long
+            java.lang.Float.TYPE -> argument is Float
+            java.lang.Double.TYPE -> argument is Double
+            else -> false
+        }
+    }
+    val method = target.javaClass.methods.firstOrNull { candidate ->
+        candidate.name == name && candidate.parameterCount == arguments.size &&
+            candidate.parameterTypes.indices.all { index -> accepts(candidate.parameterTypes[index], arguments[index]) }
+    } ?: throw PatchException("ARSCLib method ${target.javaClass.name}.$name was not found")
+    return method.invoke(target, *arguments)
+}
+
+private fun loadArsclibModule(apk: File): AutoCloseable {
+    val moduleClass = Class.forName("com.reandroid.apk.ApkModule")
+    return moduleClass.getMethod("loadApkFile", File::class.java).invoke(null, apk) as AutoCloseable
+}
+
+private fun addEmbeddedRuntimeManifest() {
     resourceXml("AndroidManifest.xml").use { manifest ->
         val root = manifest.root
         val application = manifest.elements("application").first()
@@ -119,6 +153,18 @@ private fun addEmbeddedRuntimeManifest(appPackage: String) {
             "app.rixhu.gms.gcm.CONNECTED", "app.rixhu.gms.gcm.REGISTER_ACCOUNT",
             "app.rixhu.gms.gcm.REGISTER_ALL_ACCOUNTS", "$C2DM_PREFIX.intent.RECEIVE",
         )
+        addReceiver("org.microg.gms.gcm.SendReceiver", true, ":persistent", "$GMS_PREFIX.android.gcm.intent.SEND")
+        addReceiver("org.microg.gms.gcm.ServiceInfoReceiver", false, ":persistent")
+        addReceiver(
+            "org.microg.gms.gcm.TriggerReceiver", true, ":persistent",
+            "android.intent.action.BOOT_COMPLETED",
+            "android.intent.action.AIRPLANE_MODE",
+            "android.net.conn.CONNECTIVITY_CHANGE",
+            "android.net.conn.BACKGROUND_DATA_SETTING_CHANGED",
+            "$GMS_PREFIX.gms.gcm.RECONNECT",
+            "android.intent.action.MY_PACKAGE_REPLACED",
+            "android.intent.action.PACKAGE_RESTARTED",
+        )
         addReceiver("org.microg.gms.checkin.TriggerReceiver", true, null, "android.intent.action.BOOT_COMPLETED")
         addService("org.microg.gms.auth.loginservice.GoogleLoginService", false)
         application.elements("service").first { it.attribute("android:name") == "org.microg.gms.auth.loginservice.GoogleLoginService" }.apply {
@@ -136,6 +182,9 @@ private fun addEmbeddedRuntimeManifest(appPackage: String) {
         }
 
         addService("org.microg.gms.auth.GetToken", true)
+        addService("org.microg.gms.signin.SignInService", true, action = "$GMS_PREFIX.signin.service.START")
+        addService("org.microg.gms.auth.signin.AuthSignInService", true, action = "$GMS_PREFIX.auth.api.signin.service.START")
+        addService("org.microg.gms.auth.signin.SignInConfigurationService", false)
         addReceiver("org.microg.gms.auth.gcm.GcmReceiver", false, ":persistent", "app.rixhu.gms.gcm.MESSAGE_RECEIVE", "app.rixhu.gms.gcm.NOTIFY_COMPLETE")
         addService("org.microg.gms.auth.gcm.GcmReceiverService", false, ":persistent")
 
@@ -162,11 +211,11 @@ private fun addEmbeddedRuntimeManifest(appPackage: String) {
             }
         }
 
-        fun addActivity(name: String, vararg actions: String, process: String? = null) {
+        fun addActivity(name: String, vararg actions: String, process: String? = null, exported: Boolean = true) {
             if (application.elements("activity").any { it.attribute("android:name") == name }) return
             application.appendChild("activity") {
                 setAttribute("android:name", name)
-                setAttribute("android:exported", "true")
+                setAttribute("android:exported", exported.toString())
                 process?.let { setAttribute("android:process", it) }
                 if (actions.isNotEmpty()) {
                     appendChild("intent-filter") {
@@ -176,6 +225,34 @@ private fun addEmbeddedRuntimeManifest(appPackage: String) {
                         appendChild("category") { setAttribute("android:name", "android.intent.category.DEFAULT") }
                     }
                 }
+            }
+        }
+        // AccountManager and Google Sign-In resolve these through the manifest; embedding their
+        // implementation classes without declarations leaves the sign-in UI unreachable.
+        addActivity(
+            "org.microg.tools.AccountPickerActivity",
+            "$GMS_PREFIX.android.gms.common.account.CHOOSE_ACCOUNT",
+            "$GMS_PREFIX.android.gms.common.account.CHOOSE_ACCOUNT_USERTILE",
+            process = ":ui",
+        )
+        addActivity("org.microg.gms.auth.AskPermissionActivity", process = ":ui", exported = false)
+        addActivity("org.microg.gms.auth.AskPackageOverrideActivity", process = ":ui", exported = false)
+        addActivity("org.microg.gms.auth.TokenActivity", process = ":ui")
+        addActivity(
+            "org.microg.gms.auth.signin.AuthSignInActivity",
+            "$GMS_PREFIX.android.gms.auth.GOOGLE_SIGN_IN",
+            process = ":ui",
+        )
+        addActivity(
+            "org.microg.gms.auth.signin.AssistedSignInActivity",
+            "$GMS_PREFIX.android.gms.auth.api.credentials.ASSISTED_SIGNIN",
+            process = ":ui",
+        )
+        if (application.elements("provider").none { it.attribute("android:name") == "org.microg.gms.auth.AccountContentProvider" }) {
+            application.appendChild("provider") {
+                setAttribute("android:name", "org.microg.gms.auth.AccountContentProvider")
+                setAttribute("android:authorities", "$GMS_PREFIX.auth.accounts")
+                setAttribute("android:exported", "true")
             }
         }
         addActivity("org.microg.gms.auth.login.LoginActivity", "$GMS_PREFIX.auth.login.LOGIN", process = ":ui")
@@ -196,25 +273,6 @@ private fun addEmbeddedRuntimeManifest(appPackage: String) {
         addActivity("com.google.android.gms.family.v2.manage.FamilyManagementActivity", "$GMS_PREFIX.family.v2.MANAGE", process = ":ui")
         addActivity("com.google.android.gms.family.v2.manage.DeleteMemberActivity", "$GMS_PREFIX.family.v2.DELETE_MEMBER", process = ":ui")
 
-        fun addResourceProvider(name: String, authoritySuffix: String, process: String? = null) {
-            if (application.elements("provider").any { it.attribute("android:name") == name }) return
-            application.appendChild("provider") {
-                setAttribute("android:name", name)
-                setAttribute("android:authorities", "$appPackage.morphe.embedded.microg.$authoritySuffix")
-                setAttribute("android:exported", "false")
-                setAttribute("android:initOrder", "2147483647")
-                process?.let { setAttribute("android:process", it) }
-            }
-        }
-        addResourceProvider(EMBEDDED_RESOURCES_PROVIDER, "resources")
-        addResourceProvider(
-            "app.morphe.extension.shared.gms.EmbeddedMicroGResourcesPersistent",
-            "resources.persistent", ":persistent",
-        )
-        addResourceProvider(
-            "app.morphe.extension.shared.gms.EmbeddedMicroGResourcesUi",
-            "resources.ui", ":ui",
-        )
     }
 
     val authenticator = resourceFile("res/xml/morphe_embedded_authenticator.xml", false)
@@ -275,35 +333,154 @@ private object GmsCorePresenceCheckFingerprint : Fingerprint(
     parameters = listOf("Landroid/app/Activity;")
 )
 
-private val embeddedGmsCoreResourcePatch = resourcePatch {
-    execute {
-        val resources = inputStreamFromBundledResource("embedded", "microg-resources.zip")
-            ?: throw PatchException("Embedded MicroG resource payload is missing from this patch bundle")
+/**
+ * Add MicroG's compiled resource package to the patcher's resource workspace as its own package
+ * (resource package id 0x80). The patcher then writes its strings, layouts, XML and files directly
+ * into the patched APK's resources.arsc and res/ entries; no runtime ResourcesLoader is needed.
+ */
+private fun addMicroGResourcesToHostPackageTable() {
+    val resourceArchive = inputStreamFromBundledResource("embedded", "microg-resources.zip")
+        ?: throw PatchException("Embedded MicroG resource payload is missing from this patch bundle")
 
-        resources.use { input ->
-            val index = mutableListOf<String>()
-            ZipInputStream(input).use { resourcePack ->
-                while (true) {
-                    val entry = resourcePack.nextEntry ?: break
-                    val allowed = entry.name == "resources.arsc" ||
-                        entry.name.startsWith("res/") || entry.name.startsWith("assets/")
-                    if (allowed && !entry.isDirectory) {
-                        val output = resourceFile("assets/morphe/microg-resources/${entry.name}", copy = false)
-                        output.parentFile.mkdirs()
-                        output.outputStream().use { resourcePack.copyTo(it) }
-                        index += entry.name
-                    }
-                    resourcePack.closeEntry()
-                }
-            }
-            resourceFile("assets/morphe/microg-resources/index.txt", copy = false).apply {
-                parentFile.mkdirs()
-                writeText(index.joinToString(separator = "\n", postfix = "\n"))
+    val tempRoot = fileWorkspace.resolve("embedded-microg-resource-merge")
+    tempRoot.deleteRecursively()
+    if (!tempRoot.mkdirs()) throw PatchException("Could not create MicroG resource merge workspace")
+    val resourceApk = tempRoot.resolve("microg-resources.apk")
+    resourceArchive.use { input -> resourceApk.outputStream().use { output -> input.copyTo(output) } }
+
+    // Give MicroG's file-backed resources unique APK paths. Android resource names remain
+    // unchanged; only their res/ file paths change, preventing collisions with YouTube files.
+    val remappedResourceApk = tempRoot.resolve("microg-resources-remapped.apk")
+    val resourcePathMap = mutableMapOf<String, String>()
+    ZipFile(resourceApk).use { zip ->
+        zip.entries().asSequence().filter { !it.isDirectory && it.name.startsWith("res/") }.forEach { entry ->
+            val path = entry.name
+            val slash = path.lastIndexOf('/')
+            val fileName = path.substring(slash + 1)
+            resourcePathMap[path] = path.substring(0, slash + 1) + "morphe_microg_" + fileName
+        }
+    }
+    loadArsclibModule(resourceApk).use { module ->
+        val tableBlock = invokeArsclib(module, "getTableBlock")!!
+        val packages = invokeArsclib(tableBlock, "getPackages", GMS_PREFIX) as Iterator<*>
+        if (!packages.hasNext()) throw PatchException("Embedded MicroG resource table package $GMS_PREFIX is missing")
+        val microGPackage = packages.next()
+        val resourceEntries = invokeArsclib(microGPackage!!, "getResources") as Iterator<*>
+        while (resourceEntries.hasNext()) {
+            val resource = resourceEntries.next() as Iterable<*>
+            for (value in resource) {
+                if (value == null) continue
+                val oldPath = invokeArsclib(value, "getDataAsString") as? String
+                val newPath = resourcePathMap[oldPath]
+                if (newPath != null) invokeArsclib(value, "setDataAsString", newPath)
             }
         }
+        ZipFile(resourceApk).use { inputZip ->
+            ZipOutputStream(remappedResourceApk.outputStream()).use { outputZip ->
+                inputZip.entries().asSequence().filterNot { it.isDirectory }.forEach { entry ->
+                    val newName = resourcePathMap[entry.name] ?: entry.name
+                    outputZip.putNextEntry(ZipEntry(newName))
+                    if (entry.name == "resources.arsc") {
+                        outputZip.write(invokeArsclib(tableBlock, "getBytes") as ByteArray)
+                    } else {
+                        inputZip.getInputStream(entry).use { it.copyTo(outputZip) }
+                    }
+                    outputZip.closeEntry()
+                }
+            }
+        }
+    }
 
-        val appPackage = setOrGetFallbackPackageName(MORPHE_YOUTUBE_PACKAGE_NAME)
-        addEmbeddedRuntimeManifest(appPackage)
+    val decodedRoot = tempRoot.resolve("decoded")
+    val microGPackageDirectory: File
+    val microGAssetsDirectory: File
+    loadArsclibModule(remappedResourceApk).use { module ->
+        val decoderClass = Class.forName("com.reandroid.apk.ApkModuleXmlDecoder")
+        val decoder = decoderClass.constructors.first { it.parameterCount == 1 }.newInstance(module)
+        invokeArsclib(decoder, "setKeepResPath", false)
+        invokeArsclib(decoder, "decode", decodedRoot)
+
+        val resourcePackages = decodedRoot.resolve("resources").listFiles()?.filter { directory ->
+            File(directory, "package.json").isFile
+        }.orEmpty()
+        if (resourcePackages.size != 1) {
+            throw PatchException("Expected one embedded MicroG resource package, found ${resourcePackages.size}")
+        }
+        microGPackageDirectory = resourcePackages.single()
+        val metadata = File(microGPackageDirectory, "package.json").readText()
+        val packageId = Regex("\\\"package_id\\\"\\s*:\\s*(\\d+)").find(metadata)
+            ?.groupValues?.get(1)?.toIntOrNull()
+        val packageName = Regex("\\\"package_name\\\"\\s*:\\s*\\\"([^\\\"]+)\\\"").find(metadata)
+            ?.groupValues?.get(1)
+        if (packageId != 0x80 || packageName != GMS_PREFIX) {
+            throw PatchException("Unexpected MicroG resource package: $packageName (0x${packageId?.toString(16) ?: "?"})")
+        }
+        microGAssetsDirectory = decodedRoot.resolve("root/assets")
+    }
+
+    // The patcher keeps package workspaces in an internal map. Registering the decoded package
+    // here lets its normal ARSCLib encoder preserve package id 0x80 beside YouTube's 0x7f table.
+    // The runtime patcher API has no public add-resource-package method yet.
+    val resourceContextClass = resourceContext.javaClass
+    val coderField = resourceContextClass.getDeclaredField("resourceCoder").apply { isAccessible = true }
+    val coder = coderField.get(resourceContext)
+    val coderClass = coder.javaClass
+    val workingDirectory = coderClass.getDeclaredField("workingDir").apply { isAccessible = true }
+        .get(coder) as File
+    @Suppress("UNCHECKED_CAST")
+    val packageDirectories = coderClass.getDeclaredField("packageDirectories").apply { isAccessible = true }
+        .get(coder) as MutableMap<String, File>
+
+    if (packageDirectories.containsKey(GMS_PREFIX)) {
+        throw PatchException("The patched APK already contains the MicroG resource package $GMS_PREFIX")
+    }
+    packageDirectories.values.forEach { existingPackageDirectory ->
+        val metadataFile = File(existingPackageDirectory, "package.json")
+        val existingPackageId = metadataFile.takeIf { it.isFile }?.readText()
+            ?.let { Regex("\\\"package_id\\\"\\s*:\\s*(\\d+)").find(it)?.groupValues?.get(1)?.toIntOrNull() }
+        if (existingPackageId == 0x80) {
+            throw PatchException("The patched APK already uses resource package id 0x80")
+        }
+    }
+
+    val targetPackageDirectory = workingDirectory.resolve("resources/morphe-microg-package")
+    targetPackageDirectory.deleteRecursively()
+    targetPackageDirectory.mkdirs()
+    Files.walk(microGPackageDirectory.toPath()).use { paths ->
+        paths.filter { Files.isRegularFile(it) }.forEach { source ->
+            val destination = targetPackageDirectory.toPath().resolve(microGPackageDirectory.toPath().relativize(source))
+            Files.createDirectories(destination.parent)
+            Files.copy(source, destination, StandardCopyOption.REPLACE_EXISTING)
+        }
+    }
+    packageDirectories[GMS_PREFIX] = targetPackageDirectory
+
+    if (microGAssetsDirectory.isDirectory) {
+        Files.walk(microGAssetsDirectory.toPath()).use { paths ->
+            paths.filter { Files.isRegularFile(it) }.forEach { source ->
+                val relativePath = microGAssetsDirectory.toPath().relativize(source).toString().replace(File.separatorChar, '/')
+                val archivePath = "assets/$relativePath"
+                val target = resourceFile(archivePath, copy = false)
+                if (listApkEntries(archivePath).isNotEmpty()) {
+                    val existing = resourceFile(archivePath).readBytes()
+                    if (!existing.contentEquals(Files.readAllBytes(source))) {
+                        throw PatchException("MicroG asset conflicts with a YouTube asset: $archivePath")
+                    }
+                } else {
+                    target.parentFile.mkdirs()
+                    Files.copy(source, target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                }
+            }
+        }
+    }
+}
+
+private val embeddedGmsCoreResourcePatch = resourcePatch {
+    execute {
+        addMicroGResourcesToHostPackageTable()
+
+        setOrGetFallbackPackageName(MORPHE_YOUTUBE_PACKAGE_NAME)
+        addEmbeddedRuntimeManifest()
     }
 }
 
