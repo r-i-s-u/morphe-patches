@@ -374,6 +374,14 @@ private fun addEmbeddedRuntimeManifest() {
                 setAttribute("android:exported", "true")
             }
         }
+        if (application.elements("provider").none { it.attribute("android:name") == "org.microg.gms.settings.SettingsProvider" }) {
+            application.appendChild("provider") {
+                setAttribute("android:name", "org.microg.gms.settings.SettingsProvider")
+                setAttribute("android:authorities", "$MORPHE_YOUTUBE_PACKAGE_NAME.microg.settings")
+                setAttribute("android:exported", "true")
+                setAttribute("android:grantUriPermissions", "true")
+            }
+        }
 
         fun addActivity(
             name: String,
