@@ -1,3 +1,9 @@
+## [2.0.19](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.18...v2.0.19) (2026-12-04)
+
+### 🐛 Bug Fixes
+
+* preserve WebView provider boundary types ([e3308dd](https://github.com/r-i-s-u/morphe-patches/commit/e3308ddea51b623ea7428553d5af48c13b5f3903))
+
 ## [2.0.18](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.17...v2.0.18) (2026-12-04)
 
 ### 🐛 Bug Fixes
