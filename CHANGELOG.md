@@ -1,3 +1,9 @@
+## [2.0.9](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.8...v2.0.9) (2026-12-04)
+
+### 🐛 Bug Fixes
+
+* keep embedded MicroG table out of resource re-encoding ([#10](https://github.com/r-i-s-u/morphe-patches/issues/10)) ([34ad86b](https://github.com/r-i-s-u/morphe-patches/commit/34ad86b41c5ce4e2f74693ba80e0a7d8be1d92a1))
+
 ## [2.0.8](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.7...v2.0.8) (2026-12-04)
 
 ### 🐛 Bug Fixes
