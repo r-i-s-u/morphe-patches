@@ -37,9 +37,16 @@ import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
+import com.android.tools.smali.dexlib2.Opcodes
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction21c
+import com.android.tools.smali.dexlib2.dexbacked.DexBackedDexFile
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
+import com.android.tools.smali.dexlib2.rewriter.DexRewriter
+import com.android.tools.smali.dexlib2.rewriter.Rewriter
+import com.android.tools.smali.dexlib2.rewriter.RewriterModule
+import com.android.tools.smali.dexlib2.rewriter.Rewriters
 import com.android.tools.smali.dexlib2.immutable.reference.ImmutableStringReference
+import com.android.tools.smali.dexlib2.writer.pool.DexPool
 
 private const val C2DM_PREFIX = "app.rixhu.android.c2dm"
 private const val GMS_PREFIX = "app.rixhu.android.gms"
@@ -147,10 +154,14 @@ private fun rewriteEmbeddedToolbarLayout(bytes: ByteArray): ByteArray {
     val elements = invokeArsclib(document, "recursiveElements") as Iterator<*>
     while (elements.hasNext()) {
         val element = elements.next() ?: continue
-        if (invokeArsclib(element, "getName") == "com.google.android.material.appbar.MaterialToolbar") {
-            invokeArsclib(element, "setName", "androidx.appcompat.widget.Toolbar")
-            // This Material 3 overlay discards the host AppCompat theme context and causes the
-            // MaterialToolbar constructor to reject the Activity theme.
+        val name = invokeArsclib(element, "getName") as? String ?: continue
+        val relocated = relocateEmbeddedClassName(name)
+        if (relocated != name) {
+            invokeArsclib(element, "setName", relocated)
+            changed = true
+        }
+        if (name == "com.google.android.material.appbar.MaterialToolbar") {
+            // Drop the Material overlay that would replace the Activity's AppCompat context.
             invokeArsclib(element, "removeAttributesWithId", 0x01010000)
             changed = true
         }
@@ -159,6 +170,46 @@ private fun rewriteEmbeddedToolbarLayout(bytes: ByteArray): ByteArray {
     if (!changed) return bytes
     invokeArsclib(document, "refreshFull")
     return invokeArsclib(document, "getBytes") as ByteArray
+}
+
+private const val EMBEDDED_SHADED_PREFIX = "org.microg.gms.embedded.shaded."
+
+/** Keep platform and MicroG's externally addressed API classes stable; isolate bundled libraries. */
+private fun shouldRelocateEmbeddedClass(className: String): Boolean {
+    val name = className.removePrefix("L").removeSuffix(";").replace('/', '.')
+    return name.isNotEmpty() && !name.startsWith("[") &&
+        !name.startsWith("android.") && !name.startsWith("java.") &&
+        !name.startsWith("javax.") && !name.startsWith("dalvik.") &&
+        !name.startsWith("sun.") && !name.startsWith("libcore.") &&
+        !name.startsWith("org.microg.") && !name.startsWith("app.rixhu.") &&
+        !name.startsWith("com.google.android.gms.")
+}
+
+private fun relocateEmbeddedClassName(className: String): String {
+    val normalized = className.removePrefix("L").removeSuffix(";").replace('/', '.')
+    if (!shouldRelocateEmbeddedClass(normalized)) return className
+    return EMBEDDED_SHADED_PREFIX + normalized
+}
+
+private fun relocateEmbeddedDex(bytes: ByteArray, output: File): ByteArray {
+    val input = DexBackedDexFile.fromInputStream(Opcodes.getDefault(), ByteArrayInputStream(bytes))
+    val rewriter = DexRewriter(object : RewriterModule() {
+        override fun getTypeRewriter(rewriters: Rewriters): Rewriter<String> = Rewriter { type ->
+            val arrayPrefix = type.takeWhile { it == '[' }
+            val descriptor = type.substring(arrayPrefix.length)
+            if (!descriptor.startsWith("L") || !descriptor.endsWith(";")) type
+            else {
+                val internalName = descriptor.substring(1, descriptor.length - 1)
+                if (shouldRelocateEmbeddedClass(internalName)) {
+                    "$arrayPrefix L${EMBEDDED_SHADED_PREFIX.replace('.', '/')}$internalName;".replace(" ", "")
+                } else type
+            }
+        }
+    })
+    val rewritten = rewriter.dexFileRewriter.rewrite(input)
+    output.parentFile.mkdirs()
+    DexPool.writeTo(output.absolutePath, rewritten)
+    return output.readBytes()
 }
 
 private fun addEmbeddedRuntimeManifest() {
@@ -455,8 +506,13 @@ private fun embeddedMicroGDexStreams(): Iterable<Supplier<InputStream>> {
 
     if (dexFiles.isEmpty()) throw PatchException("Embedded MicroG runtime APK contains no DEX files")
 
-    return dexFiles.sortedBy { it.first }.map { (_, bytes) ->
-        Supplier { ByteArrayInputStream(bytes) }
+    val relocatedDirectory = fileWorkspace.resolve("embedded-microg-relocated-dex")
+    relocatedDirectory.deleteRecursively()
+    if (!relocatedDirectory.mkdirs()) throw PatchException("Could not create relocated MicroG DEX workspace")
+
+    return dexFiles.sortedBy { it.first }.map { (index, bytes) ->
+        val relocated = relocateEmbeddedDex(bytes, relocatedDirectory.resolve("classes$index.dex"))
+        Supplier { ByteArrayInputStream(relocated) }
     }
 }
 
@@ -553,7 +609,7 @@ private fun addMicroGResourcesToHostPackageTable() {
                         inputZip.getInputStream(entry).use { input ->
                             val bytes = input.readBytes()
                             outputZip.write(
-                                if (entry.name in appCompatToolbarLayoutPaths && entry.name.endsWith(".xml")) {
+                                if (entry.name.endsWith(".xml") && (entry.name in appCompatToolbarLayoutPaths || entry.name.startsWith("res/layout"))) {
                                     rewriteEmbeddedToolbarLayout(bytes)
                                 } else bytes
                             )
