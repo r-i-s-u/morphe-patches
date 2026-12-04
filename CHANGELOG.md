@@ -1,3 +1,9 @@
+## [2.0.4](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.3...v2.0.4) (2026-12-04)
+
+### 🐛 Bug Fixes
+
+* iterate resource table entries compatibly ([c8caf01](https://github.com/r-i-s-u/morphe-patches/commit/c8caf01980fc31ea69a499d2327b6ac656c47e39))
+
 ## [2.0.3](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.2...v2.0.3) (2026-12-04)
 
 ### 🐛 Bug Fixes
