@@ -1,3 +1,9 @@
+## [2.0.7](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.6...v2.0.7) (2026-12-04)
+
+### 🐛 Bug Fixes
+
+* preserve MicroG resource names when embedding ([#8](https://github.com/r-i-s-u/morphe-patches/issues/8)) ([2b2b225](https://github.com/r-i-s-u/morphe-patches/commit/2b2b225efd8836cd1c9c55ee2e3fcae2c5c962cd))
+
 ## [2.0.6](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.5...v2.0.6) (2026-12-04)
 
 ### 🐛 Bug Fixes
