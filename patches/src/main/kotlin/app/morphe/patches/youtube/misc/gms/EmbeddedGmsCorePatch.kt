@@ -175,6 +175,12 @@ private fun relocateEmbeddedClassName(className: String): String {
 private fun relocateEmbeddedDex(bytes: ByteArray, output: File): ByteArray {
     val input = DexBackedDexFile.fromInputStream(Opcodes.getDefault(), ByteArrayInputStream(bytes))
     val rewriter = DexRewriter(object : RewriterModule() {
+        override fun getStringRewriter(rewriters: Rewriters): Rewriter<String> = Rewriter { value ->
+            // WorkManager otherwise opens the host YouTube database, which may use a
+            // different schema version. Keep MicroG's scheduler state in its own database.
+            if (value == "androidx.work.workdb") "morphe_embedded_microg_workdb" else value
+        }
+
         override fun getTypeRewriter(rewriters: Rewriters): Rewriter<String> = Rewriter { type ->
             val arrayPrefix = type.takeWhile { it == '[' }
             val descriptor = type.substring(arrayPrefix.length)
