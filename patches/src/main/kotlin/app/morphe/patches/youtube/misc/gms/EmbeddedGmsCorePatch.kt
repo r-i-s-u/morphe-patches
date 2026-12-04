@@ -114,11 +114,12 @@ private fun findArsclibPackage(tableBlock: Any, packageName: String): Any {
 private fun fixEmbeddedMicroGThemeInheritance(tableBlock: Any) {
     val microGPackage = findArsclibPackage(tableBlock, GMS_PREFIX)
     val parents = mapOf(
-        "Theme.Base.Light" to "Theme.Base",
-        "Theme.Base.Light.NoActionBar" to "Theme.Base.Light",
-        "Theme.Base.Dark" to "Theme.Base",
-        "Theme.Base.Dark.NoActionBar" to "Theme.Base.Dark",
-        "Theme.Base.DayNight.Dialog.Alert.NoActionBar" to "Theme.Base.DayNight.Dialog.Alert",
+        // Theme.App's Material 3 base in this MicroG build is not an AppCompat descendant.
+        // MaterialToolbar enforces the AppCompat parent at construction time, so make the
+        // embedded app theme inherit the Material Components bridge while retaining Theme.App's
+        // MicroG color items. Its login and settings themes inherit from Theme.App.
+        "Theme.App" to "Theme.MaterialComponents.DayNight.NoActionBar",
+        "Theme.App.DayNight.Dialog.Alert.NoActionBar" to "Theme.MaterialComponents.DayNight.Dialog.Alert",
     )
 
     parents.forEach { (styleName, parentName) ->
