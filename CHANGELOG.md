@@ -1,3 +1,9 @@
+## [2.0.26](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.25...v2.0.26) (2026-12-04)
+
+### 🐛 Bug Fixes
+
+* match embedded account type to host namespace ([21c70d4](https://github.com/r-i-s-u/morphe-patches/commit/21c70d4cf2b87a3eff94cf96d54fbbfe97e6f3f0))
+
 ## [2.0.25](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.24...v2.0.25) (2026-12-04)
 
 ### 🐛 Bug Fixes
