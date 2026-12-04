@@ -1,3 +1,9 @@
+## [2.0.20](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.19...v2.0.20) (2026-12-04)
+
+### 🐛 Bug Fixes
+
+* register embedded MicroG settings provider ([bd74098](https://github.com/r-i-s-u/morphe-patches/commit/bd74098d5d480542e12bde2198113bdfe5b861dc))
+
 ## [2.0.19](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.18...v2.0.19) (2026-12-04)
 
 ### 🐛 Bug Fixes
