@@ -1133,5 +1133,16 @@ val embeddedGmsCorePatch = bytecodePatch(
             0,
             "invoke-static { p0 }, Lapp/morphe/extension/shared/patches/CrashLogPatch;->setUncaughtExceptionHandler(Landroid/app/Activity;)V"
         )
+
+        // Accounts added through embedded MicroG may remain invisible when its account
+        // visibility setting was off. Repair that package-scoped visibility at startup.
+        val youtubeApplication = mutableClassDefBy("Lcom/google/android/apps/youtube/app/YouTubeTikTokRoot_Application;")
+        val youtubeOnCreate = youtubeApplication.methods.firstOrNull {
+            it.name == "onCreate" && it.parameterTypes.isEmpty() && it.returnType == "V"
+        } ?: throw PatchException("YouTube Application.onCreate() was not found for embedded account visibility")
+        youtubeOnCreate.addInstruction(
+            1,
+            "invoke-static/range { p0 .. p0 }, Lapp/morphe/extension/shared/EmbeddedMicroGAccountVisibility;->ensureVisible(Landroid/content/Context;)V"
+        )
     }
 }
