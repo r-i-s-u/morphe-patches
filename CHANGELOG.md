@@ -1,3 +1,9 @@
+## [2.0.34](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.33...v2.0.34) (2026-12-05)
+
+### 🐛 Bug Fixes
+
+* launch embedded MicroG settings alias and log crashes ([1f8f245](https://github.com/r-i-s-u/morphe-patches/commit/1f8f245b5199fda79da3af85cc166e296c7c2c8a))
+
 ## [2.0.33](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.32...v2.0.33) (2026-12-05)
 
 ### 🐛 Bug Fixes
