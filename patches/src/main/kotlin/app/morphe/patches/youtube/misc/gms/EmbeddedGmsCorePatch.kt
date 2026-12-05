@@ -1243,10 +1243,8 @@ val embeddedGmsCorePatch = bytecodePatch(
             "invoke-static { p0 }, Lapp/morphe/extension/shared/patches/CrashLogPatch;->setUncaughtExceptionHandler(Landroid/app/Activity;)V"
         )
 
-        // MicroG filters hidden accounts before returning the account list. Restore
-        // YouTube-only visibility immediately before that query executes.
         val accountProvider = mutableClassDefBy("Lorg/microg/gms/auth/AccountContentProvider;")
-        val accountQuery = accountProvider.methods.firstOrNull {
+        val mutableAccountQuery = accountProvider.methods.firstOrNull {
             it.name == "call" && it.parameterTypes == listOf(
                 "Ljava/lang/String;",
                 "Ljava/lang/String;",
@@ -1254,16 +1252,8 @@ val embeddedGmsCorePatch = bytecodePatch(
             )
         } ?: throw PatchException("MicroG AccountContentProvider.call(String, String, Bundle) was not found")
 
-        // PackageUtils validates the Binder caller and then applies Morphe's Google package
-        // spoof. Account visibility is keyed by the installed package, so correct the validated
-        // result only for the local host call, before AccountManager uses it for visibility.
-        val mutableAccountQuery = accountProvider.methods.first {
-            it.name == "call" && it.parameterTypes == listOf(
-                "Ljava/lang/String;",
-                "Ljava/lang/String;",
-                "Landroid/os/Bundle;",
-            )
-        }
+        // PackageUtils applies Morphe's Google package spoof. Correct the validated package only
+        // for same-UID calls so MicroG queries visibility for the real merged host package.
         val mutableImplementation = mutableAccountQuery.implementation as? MutableMethodImplementation
             ?: throw PatchException("MicroG AccountContentProvider.call() has no mutable implementation")
         val packageCheckIndex = mutableImplementation.instructions.indexOfFirst { instruction ->
@@ -1293,7 +1283,7 @@ val embeddedGmsCorePatch = bytecodePatch(
             throw PatchException("MicroG AccountContentProvider.call() uses registers outside invoke-static's encoding range")
         }
         val resolveAccountPackage = ImmutableMethodReference(
-            "Lapp/morphe/extension/shared/EmbeddedMicroGAccountVisibility;",
+            "Lapp/morphe/extension/shared/EmbeddedMicroGAccountProvider;",
             "resolveAccountProviderPackage",
             listOf("Landroid/content/Context;", "Ljava/lang/String;"),
             "Ljava/lang/String;",
@@ -1316,10 +1306,61 @@ val embeddedGmsCorePatch = bytecodePatch(
             insertIndex + 1,
             BuilderInstruction11x(Opcode.MOVE_RESULT_OBJECT, packageNameRegister),
         )
-        accountQuery.addInstruction(
-            0,
-            "invoke-static/range { p0 .. p2 }, Lapp/morphe/extension/shared/EmbeddedMicroGAccountVisibility;->beforeAccountQuery(Landroid/content/ContentProvider;Ljava/lang/String;Ljava/lang/String;)V"
-        )
 
+        // In the merged APK the provider and YouTube have the same UID, but Android may not
+        // grant the host's runtime GET_ACCOUNTS permission. MicroG otherwise throws before it
+        // can return accounts to the host, leaving YouTube's account picker loading forever.
+        // Grant this check only for same-UID calls, without changing MicroG's separate
+        // Google-package permission flag (which also controls its visibility policy).
+        val getAccountsPermissionCheckIndex = mutableImplementation.instructions.indexOfFirst { instruction ->
+            val reference = (instruction as? ReferenceInstruction)?.reference as? MethodReference
+            reference != null && reference.name == "checkCallingPermission" &&
+                reference.parameterTypes == listOf("Ljava/lang/String;") &&
+                reference.returnType == "I" &&
+                reference.definingClass == "Landroid/content/Context;"
+        }
+        if (getAccountsPermissionCheckIndex < 0) {
+            throw PatchException("MicroG AccountContentProvider.call() GET_ACCOUNTS permission check was not found")
+        }
+        val permissionCheckInstruction = mutableImplementation.instructions[getAccountsPermissionCheckIndex]
+        val permissionContextRegister = when (permissionCheckInstruction) {
+            is FiveRegisterInstruction -> permissionCheckInstruction.registerC
+            is RegisterRangeInstruction -> permissionCheckInstruction.startRegister
+            else -> throw PatchException("Unsupported MicroG GET_ACCOUNTS permission-check instruction")
+        }
+        val permissionResultIndex = getAccountsPermissionCheckIndex + 1
+        val permissionResultInstruction = mutableImplementation.instructions.getOrNull(permissionResultIndex)
+            ?: throw PatchException("MicroG AccountContentProvider.call() GET_ACCOUNTS result was not found")
+        if (permissionResultInstruction.opcode != Opcode.MOVE_RESULT ||
+            permissionResultInstruction !is OneRegisterInstruction
+        ) {
+            throw PatchException("MicroG AccountContentProvider.call() GET_ACCOUNTS result was not a move-result")
+        }
+        val permissionResultRegister = permissionResultInstruction.registerA
+        if (permissionContextRegister > 15 || permissionResultRegister > 15) {
+            throw PatchException("MicroG GET_ACCOUNTS permission check uses registers outside invoke-static's encoding range")
+        }
+        mutableImplementation.addInstruction(
+            permissionResultIndex + 1,
+            BuilderInstruction35c(
+                Opcode.INVOKE_STATIC,
+                2,
+                permissionContextRegister,
+                permissionResultRegister,
+                0,
+                0,
+                0,
+                ImmutableMethodReference(
+                    "Lapp/morphe/extension/shared/EmbeddedMicroGAccountProvider;",
+                    "allowEmbeddedHostGetAccounts",
+                    listOf("Landroid/content/Context;", "I"),
+                    "I",
+                ),
+            ),
+        )
+        mutableImplementation.addInstruction(
+            permissionResultIndex + 2,
+            BuilderInstruction11x(Opcode.MOVE_RESULT, permissionResultRegister),
+        )
     }
 }
