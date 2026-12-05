@@ -19,6 +19,7 @@ import app.morphe.patcher.patch.resourceXml
 import app.morphe.patcher.xml.XmlElement
 import app.morphe.patcher.string
 import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
+import app.morphe.patcher.extensions.InstructionExtensions.addInstructionsWithLabels
 import app.morphe.patcher.util.matchAllMethodIndicesForEach
 import app.morphe.patcher.util.returnEarly
 import app.morphe.patches.all.misc.clone.setOrGetFallbackPackageName
@@ -1241,6 +1242,46 @@ val embeddedGmsCorePatch = bytecodePatch(
         settingsOnCreate.addInstruction(
             0,
             "invoke-static { p0 }, Lapp/morphe/extension/shared/patches/CrashLogPatch;->setUncaughtExceptionHandler(Landroid/app/Activity;)V"
+        )
+
+        // Some Android 17 builds return a null cursor for MicroG's GCM settings URI when the
+        // embedded provider's route table is not resolved through its merged authority. Route
+        // this known path directly to the provider's existing GCM query implementation.
+        val settingsProvider = mutableClassDefBy("Lorg/microg/gms/settings/SettingsProvider;")
+        val settingsQuery = settingsProvider.methods.firstOrNull {
+            it.name == "query" && it.parameterTypes == listOf(
+                "Landroid/net/Uri;",
+                "[Ljava/lang/String;",
+                "Ljava/lang/String;",
+                "[Ljava/lang/String;",
+                "Ljava/lang/String;",
+            ) && it.returnType == "Landroid/database/Cursor;"
+        } ?: throw PatchException("MicroG SettingsProvider.query() was not found")
+        val gcmQuery = settingsProvider.methods.firstOrNull {
+            it.name == "queryGcm" && it.parameterTypes == listOf("[Ljava/lang/String;") &&
+                it.returnType == "Landroid/database/Cursor;"
+        } ?: throw PatchException("MicroG SettingsProvider.queryGcm() was not found")
+        val mutableSettingsQuery = settingsQuery.implementation as? MutableMethodImplementation
+            ?: throw PatchException("MicroG SettingsProvider.query() has no mutable implementation")
+        if (mutableSettingsQuery.registerCount > 16) {
+            throw PatchException("MicroG SettingsProvider.query() uses too many registers for the GCM route hook")
+        }
+        mutableSettingsQuery.addInstructionsWithLabels(
+            0,
+            """
+                if-eqz p2, :original
+                invoke-virtual {p1}, Landroid/net/Uri;->getLastPathSegment()Ljava/lang/String;
+                move-result-object p5
+                const-string p4, "gcm"
+                invoke-virtual {p5, p4}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+                move-result p3
+                if-eqz p3, :original
+                invoke-direct {p0, p2}, ${settingsProvider.type}->${gcmQuery.name}([Ljava/lang/String;)Landroid/database/Cursor;
+                move-result-object p5
+                return-object p5
+                :original
+                nop
+            """.trimIndent(),
         )
 
         val accountProvider = mutableClassDefBy("Lorg/microg/gms/auth/AccountContentProvider;")
