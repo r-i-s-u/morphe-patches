@@ -132,6 +132,30 @@ private fun findArsclibPackage(tableBlock: Any, packageName: String): Any {
     throw PatchException("Embedded MicroG resource table package $packageName is missing")
 }
 
+/** Give MicroG's Material alert-dialog overlay the Material 3 attributes its layouts require. */
+private fun fixEmbeddedMicroGAlertDialogTheme(tableBlock: Any) {
+    val microGPackage = findArsclibPackage(tableBlock, GMS_PREFIX)
+    val dialogTheme = invokeArsclib(
+        microGPackage,
+        "getResource",
+        "style",
+        "Theme.Component.Material.AlertDialog",
+    ) ?: throw PatchException("Embedded MicroG Material alert dialog theme is missing")
+    val material3AlertTheme = invokeArsclib(
+        microGPackage,
+        "getResource",
+        "style",
+        "Theme.Material3.DayNight.Dialog.Alert",
+    ) ?: throw PatchException("Embedded MicroG Material 3 alert dialog theme is missing")
+    val parentId = invokeArsclib(material3AlertTheme, "getResourceId") as Int
+    val entries = invokeArsclib(dialogTheme, "iterator") as Iterator<*>
+    while (entries.hasNext()) {
+        val entry = entries.next() ?: continue
+        val styleEntry = invokeArsclib(entry, "getResTableMapEntry") ?: continue
+        invokeArsclib(styleEntry, "setParentId", parentId)
+    }
+}
+
 /** Rewrite a string resource that names a dependency class before resources are merged. */
 private fun rewriteEmbeddedClassNameString(packageBlock: Any, resourceName: String) {
     val resource = invokeArsclib(packageBlock, "getResource", "string", resourceName)
@@ -1075,6 +1099,7 @@ private fun addMicroGResourcesToHostPackageTable() {
         if (alreadyContainsMicroG) {
             throw PatchException("The patched APK already contains the MicroG resource package $GMS_PREFIX")
         }
+        fixEmbeddedMicroGAlertDialogTheme(microGTableBlock)
         invokeArsclib(inputTableBlock, "merge", microGTableBlock, false)
         invokeArsclib(inputTableBlock, "refresh")
         findArsclibPackage(inputTableBlock, GMS_PREFIX)
@@ -1296,16 +1321,5 @@ val embeddedGmsCorePatch = bytecodePatch(
             "invoke-static/range { p0 .. p2 }, Lapp/morphe/extension/shared/EmbeddedMicroGAccountVisibility;->beforeAccountQuery(Landroid/content/ContentProvider;Ljava/lang/String;Ljava/lang/String;)V"
         )
 
-        // YouTube can enumerate accounts directly through Android AccountManager, bypassing
-        // AccountContentProvider. Repair visibility after MicroG has actually created the
-        // account, when the Application.onCreate startup pass has already happened.
-        val loginActivity = mutableClassDefBy("Lorg/microg/gms/auth/login/LoginActivity;")
-        val retrieveGmsToken = loginActivity.methods.firstOrNull {
-            it.name == "retrieveGmsToken" && it.parameterTypes == listOf("Landroid/accounts/Account;")
-        } ?: throw PatchException("MicroG LoginActivity.retrieveGmsToken(Account) was not found")
-        retrieveGmsToken.addInstruction(
-            0,
-            "invoke-static/range { p0 .. p1 }, Lapp/morphe/extension/shared/EmbeddedMicroGAccountVisibility;->onMicroGAccountReady(Landroid/content/Context;Landroid/accounts/Account;)V"
-        )
     }
 }
