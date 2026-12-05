@@ -15,6 +15,7 @@ import app.morphe.patcher.patch.resourceFile
 import app.morphe.patcher.patch.resourceContext
 import app.morphe.patcher.patch.resourcePatch
 import app.morphe.patcher.patch.resourceXml
+import app.morphe.patcher.xml.XmlElement
 import app.morphe.patcher.string
 import app.morphe.patcher.util.matchAllMethodIndicesForEach
 import app.morphe.patcher.util.returnEarly
@@ -1040,7 +1041,26 @@ val embeddedGmsCorePatch = bytecodePatch(
         // The GmsCore support patch's external-install dialog does not apply to the embedded runtime.
         GmsCorePresenceCheckFingerprint.method.returnEarly()
 
-        // Redirect explicit package-scoped GMS intents to the host package that contains the runtime.
+        // The settings preference is nested inside a category, so searching only the XML
+        // document's direct children leaves its explicit targetPackage pointing at the
+        // standalone companion package. Include every settings layout variant.
+        fun findPreference(element: XmlElement, key: String): XmlElement? {
+            if (element.attribute("android:key") == key) return element
+            return element.elements().firstNotNullOfOrNull { findPreference(it, key) }
+        }
+        listOf(
+            "res/xml/morphe_prefs.xml",
+            "res/xml/morphe_prefs_icons.xml",
+            "res/xml/morphe_prefs_icons_bold.xml",
+        ).forEach { path ->
+            resourceXml(path).use { preferences ->
+                findPreference(preferences, "microg_settings")
+                    ?.elements("intent")
+                    ?.forEach { it.setAttribute("android:targetPackage", appPackage) }
+            }
+        }
+
+        // Redirect explicit package-scoped GMS intents in embedded MicroG DEX to the host.
         val gmsCorePackage = "$GMS_CORE_VENDOR_GROUP_ID.android.gms"
         string(gmsCorePackage).matchAllMethodIndicesForEach(requireMatches = false) { index ->
             val register = getInstruction<OneRegisterInstruction>(index).registerA
