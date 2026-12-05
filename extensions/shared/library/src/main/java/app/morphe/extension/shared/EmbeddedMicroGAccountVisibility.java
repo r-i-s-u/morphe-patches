@@ -2,6 +2,7 @@ package app.morphe.extension.shared;
 
 import android.accounts.Account;
 import android.accounts.AccountManager;
+import android.content.ContentProvider;
 import android.content.Context;
 import android.os.Build;
 
@@ -14,12 +15,19 @@ public final class EmbeddedMicroGAccountVisibility {
     private EmbeddedMicroGAccountVisibility() {
     }
 
-    public static void ensureVisible(Context context) {
+    public static void beforeAccountQuery(ContentProvider provider, String method, String requestedType) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            return;
+        }
+        if (!"get_accounts".equals(method) || requestedType == null
+                || !(EMBEDDED_ACCOUNT_TYPE.equals(requestedType)
+                || requestedType.startsWith(EMBEDDED_ACCOUNT_TYPE + "."))) {
             return;
         }
 
         try {
+            Context context = provider.getContext();
+            if (context == null) return;
             AccountManager accountManager = AccountManager.get(context);
             String hostPackage = context.getPackageName();
             // getAccountsByTypeForPackage filters out hidden accounts, so it cannot repair
@@ -41,9 +49,11 @@ public final class EmbeddedMicroGAccountVisibility {
                 }
             }
             int visibleCount = madeVisible;
-            Logger.printInfo(() -> "Embedded MicroG accounts visible to " + hostPackage + ": " + visibleCount);
+            int accountCount = accounts.size();
+            Logger.printInfo(() -> "Embedded MicroG account query for " + hostPackage + ": "
+                    + accountCount + " account(s), " + visibleCount + " visibility update(s)");
         } catch (Exception exception) {
-            Logger.printException(() -> "Embedded MicroG account visibility failure", exception);
+            Logger.printException(() -> "Embedded MicroG account query visibility failure", exception);
         }
     }
 }
