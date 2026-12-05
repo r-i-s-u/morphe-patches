@@ -1,3 +1,9 @@
+## [2.0.39](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.38...v2.0.39) (2026-12-05)
+
+### 🐛 Bug Fixes
+
+* expose accounts before MicroG provider query ([861ecfc](https://github.com/r-i-s-u/morphe-patches/commit/861ecfc248583c581c8d56b4117eac542a67c917))
+
 ## [2.0.38](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.37...v2.0.38) (2026-12-05)
 
 ### 🐛 Bug Fixes
