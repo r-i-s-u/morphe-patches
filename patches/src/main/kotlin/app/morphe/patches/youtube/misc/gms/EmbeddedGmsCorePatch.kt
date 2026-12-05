@@ -45,13 +45,20 @@ import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.Opcodes
 import com.android.tools.smali.dexlib2.ReferenceType
+import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction11x
+import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction35c
+import com.android.tools.smali.dexlib2.builder.MutableMethodImplementation
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction31c
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction21c
 import com.android.tools.smali.dexlib2.dexbacked.DexBackedDexFile
+import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.Instruction
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.RegisterRangeInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
+import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 import com.android.tools.smali.dexlib2.iface.reference.StringReference
+import com.android.tools.smali.dexlib2.immutable.reference.ImmutableMethodReference
 import com.android.tools.smali.dexlib2.immutable.reference.ImmutableStringReference
 import com.android.tools.smali.dexlib2.rewriter.DexRewriter
 import com.android.tools.smali.dexlib2.rewriter.Rewriter
@@ -1221,6 +1228,69 @@ val embeddedGmsCorePatch = bytecodePatch(
                 "Landroid/os/Bundle;",
             )
         } ?: throw PatchException("MicroG AccountContentProvider.call(String, String, Bundle) was not found")
+
+        // PackageUtils validates the Binder caller and then applies Morphe's Google package
+        // spoof. Account visibility is keyed by the installed package, so correct the validated
+        // result only for the local host call, before AccountManager uses it for visibility.
+        val mutableAccountQuery = accountProvider.methods.first {
+            it.name == "call" && it.parameterTypes == listOf(
+                "Ljava/lang/String;",
+                "Ljava/lang/String;",
+                "Landroid/os/Bundle;",
+            )
+        }
+        val mutableImplementation = mutableAccountQuery.implementation as? MutableMethodImplementation
+            ?: throw PatchException("MicroG AccountContentProvider.call() has no mutable implementation")
+        val packageCheckIndex = mutableImplementation.instructions.indexOfFirst { instruction ->
+            val reference = (instruction as? ReferenceInstruction)?.reference as? MethodReference
+            reference != null && reference.definingClass == "Lorg/microg/gms/common/PackageUtils;" &&
+                reference.name == "getAndCheckCallingPackage" &&
+                reference.parameterTypes == listOf("Landroid/content/Context;", "Ljava/lang/String;") &&
+                reference.returnType == "Ljava/lang/String;"
+        }
+        if (packageCheckIndex < 0) {
+            throw PatchException("MicroG AccountContentProvider.call() package-check invocation was not found")
+        }
+        val packageCheckInstruction = mutableImplementation.instructions[packageCheckIndex]
+        val contextRegister = when (packageCheckInstruction) {
+            is FiveRegisterInstruction -> packageCheckInstruction.registerC
+            is RegisterRangeInstruction -> packageCheckInstruction.startRegister
+            else -> throw PatchException("Unsupported MicroG account provider package-check instruction")
+        }
+        val packageNameResultIndex = packageCheckIndex + 1
+        val packageNameResult = mutableImplementation.instructions.getOrNull(packageNameResultIndex)
+            ?: throw PatchException("MicroG AccountContentProvider.call() package-check result was not found")
+        if (packageNameResult.opcode != Opcode.MOVE_RESULT_OBJECT || packageNameResult !is OneRegisterInstruction) {
+            throw PatchException("MicroG AccountContentProvider.call() package-check result was not a move-result-object")
+        }
+        val packageNameRegister = packageNameResult.registerA
+        if (contextRegister > 15 || packageNameRegister > 15) {
+            throw PatchException("MicroG AccountContentProvider.call() uses registers outside invoke-static's encoding range")
+        }
+        val resolveAccountPackage = ImmutableMethodReference(
+            "Lapp/morphe/extension/shared/EmbeddedMicroGAccountVisibility;",
+            "resolveAccountProviderPackage",
+            listOf("Landroid/content/Context;", "Ljava/lang/String;"),
+            "Ljava/lang/String;",
+        )
+        val insertIndex = packageNameResultIndex + 1
+        mutableImplementation.addInstruction(
+            insertIndex,
+            BuilderInstruction35c(
+                Opcode.INVOKE_STATIC,
+                2,
+                contextRegister,
+                packageNameRegister,
+                0,
+                0,
+                0,
+                resolveAccountPackage,
+            ),
+        )
+        mutableImplementation.addInstruction(
+            insertIndex + 1,
+            BuilderInstruction11x(Opcode.MOVE_RESULT_OBJECT, packageNameRegister),
+        )
         accountQuery.addInstruction(
             0,
             "invoke-static/range { p0 .. p2 }, Lapp/morphe/extension/shared/EmbeddedMicroGAccountVisibility;->beforeAccountQuery(Landroid/content/ContentProvider;Ljava/lang/String;Ljava/lang/String;)V"
