@@ -1057,7 +1057,13 @@ val embeddedGmsCorePatch = bytecodePatch(
                 val preferenceRoot = preferences.elements("PreferenceScreen").first()
                 findPreference(preferenceRoot, "microg_settings")
                     ?.elements("intent")
-                    ?.forEach { it.setAttribute("android:targetPackage", appPackage) }
+                    ?.forEach {
+                        it.setAttribute("android:targetPackage", appPackage)
+                        // The upstream SettingsActivity is an alias whose export state is
+                        // launcher-oriented. Target the exported embedded settings activity
+                        // directly so explicit intents work reliably inside the host APK.
+                        it.setAttribute("android:targetClass", "org.microg.gms.ui.MainSettingsActivity")
+                    }
             }
         }
 
