@@ -1,3 +1,9 @@
+## [2.0.37](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.36...v2.0.37) (2026-12-05)
+
+### 🐛 Bug Fixes
+
+* expose embedded MicroG account to YouTube ([7e1f879](https://github.com/r-i-s-u/morphe-patches/commit/7e1f8790628cafd8a034812d31a0d76149ad6d5b))
+
 ## [2.0.36](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.35...v2.0.36) (2026-12-05)
 
 ### 🐛 Bug Fixes

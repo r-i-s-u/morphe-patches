@@ -1,8 +1,8 @@
 {
-  "created_at": "2026-12-05T05:26:08",
-  "description": "## [2.0.36](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.35...v2.0.36) (2026-12-05)\n\n### 🐛 Bug Fixes\n\n* relocate embedded navigation fragment XML classes ([02b0efb](https://github.com/r-i-s-u/morphe-patches/commit/02b0efb3aa5c6a7d24f954e252a5198d1839da3c))",
-  "download_url": "https://github.com/r-i-s-u/morphe-patches/releases/download/v2.0.36/patches-2.0.36.mpp",
+  "created_at": "2026-12-05T06:00:53",
+  "description": "## [2.0.37](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.36...v2.0.37) (2026-12-05)\n\n### 🐛 Bug Fixes\n\n* expose embedded MicroG account to YouTube ([7e1f879](https://github.com/r-i-s-u/morphe-patches/commit/7e1f8790628cafd8a034812d31a0d76149ad6d5b))",
+  "download_url": "https://github.com/r-i-s-u/morphe-patches/releases/download/v2.0.37/patches-2.0.37.mpp",
   "signature_download_url": "",
-  "version": "2.0.36",
+  "version": "2.0.37",
   "public_key": "g8Ys9leTu2yeixojeR35HrNkK6eOSLpA6nNIizRutqI="
 }
