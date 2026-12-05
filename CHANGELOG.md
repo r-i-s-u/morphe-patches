@@ -1,3 +1,9 @@
+## [2.0.46](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.45...v2.0.46) (2026-12-05)
+
+### 🐛 Bug Fixes
+
+* expose embedded account before YouTube queries ([e46287c](https://github.com/r-i-s-u/morphe-patches/commit/e46287c93c407f230a3b744ebaa1c88900733c1b))
+
 ## [2.0.45](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.44...v2.0.45) (2026-12-05)
 
 ### 🐛 Bug Fixes
