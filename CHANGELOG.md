@@ -1,3 +1,5 @@
+## [2.0.44](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.43...v2.0.44) (2026-12-05)
+
 ## [2.0.43](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.42...v2.0.43) (2026-12-05)
 
 ### 🐛 Bug Fixes
