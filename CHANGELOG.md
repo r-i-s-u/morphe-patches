@@ -1,3 +1,9 @@
+## [2.0.53](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.52...v2.0.53) (2026-12-05)
+
+### 🐛 Bug Fixes
+
+* route embedded auth and check-in settings ([10391e6](https://github.com/r-i-s-u/morphe-patches/commit/10391e67b85826775d983518cb7736cd1ee15196))
+
 ## [2.0.52](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.51...v2.0.52) (2026-12-05)
 
 ### 🐛 Bug Fixes
