@@ -8,6 +8,7 @@ import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
 import app.morphe.patcher.patch.PatchException
+import app.morphe.patcher.patch.mutableClassDefBy
 import app.morphe.patcher.patch.bytecodePatch
 import app.morphe.patcher.patch.fileWorkspace
 import app.morphe.patcher.patch.listApkEntries
@@ -17,6 +18,7 @@ import app.morphe.patcher.patch.resourcePatch
 import app.morphe.patcher.patch.resourceXml
 import app.morphe.patcher.xml.XmlElement
 import app.morphe.patcher.string
+import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
 import app.morphe.patcher.util.matchAllMethodIndicesForEach
 import app.morphe.patcher.util.returnEarly
 import app.morphe.patches.all.misc.clone.setOrGetFallbackPackageName
@@ -485,10 +487,7 @@ private fun addEmbeddedRuntimeManifest() {
             .first { it.attribute("android:name") == "org.microg.gms.ui.MainSettingsActivity" }
             .apply {
                 setAttribute("android:theme", "@style/Theme.App")
-                // A crash in the isolated :ui process is invisible to the host's crash logger.
-                // Run the embedded settings root in the host process so its UI can share the
-                // initialized application context and any startup failure is reported normally.
-                removeAttribute("android:process")
+                setAttribute("android:process", ":ui")
                 val settingsActions = listOf(
                     "$MICROG_BASE_PACKAGE_NAME.gms.settings.CHECKIN_SETTINGS",
                     "$MICROG_BASE_PACKAGE_NAME.gms.settings.GCM_SETTINGS",
@@ -510,11 +509,10 @@ private fun addEmbeddedRuntimeManifest() {
                     }
                 }
             }
-        if (application.elements("activity-alias").none { it.attribute("android:name") == "org.microg.gms.ui.SettingsActivity" }) {
-            application.appendChild("activity-alias") {
+        val settingsAlias = application.elements("activity-alias")
+            .firstOrNull { it.attribute("android:name") == "org.microg.gms.ui.SettingsActivity" }
+            ?: application.appendChild("activity-alias") {
                 setAttribute("android:name", "org.microg.gms.ui.SettingsActivity")
-                setAttribute("android:targetActivity", "org.microg.gms.ui.MainSettingsActivity")
-                setAttribute("android:exported", "true")
                 appendChild("intent-filter") {
                     appendChild("action") { setAttribute("android:name", "android.intent.action.APPLICATION_PREFERENCES") }
                     appendChild("action") { setAttribute("android:name", "android.intent.action.MAIN") }
@@ -522,6 +520,15 @@ private fun addEmbeddedRuntimeManifest() {
                     appendChild("category") { setAttribute("android:name", "android.intent.category.INFO") }
                 }
             }
+        settingsAlias.apply {
+            // The shared settings preference explicitly targets this upstream MicroG alias.
+            // Normalize an existing embedded declaration too, instead of only adding an alias
+            // when absent; source manifests can already contain a stale target or export flag.
+            setAttribute("android:targetActivity", "org.microg.gms.ui.MainSettingsActivity")
+            setAttribute("android:exported", "true")
+            setAttribute("android:theme", "@style/Theme.App")
+            setAttribute("android:process", ":ui")
+            setAttribute("android:taskAffinity", "org.microg.gms.settings")
         }
         if (application.elements("activity-alias").none { it.attribute("android:name") == "com.google.android.gms.app.settings.GoogleSettingsLink" }) {
             application.appendChild("activity-alias") {
@@ -1063,10 +1070,7 @@ val embeddedGmsCorePatch = bytecodePatch(
                     ?.elements("intent")
                     ?.forEach {
                         it.setAttribute("android:targetPackage", appPackage)
-                        // The upstream SettingsActivity is an alias whose export state is
-                        // launcher-oriented. Target the exported embedded settings activity
-                        // directly so explicit intents work reliably inside the host APK.
-                        it.setAttribute("android:targetClass", "org.microg.gms.ui.MainSettingsActivity")
+                        it.setAttribute("android:targetClass", "org.microg.gms.ui.SettingsActivity")
                     }
             }
         }
@@ -1084,5 +1088,17 @@ val embeddedGmsCorePatch = bytecodePatch(
                 )
             )
         }
+
+        // MicroG settings run in their own :ui process, so YouTube's normal crash reporter is
+        // not installed there. Install it at the beginning of the settings activity so startup
+        // crashes are saved as the same shareable crash_*.txt report as host-process crashes.
+        val settingsActivity = mutableClassDefBy("Lorg/microg/gms/ui/MainSettingsActivity;")
+        val settingsOnCreate = settingsActivity.methods.firstOrNull {
+            it.name == "onCreate" && it.parameterTypes == listOf("Landroid/os/Bundle;")
+        } ?: throw PatchException("MicroG MainSettingsActivity.onCreate(Bundle) was not found")
+        settingsOnCreate.addInstruction(
+            0,
+            "invoke-static { p0 }, Lapp/morphe/extension/shared/patches/CrashLogPatch;->setUncaughtExceptionHandler(Landroid/app/Activity;)V"
+        )
     }
 }
