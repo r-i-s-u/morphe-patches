@@ -1,3 +1,9 @@
+## [2.0.41](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.40...v2.0.41) (2026-12-05)
+
+### 🐛 Bug Fixes
+
+* use installed host package for account lookup ([4c62e2d](https://github.com/r-i-s-u/morphe-patches/commit/4c62e2d6737504761d00007c2efceaaf51632ab1))
+
 ## [2.0.40](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.39...v2.0.40) (2026-12-05)
 
 ### 🐛 Bug Fixes

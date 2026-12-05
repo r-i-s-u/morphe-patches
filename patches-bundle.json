@@ -1,8 +1,8 @@
 {
-  "created_at": "2026-12-05T08:36:18",
-  "description": "## [2.0.40](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.39...v2.0.40) (2026-12-05)\n\n### 🐛 Bug Fixes\n\n* import embedded MicroG activity manifest ([6b1a0f6](https://github.com/r-i-s-u/morphe-patches/commit/6b1a0f60060e7e5609cc1bef4263a0b558450a7f))",
-  "download_url": "https://github.com/r-i-s-u/morphe-patches/releases/download/v2.0.40/patches-2.0.40.mpp",
+  "created_at": "2026-12-05T08:59:45",
+  "description": "## [2.0.41](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.40...v2.0.41) (2026-12-05)\n\n### 🐛 Bug Fixes\n\n* use installed host package for account lookup ([4c62e2d](https://github.com/r-i-s-u/morphe-patches/commit/4c62e2d6737504761d00007c2efceaaf51632ab1))",
+  "download_url": "https://github.com/r-i-s-u/morphe-patches/releases/download/v2.0.41/patches-2.0.41.mpp",
   "signature_download_url": "",
-  "version": "2.0.40",
+  "version": "2.0.41",
   "public_key": "g8Ys9leTu2yeixojeR35HrNkK6eOSLpA6nNIizRutqI="
 }
