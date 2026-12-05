@@ -1245,8 +1245,8 @@ val embeddedGmsCorePatch = bytecodePatch(
             "invoke-static { p0 }, Lapp/morphe/extension/shared/patches/CrashLogPatch;->setUncaughtExceptionHandler(Landroid/app/Activity;)V"
         )
 
-        // Route the GCM settings query directly when the embedded provider's URI matcher
-        // fails to resolve the merged MicroG authority.
+        // Route the embedded settings queries directly to their handlers. In the merged host,
+        // ContentResolver returns null for these authority paths even though the provider exists.
         val settingsProvider = mutableClassDefBy("Lorg/microg/gms/settings/SettingsProvider;")
         val settingsQuery = settingsProvider.methods.firstOrNull {
             it.name == "query" && it.parameterTypes == listOf(
@@ -1257,31 +1257,45 @@ val embeddedGmsCorePatch = bytecodePatch(
                 "Ljava/lang/String;",
             ) && it.returnType == "Landroid/database/Cursor;"
         } ?: throw PatchException("MicroG SettingsProvider.query() was not found")
-        val gcmQuery = settingsProvider.methods.firstOrNull {
-            it.name == "queryGcm" && it.parameterTypes == listOf("[Ljava/lang/String;") &&
-                it.returnType == "Landroid/database/Cursor;"
-        } ?: throw PatchException("MicroG SettingsProvider.queryGcm() was not found")
         val mutableSettingsQuery = settingsQuery.implementation as? MutableMethodImplementation
             ?: throw PatchException("MicroG SettingsProvider.query() has no mutable implementation")
         if (mutableSettingsQuery.registerCount > 16) {
-            throw PatchException("MicroG SettingsProvider.query() uses too many registers for the GCM route hook")
+            throw PatchException("MicroG SettingsProvider.query() uses too many registers for settings route hooks")
+        }
+        val settingsQueryRoutes = listOf(
+            "check-in" to "queryCheckIn",
+            "gcm" to "queryGcm",
+            "auth" to "queryAuth",
+        )
+        settingsQueryRoutes.forEach { (_, queryMethodName) ->
+            if (settingsProvider.methods.none {
+                    it.name == queryMethodName && it.parameterTypes == listOf("[Ljava/lang/String;") &&
+                        it.returnType == "Landroid/database/Cursor;"
+                }
+            ) {
+                throw PatchException("MicroG SettingsProvider.$queryMethodName() was not found")
+            }
+        }
+        val settingsQueryRouteInstructions = buildString {
+            appendLine("if-eqz p2, :original")
+            appendLine("invoke-virtual {p1}, Landroid/net/Uri;->getLastPathSegment()Ljava/lang/String;")
+            appendLine("move-result-object p5")
+            settingsQueryRoutes.forEachIndexed { index, (path, queryMethodName) ->
+                appendLine("const-string p4, \"$path\"")
+                appendLine("invoke-virtual {p5, p4}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z")
+                appendLine("move-result p3")
+                appendLine("if-eqz p3, :next$index")
+                appendLine("invoke-direct {p0, p2}, ${settingsProvider.type}->$queryMethodName([Ljava/lang/String;)Landroid/database/Cursor;")
+                appendLine("move-result-object p5")
+                appendLine("return-object p5")
+                appendLine(":next$index")
+            }
+            appendLine(":original")
+            appendLine("nop")
         }
         settingsQuery.addInstructionsWithLabels(
             0,
-            """
-                if-eqz p2, :original
-                invoke-virtual {p1}, Landroid/net/Uri;->getLastPathSegment()Ljava/lang/String;
-                move-result-object p5
-                const-string p4, "gcm"
-                invoke-virtual {p5, p4}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
-                move-result p3
-                if-eqz p3, :original
-                invoke-direct {p0, p2}, ${settingsProvider.type}->${gcmQuery.name}([Ljava/lang/String;)Landroid/database/Cursor;
-                move-result-object p5
-                return-object p5
-                :original
-                nop
-            """.trimIndent(),
+            settingsQueryRouteInstructions.trimIndent(),
         )
 
         // SettingsFragment.onResume() reads both summary flags through SettingsContract. On
