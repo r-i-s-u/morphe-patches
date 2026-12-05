@@ -1054,7 +1054,8 @@ val embeddedGmsCorePatch = bytecodePatch(
             "res/xml/morphe_prefs_icons_bold.xml",
         ).forEach { path ->
             resourceXml(path).use { preferences ->
-                findPreference(preferences, "microg_settings")
+                val preferenceRoot = preferences.elements("PreferenceScreen").first()
+                findPreference(preferenceRoot, "microg_settings")
                     ?.elements("intent")
                     ?.forEach { it.setAttribute("android:targetPackage", appPackage) }
             }
