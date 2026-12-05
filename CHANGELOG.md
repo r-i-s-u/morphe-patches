@@ -1,3 +1,10 @@
+## [2.0.30](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.29...v2.0.30) (2026-12-05)
+
+### 🐛 Bug Fixes
+
+* route embedded settings intent to host package ([cf3803b](https://github.com/r-i-s-u/morphe-patches/commit/cf3803ba165270f37008a908ae96575f28590003))
+* scan embedded settings preference tree ([6fb3a4b](https://github.com/r-i-s-u/morphe-patches/commit/6fb3a4bd03886a0d236759015cc466a8907deb9e))
+
 ## [2.0.29](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.28...v2.0.29) (2026-12-05)
 
 ### 🐛 Bug Fixes
