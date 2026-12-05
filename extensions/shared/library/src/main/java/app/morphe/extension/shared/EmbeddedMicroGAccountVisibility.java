@@ -25,6 +25,11 @@ public final class EmbeddedMicroGAccountVisibility {
         return validatedPackage;
     }
 
+    /** Makes an already-added embedded MicroG account visible before YouTube queries AccountManager. */
+    public static void onHostApplicationCreate(Context context) {
+        makeHostAccountsVisible(context, "application startup");
+    }
+
     public static void beforeAccountQuery(ContentProvider provider, String method, String requestedType) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
             return;
@@ -38,10 +43,19 @@ public final class EmbeddedMicroGAccountVisibility {
         try {
             Context context = provider.getContext();
             if (context == null) return;
+            makeHostAccountsVisible(context, "provider query");
+        } catch (Exception exception) {
+            Logger.printException(() -> "Embedded MicroG account query visibility failure", exception);
+        }
+    }
+
+    private static void makeHostAccountsVisible(Context context, String source) {
+        if (context == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
+        try {
             AccountManager accountManager = AccountManager.get(context);
             String hostPackage = context.getPackageName();
-            // getAccountsByTypeForPackage filters out hidden accounts, so it cannot repair
-            // the exact visibility state that prevents YouTube from seeing an existing account.
+            // getAccountsByTypeForPackage filters hidden accounts. This visibility map includes
+            // hidden accounts so they can be repaired before YouTube enumerates them.
             Map<Account, Integer> accounts = accountManager.getAccountsAndVisibilityForPackage(
                     hostPackage,
                     EMBEDDED_ACCOUNT_TYPE
@@ -49,21 +63,22 @@ public final class EmbeddedMicroGAccountVisibility {
             int madeVisible = 0;
             for (Account account : accounts.keySet()) {
                 if (accountManager.getAccountVisibility(account, hostPackage)
-                        != AccountManager.VISIBILITY_VISIBLE) {
-                    accountManager.setAccountVisibility(
-                            account,
-                            hostPackage,
-                            AccountManager.VISIBILITY_VISIBLE
-                    );
+                        != AccountManager.VISIBILITY_VISIBLE
+                        && accountManager.setAccountVisibility(
+                                account,
+                                hostPackage,
+                                AccountManager.VISIBILITY_VISIBLE
+                        )) {
                     madeVisible++;
                 }
             }
             int visibleCount = madeVisible;
             int accountCount = accounts.size();
-            Logger.printInfo(() -> "Embedded MicroG account query for " + hostPackage + ": "
-                    + accountCount + " account(s), " + visibleCount + " visibility update(s)");
+            Logger.printInfo(() -> "Embedded MicroG account visibility (" + source + ") for "
+                    + hostPackage + ": " + accountCount + " account(s), "
+                    + visibleCount + " visibility update(s)");
         } catch (Exception exception) {
-            Logger.printException(() -> "Embedded MicroG account query visibility failure", exception);
+            Logger.printException(() -> "Embedded MicroG account visibility failure (" + source + ")", exception);
         }
     }
 }

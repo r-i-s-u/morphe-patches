@@ -45,6 +45,12 @@ val sharedExtensionPatch = patch {
                     0,
                     "invoke-static/range { p0 .. p0 }, $SHARED_UTILS_EXTENSION_CLASS->setContext(Landroid/content/Context;)V"
                 )
+                mutableClassDefBy(classDef).methods.first {
+                    MethodUtil.methodSignaturesMatch(it, onCreate)
+                }.addInstruction(
+                    1,
+                    "invoke-static/range { p0 .. p0 }, Lapp/morphe/extension/shared/EmbeddedMicroGAccountVisibility;->onHostApplicationCreate(Landroid/content/Context;)V"
+                )
                 break
             }
             type = classDef.superclass
