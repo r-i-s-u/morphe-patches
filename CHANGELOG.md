@@ -1,3 +1,9 @@
+## [2.0.49](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.48...v2.0.49) (2026-12-05)
+
+### 🐛 Bug Fixes
+
+* allow embedded host account provider access ([98d2371](https://github.com/r-i-s-u/morphe-patches/commit/98d237161e1c053c3b2cc060e4101cca9e2015ee))
+
 ## [2.0.48](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.47...v2.0.48) (2026-12-05)
 
 ### 🐛 Bug Fixes
