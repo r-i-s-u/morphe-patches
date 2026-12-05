@@ -1,3 +1,9 @@
+## [2.0.51](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.50...v2.0.51) (2026-12-05)
+
+### 🐛 Bug Fixes
+
+* prevent embedded MicroG settings resume crash ([054623c](https://github.com/r-i-s-u/morphe-patches/commit/054623c9cca93ccacf2055dd68f4f4e13cec1530))
+
 ## [2.0.50](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.49...v2.0.50) (2026-12-05)
 
 ### 🐛 Bug Fixes
