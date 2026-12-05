@@ -567,6 +567,45 @@ private fun addEmbeddedRuntimeManifest() {
                 appendChild("action") { setAttribute("android:name", "com.google.android.gms.potokens.service.START") }
                 appendChild("category") { setAttribute("android:name", "android.intent.category.DEFAULT") }
             }
+        addService("org.microg.gms.people.PeopleService", true, action = "$GMS_PREFIX.people.service.START")
+        application.elements("service").first { it.attribute("android:name") == "org.microg.gms.people.PeopleService" }
+            .appendChild("intent-filter") {
+                appendChild("action") { setAttribute("android:name", "com.google.android.gms.people.service.START") }
+                appendChild("category") { setAttribute("android:name", "android.intent.category.DEFAULT") }
+            }
+        addService("org.microg.gms.DummyService", true)
+        application.elements("service").first { it.attribute("android:name") == "org.microg.gms.DummyService" }
+            .appendChild("intent-filter") {
+                listOf(
+                    "com.google.android.gms.accounts.ACCOUNT_SERVICE",
+                    "$GMS_PREFIX.accounts.ACCOUNT_SERVICE",
+                    "$GMS_PREFIX.auth.account.authapi.START",
+                    "$GMS_PREFIX.auth.account.authenticator.auto.service.START",
+                    "$GMS_PREFIX.auth.account.authenticator.chromeos.START",
+                    "$GMS_PREFIX.auth.account.authenticator.tv.service.START",
+                    "$GMS_PREFIX.auth.api.identity.service.credentialsaving.START",
+                    "$GMS_PREFIX.auth.api.phone.service.InternalService.START",
+                    "$GMS_PREFIX.auth.config.service.START",
+                    "$GMS_PREFIX.auth.cryptauth.cryptauthservice.START",
+                    "$GMS_PREFIX.auth.proximity.START",
+                    "$GMS_PREFIX.auth.proximity.devicesyncservice.START",
+                    "$GMS_PREFIX.auth.proximity.securechannelservice.START",
+                    "$GMS_PREFIX.carrierauth.service.START",
+                    "$GMS_PREFIX.clearcut.service.START",
+                    "$GMS_PREFIX.facs.internal.service.START",
+                    "$GMS_PREFIX.people.contactssync.service.START",
+                    "$GMS_PREFIX.plus.service.START",
+                    "$GMS_PREFIX.plus.service.internal.START",
+                    "$GMS_PREFIX.plus.service.default.INTENT",
+                    "$GMS_PREFIX.plus.service.image.INTENT",
+                    "$GMS_PREFIX.pseudonymous.service.START",
+                    "$GMS_PREFIX.setup.auth.SecondDeviceAuth.START",
+                    "$GMS_PREFIX.smartdevice.setup.accounts.AccountsService.START",
+                    "$GMS_PREFIX.usagereporting.service.START",
+                ).forEach { actionName ->
+                    appendChild("action") { setAttribute("android:name", actionName) }
+                }
+            }
         listOf(
             "PasswordAndPasskeyService" to "@xml/credentials_provider_passkey",
             "RemoteService" to "@xml/credentials_provider_remote",
