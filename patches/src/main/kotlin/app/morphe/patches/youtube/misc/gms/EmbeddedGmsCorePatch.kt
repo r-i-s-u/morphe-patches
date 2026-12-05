@@ -8,6 +8,7 @@ import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
 import app.morphe.patcher.patch.PatchException
+import app.morphe.patcher.patch.classDefByOrNull
 import app.morphe.patcher.patch.mutableClassDefBy
 import app.morphe.patcher.patch.bytecodePatch
 import app.morphe.patcher.patch.fileWorkspace
@@ -1136,13 +1137,28 @@ val embeddedGmsCorePatch = bytecodePatch(
 
         // Accounts added through embedded MicroG may remain invisible when its account
         // visibility setting was off. Repair that package-scoped visibility at startup.
-        val youtubeApplication = mutableClassDefBy("Lcom/google/android/apps/youtube/app/YouTubeTikTokRoot_Application;")
-        val youtubeOnCreate = youtubeApplication.methods.firstOrNull {
-            it.name == "onCreate" && it.parameterTypes.isEmpty() && it.returnType == "V"
-        } ?: throw PatchException("YouTube Application.onCreate() was not found for embedded account visibility")
-        youtubeOnCreate.addInstruction(
-            1,
-            "invoke-static/range { p0 .. p0 }, Lapp/morphe/extension/shared/EmbeddedMicroGAccountVisibility;->ensureVisible(Landroid/content/Context;)V"
-        )
+        var applicationType: String? = "Lcom/google/android/apps/youtube/app/YouTubeTikTokRoot_Application;"
+        var accountVisibilityHookAdded = false
+        while (applicationType != null) {
+            val applicationClass = classDefByOrNull(applicationType)
+                ?: throw PatchException("YouTube Application class $applicationType was not found")
+            val onCreate = applicationClass.methods.firstOrNull {
+                it.name == "onCreate" && it.parameterTypes.isEmpty() && it.returnType == "V"
+            }
+            if (onCreate != null) {
+                mutableClassDefBy(applicationClass).methods.first {
+                    it.name == "onCreate" && it.parameterTypes.isEmpty() && it.returnType == "V"
+                }.addInstruction(
+                    1,
+                    "invoke-static/range { p0 .. p0 }, Lapp/morphe/extension/shared/EmbeddedMicroGAccountVisibility;->ensureVisible(Landroid/content/Context;)V"
+                )
+                accountVisibilityHookAdded = true
+                break
+            }
+            applicationType = applicationClass.superclass
+        }
+        if (!accountVisibilityHookAdded) {
+            throw PatchException("YouTube Application superclass chain has no onCreate() for embedded account visibility")
+        }
     }
 }
