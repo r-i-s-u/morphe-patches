@@ -1,3 +1,9 @@
+## [2.0.48](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.47...v2.0.48) (2026-12-05)
+
+### 🐛 Bug Fixes
+
+* restore embedded Material alert dialog theme ([52afa79](https://github.com/r-i-s-u/morphe-patches/commit/52afa7963a7616d4ab6b4f97795e3ddf23604676))
+
 ## [2.0.47](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.46...v2.0.47) (2026-12-05)
 
 ### 🐛 Bug Fixes
