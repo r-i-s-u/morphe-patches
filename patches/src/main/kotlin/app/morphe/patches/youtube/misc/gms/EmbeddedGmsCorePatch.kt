@@ -122,6 +122,20 @@ private fun findArsclibPackage(tableBlock: Any, packageName: String): Any {
     throw PatchException("Embedded MicroG resource table package $packageName is missing")
 }
 
+/** Rewrite a string resource that names a dependency class before resources are merged. */
+private fun rewriteEmbeddedClassNameString(packageBlock: Any, resourceName: String) {
+    val resource = invokeArsclib(packageBlock, "getResource", "string", resourceName)
+        ?: throw PatchException("Embedded MicroG string resource $resourceName is missing")
+    val entries = invokeArsclib(resource, "iterator") as Iterator<*>
+    while (entries.hasNext()) {
+        val entry = entries.next() ?: continue
+        val value = invokeArsclib(entry, "getResValue") ?: continue
+        val className = invokeArsclib(value, "getDataAsString") as? String ?: continue
+        val relocatedName = relocateEmbeddedClassName(className)
+        if (relocatedName != className) invokeArsclib(entry, "setDataAsString", relocatedName)
+    }
+}
+
 /** Relocate custom view tags in MicroG layouts to match the shaded dependency classes. */
 private fun rewriteEmbeddedToolbarLayout(bytes: ByteArray): ByteArray {
     val documentClass = Class.forName("com.reandroid.arsc.chunk.xml.ResXmlDocument")
@@ -855,6 +869,10 @@ private fun addMicroGResourcesToHostPackageTable() {
             }
         }
         val microGPackage = findArsclibPackage(tableBlock, GMS_PREFIX)
+        // CoordinatorLayout reflectively loads this behavior name from a string resource.
+        // Relocate it with the DEX classes or the unshaded Material behavior is not a subclass
+        // of MicroG's shaded CoordinatorLayout.Behavior and settings inflation crashes.
+        rewriteEmbeddedClassNameString(microGPackage, "appbar_scrolling_view_behavior")
         val specTypePairs = invokeArsclib(microGPackage, "listSpecTypePairs") as Iterable<*>
         for (specTypePair in specTypePairs) {
             if (specTypePair == null) continue
