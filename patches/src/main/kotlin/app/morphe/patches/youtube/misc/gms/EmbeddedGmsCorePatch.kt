@@ -155,6 +155,21 @@ private fun rewriteEmbeddedToolbarLayout(bytes: ByteArray): ByteArray {
             invokeArsclib(element, "setName", relocated)
             changed = true
         }
+        // FragmentContainerView and navigation graph destinations name classes through XML
+        // attributes rather than custom element tags. Keep those names in the same shaded
+        // namespace as the relocated DEX classes (for example NavHostFragment).
+        val attributes = invokeArsclib(element, "getAttributes") as Iterator<*>
+        while (attributes.hasNext()) {
+            val attribute = attributes.next() ?: continue
+            val attributeName = invokeArsclib(attribute, "getName") as? String ?: continue
+            if (attributeName != "name" && attributeName != "class") continue
+            val value = invokeArsclib(attribute, "getDataAsString") as? String ?: continue
+            val relocatedValue = relocateEmbeddedClassName(value)
+            if (relocatedValue != value) {
+                invokeArsclib(attribute, "setDataAsString", relocatedValue)
+                changed = true
+            }
+        }
         if (name == "com.google.android.material.appbar.MaterialToolbar") {
             // Drop the Material overlay that would replace the Activity's AppCompat context.
             invokeArsclib(element, "removeAttributesWithId", 0x01010000)
