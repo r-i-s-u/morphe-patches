@@ -1,3 +1,9 @@
+## [2.0.31](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.30...v2.0.31) (2026-12-05)
+
+### 🐛 Bug Fixes
+
+* traverse settings preference children safely ([3c7cd6d](https://github.com/r-i-s-u/morphe-patches/commit/3c7cd6d0cae9fde00fb40bf3ba57d601be2a4ee2))
+
 ## [2.0.30](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.29...v2.0.30) (2026-12-05)
 
 ### 🐛 Bug Fixes
