@@ -1,3 +1,9 @@
+## [2.0.52](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.51...v2.0.52) (2026-12-05)
+
+### 🐛 Bug Fixes
+
+* use GCM companion context register ([671ec6d](https://github.com/r-i-s-u/morphe-patches/commit/671ec6d6e952d8d79afeaff49aa590c1d7101cf1))
+
 ## [2.0.51](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.50...v2.0.51) (2026-12-05)
 
 ### 🐛 Bug Fixes
