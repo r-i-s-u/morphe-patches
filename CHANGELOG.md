@@ -1,3 +1,9 @@
+## [2.0.40](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.39...v2.0.40) (2026-12-05)
+
+### 🐛 Bug Fixes
+
+* import embedded MicroG activity manifest ([6b1a0f6](https://github.com/r-i-s-u/morphe-patches/commit/6b1a0f60060e7e5609cc1bef4263a0b558450a7f))
+
 ## [2.0.39](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.38...v2.0.39) (2026-12-05)
 
 ### 🐛 Bug Fixes
