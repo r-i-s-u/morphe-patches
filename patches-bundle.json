@@ -1,8 +1,8 @@
 {
-  "created_at": "2026-12-05T04:20:54",
-  "description": "## [2.0.32](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.31...v2.0.32) (2026-12-05)\n\n### 🐛 Bug Fixes\n\n* launch embedded settings activity directly ([8d63911](https://github.com/r-i-s-u/morphe-patches/commit/8d639119a9e9e8ac60b9847cfb47e2cd976c4db8))",
-  "download_url": "https://github.com/r-i-s-u/morphe-patches/releases/download/v2.0.32/patches-2.0.32.mpp",
+  "created_at": "2026-12-05T04:36:42",
+  "description": "## [2.0.33](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.32...v2.0.33) (2026-12-05)\n\n### 🐛 Bug Fixes\n\n* run embedded settings in host process ([000ab47](https://github.com/r-i-s-u/morphe-patches/commit/000ab4780b52c8911a28012a35daa85dbc5f623c))",
+  "download_url": "https://github.com/r-i-s-u/morphe-patches/releases/download/v2.0.33/patches-2.0.33.mpp",
   "signature_download_url": "",
-  "version": "2.0.32",
+  "version": "2.0.33",
   "public_key": "g8Ys9leTu2yeixojeR35HrNkK6eOSLpA6nNIizRutqI="
 }

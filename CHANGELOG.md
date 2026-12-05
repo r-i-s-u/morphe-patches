@@ -1,3 +1,9 @@
+## [2.0.33](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.32...v2.0.33) (2026-12-05)
+
+### 🐛 Bug Fixes
+
+* run embedded settings in host process ([000ab47](https://github.com/r-i-s-u/morphe-patches/commit/000ab4780b52c8911a28012a35daa85dbc5f623c))
+
 ## [2.0.32](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.31...v2.0.32) (2026-12-05)
 
 ### 🐛 Bug Fixes
