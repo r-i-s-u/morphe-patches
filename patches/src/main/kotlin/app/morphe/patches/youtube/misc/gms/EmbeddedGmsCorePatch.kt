@@ -51,6 +51,7 @@ import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction35c
 import com.android.tools.smali.dexlib2.builder.MutableMethodImplementation
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction31c
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction21c
+import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction10x
 import com.android.tools.smali.dexlib2.dexbacked.DexBackedDexFile
 import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.Instruction
@@ -1244,9 +1245,8 @@ val embeddedGmsCorePatch = bytecodePatch(
             "invoke-static { p0 }, Lapp/morphe/extension/shared/patches/CrashLogPatch;->setUncaughtExceptionHandler(Landroid/app/Activity;)V"
         )
 
-        // Some Android 17 builds return a null cursor for MicroG's GCM settings URI when the
-        // embedded provider's route table is not resolved through its merged authority. Route
-        // this known path directly to the provider's existing GCM query implementation.
+        // Route the GCM settings query directly when the embedded provider's URI matcher
+        // fails to resolve the merged MicroG authority.
         val settingsProvider = mutableClassDefBy("Lorg/microg/gms/settings/SettingsProvider;")
         val settingsQuery = settingsProvider.methods.firstOrNull {
             it.name == "query" && it.parameterTypes == listOf(
@@ -1282,6 +1282,126 @@ val embeddedGmsCorePatch = bytecodePatch(
                 :original
                 nop
             """.trimIndent(),
+        )
+
+        // SettingsFragment.onResume() reads both summary flags through SettingsContract. On
+        // the affected merged build, the SettingsProvider returns null for the GCM query before
+        // the screen can finish resuming. Read only these display summaries from the same
+        // default preferences file; the settings controls still use the provider for writes.
+        val settingsFragment = mutableClassDefBy("Lorg/microg/gms/ui/SettingsFragment;")
+        val settingsOnResume = settingsFragment.methods.firstOrNull {
+            it.name == "onResume" && it.parameterTypes.isEmpty() && it.returnType == "V"
+        } ?: throw PatchException("MicroG SettingsFragment.onResume() was not found")
+        val mutableSettingsOnResume = settingsOnResume.implementation as? MutableMethodImplementation
+            ?: throw PatchException("MicroG SettingsFragment.onResume() has no mutable implementation")
+
+        fun invocationContextRegister(index: Int): Int {
+            return when (val instruction = mutableSettingsOnResume.instructions[index]) {
+                is FiveRegisterInstruction -> instruction.registerC
+                is RegisterRangeInstruction -> instruction.startRegister
+                else -> throw PatchException("Unsupported MicroG settings preference invocation")
+            }
+        }
+
+        val gcmPrefsGetIndex = mutableSettingsOnResume.instructions.indexOfFirst { instruction ->
+            val reference = (instruction as? ReferenceInstruction)?.reference as? MethodReference
+            reference != null && reference.name == "get" &&
+                reference.definingClass in setOf(
+                    "Lorg/microg/gms/gcm/GcmPrefs;",
+                    "Lorg/microg/gms/gcm/GcmPrefs\$Companion;",
+                ) &&
+                reference.parameterTypes == listOf("Landroid/content/Context;") &&
+                reference.returnType == "Lorg/microg/gms/gcm/GcmPrefs;"
+        }
+        if (gcmPrefsGetIndex < 0) {
+            throw PatchException("MicroG SettingsFragment GcmPrefs.get() call was not found")
+        }
+        val gcmContextRegister = when (val instruction = mutableSettingsOnResume.instructions[gcmPrefsGetIndex]) {
+            is FiveRegisterInstruction -> instruction.registerC
+            is RegisterRangeInstruction -> instruction.startRegister
+            else -> throw PatchException("Unsupported MicroG GcmPrefs.get() invocation")
+        }
+        val gcmObjectResultIndex = gcmPrefsGetIndex + 1
+        val gcmObjectResult = mutableSettingsOnResume.instructions.getOrNull(gcmObjectResultIndex)
+            ?: throw PatchException("MicroG GcmPrefs.get() result was not found")
+        if (gcmObjectResult.opcode != Opcode.MOVE_RESULT_OBJECT || gcmObjectResult !is OneRegisterInstruction) {
+            throw PatchException("MicroG GcmPrefs.get() result was not a move-result-object")
+        }
+        val gcmEnabledInvocationIndex = gcmObjectResultIndex + 1
+        val gcmEnabledInvocation = mutableSettingsOnResume.instructions.getOrNull(gcmEnabledInvocationIndex)
+        val gcmEnabledReference = (gcmEnabledInvocation as? ReferenceInstruction)?.reference as? MethodReference
+        if (gcmEnabledReference == null || gcmEnabledReference.definingClass != "Lorg/microg/gms/gcm/GcmPrefs;" ||
+            gcmEnabledReference.name !in setOf("getIsEnabled", "isEnabled") ||
+            gcmEnabledReference.parameterTypes.isNotEmpty() ||
+            gcmEnabledReference.returnType != "Z"
+        ) {
+            throw PatchException("MicroG SettingsFragment GcmPrefs enabled getter was not found")
+        }
+        val gcmEnabledResultIndex = gcmEnabledInvocationIndex + 1
+        val gcmEnabledResult = mutableSettingsOnResume.instructions.getOrNull(gcmEnabledResultIndex)
+            ?: throw PatchException("MicroG GcmPrefs.isEnabled() result was not found")
+        if (gcmEnabledResult.opcode != Opcode.MOVE_RESULT || gcmEnabledResult !is OneRegisterInstruction) {
+            throw PatchException("MicroG GcmPrefs.isEnabled() result was not a move-result")
+        }
+        val gcmEnabledRegister = gcmEnabledResult.registerA
+        if (gcmContextRegister > 15 || gcmEnabledRegister > 15) {
+            throw PatchException("MicroG SettingsFragment preference call uses registers outside invoke-static's encoding range")
+        }
+        mutableSettingsOnResume.replaceInstruction(
+            gcmPrefsGetIndex,
+            BuilderInstruction35c(
+                Opcode.INVOKE_STATIC,
+                1,
+                gcmContextRegister,
+                0,
+                0,
+                0,
+                0,
+                ImmutableMethodReference(
+                    "Lapp/morphe/extension/shared/EmbeddedMicroGSettingsBridge;",
+                    "isGcmEnabled",
+                    listOf("Landroid/content/Context;"),
+                    "Z",
+                ),
+            ),
+        )
+        mutableSettingsOnResume.replaceInstruction(
+            gcmObjectResultIndex,
+            BuilderInstruction11x(Opcode.MOVE_RESULT, gcmEnabledRegister),
+        )
+        mutableSettingsOnResume.replaceInstruction(gcmEnabledInvocationIndex, BuilderInstruction10x(Opcode.NOP))
+        mutableSettingsOnResume.replaceInstruction(gcmEnabledResultIndex, BuilderInstruction10x(Opcode.NOP))
+
+        val checkinEnabledIndex = mutableSettingsOnResume.instructions.indexOfFirst { instruction ->
+            val reference = (instruction as? ReferenceInstruction)?.reference as? MethodReference
+            reference != null && reference.definingClass == "Lorg/microg/gms/checkin/CheckinPreferences;" &&
+                reference.name == "isEnabled" &&
+                reference.parameterTypes == listOf("Landroid/content/Context;") && reference.returnType == "Z"
+        }
+        if (checkinEnabledIndex < 0) {
+            throw PatchException("MicroG SettingsFragment CheckinPreferences.isEnabled() call was not found")
+        }
+        val checkinContextRegister = invocationContextRegister(checkinEnabledIndex)
+        if (checkinContextRegister > 15) {
+            throw PatchException("MicroG check-in preference call uses registers outside invoke-static's encoding range")
+        }
+        mutableSettingsOnResume.replaceInstruction(
+            checkinEnabledIndex,
+            BuilderInstruction35c(
+                Opcode.INVOKE_STATIC,
+                1,
+                checkinContextRegister,
+                0,
+                0,
+                0,
+                0,
+                ImmutableMethodReference(
+                    "Lapp/morphe/extension/shared/EmbeddedMicroGSettingsBridge;",
+                    "isCheckinEnabled",
+                    listOf("Landroid/content/Context;"),
+                    "Z",
+                ),
+            ),
         )
 
         val accountProvider = mutableClassDefBy("Lorg/microg/gms/auth/AccountContentProvider;")
