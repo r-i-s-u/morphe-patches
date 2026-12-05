@@ -485,6 +485,10 @@ private fun addEmbeddedRuntimeManifest() {
             .first { it.attribute("android:name") == "org.microg.gms.ui.MainSettingsActivity" }
             .apply {
                 setAttribute("android:theme", "@style/Theme.App")
+                // A crash in the isolated :ui process is invisible to the host's crash logger.
+                // Run the embedded settings root in the host process so its UI can share the
+                // initialized application context and any startup failure is reported normally.
+                removeAttribute("android:process")
                 val settingsActions = listOf(
                     "$MICROG_BASE_PACKAGE_NAME.gms.settings.CHECKIN_SETTINGS",
                     "$MICROG_BASE_PACKAGE_NAME.gms.settings.GCM_SETTINGS",
