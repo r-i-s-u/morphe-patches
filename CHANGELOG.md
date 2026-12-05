@@ -1,3 +1,9 @@
+## [2.0.38](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.37...v2.0.38) (2026-12-05)
+
+### 🐛 Bug Fixes
+
+* find inherited YouTube application onCreate ([cf9a049](https://github.com/r-i-s-u/morphe-patches/commit/cf9a0493e3d2b582fb8e12d34bfc0179abaf7a48))
+
 ## [2.0.37](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.36...v2.0.37) (2026-12-05)
 
 ### 🐛 Bug Fixes

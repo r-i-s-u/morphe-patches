@@ -1,8 +1,8 @@
 {
-  "created_at": "2026-12-05T06:00:53",
-  "description": "## [2.0.37](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.36...v2.0.37) (2026-12-05)\n\n### 🐛 Bug Fixes\n\n* expose embedded MicroG account to YouTube ([7e1f879](https://github.com/r-i-s-u/morphe-patches/commit/7e1f8790628cafd8a034812d31a0d76149ad6d5b))",
-  "download_url": "https://github.com/r-i-s-u/morphe-patches/releases/download/v2.0.37/patches-2.0.37.mpp",
+  "created_at": "2026-12-05T06:18:50",
+  "description": "## [2.0.38](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.37...v2.0.38) (2026-12-05)\n\n### 🐛 Bug Fixes\n\n* find inherited YouTube application onCreate ([cf9a049](https://github.com/r-i-s-u/morphe-patches/commit/cf9a0493e3d2b582fb8e12d34bfc0179abaf7a48))",
+  "download_url": "https://github.com/r-i-s-u/morphe-patches/releases/download/v2.0.38/patches-2.0.38.mpp",
   "signature_download_url": "",
-  "version": "2.0.37",
+  "version": "2.0.38",
   "public_key": "g8Ys9leTu2yeixojeR35HrNkK6eOSLpA6nNIizRutqI="
 }
