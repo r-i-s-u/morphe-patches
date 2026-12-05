@@ -1295,5 +1295,17 @@ val embeddedGmsCorePatch = bytecodePatch(
             0,
             "invoke-static/range { p0 .. p2 }, Lapp/morphe/extension/shared/EmbeddedMicroGAccountVisibility;->beforeAccountQuery(Landroid/content/ContentProvider;Ljava/lang/String;Ljava/lang/String;)V"
         )
+
+        // YouTube can enumerate accounts directly through Android AccountManager, bypassing
+        // AccountContentProvider. Repair visibility after MicroG has actually created the
+        // account, when the Application.onCreate startup pass has already happened.
+        val loginActivity = mutableClassDefBy("Lorg/microg/gms/auth/login/LoginActivity;")
+        val retrieveGmsToken = loginActivity.methods.firstOrNull {
+            it.name == "retrieveGmsToken" && it.parameterTypes == listOf("Landroid/accounts/Account;")
+        } ?: throw PatchException("MicroG LoginActivity.retrieveGmsToken(Account) was not found")
+        retrieveGmsToken.addInstruction(
+            0,
+            "invoke-static/range { p0 .. p1 }, Lapp/morphe/extension/shared/EmbeddedMicroGAccountVisibility;->onMicroGAccountReady(Landroid/content/Context;Landroid/accounts/Account;)V"
+        )
     }
 }

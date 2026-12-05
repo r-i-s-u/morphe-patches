@@ -8,6 +8,7 @@ import android.os.Binder;
 import android.os.Build;
 import android.os.Process;
 
+import java.util.Arrays;
 import java.util.Map;
 
 /** Makes the embedded MicroG account visible to its YouTube host package only. */
@@ -28,6 +29,32 @@ public final class EmbeddedMicroGAccountVisibility {
     /** Makes an already-added embedded MicroG account visible before YouTube queries AccountManager. */
     public static void onHostApplicationCreate(Context context) {
         makeHostAccountsVisible(context, "application startup");
+    }
+
+    /** Registers the account for the embedded host immediately after MicroG finishes sign-in. */
+    public static void onMicroGAccountReady(Context context, Account account) {
+        if (context == null || account == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
+        try {
+            String hostPackage = context.getPackageName();
+            AccountManager accountManager = AccountManager.get(context);
+            int oldVisibility = accountManager.getAccountVisibility(account, hostPackage);
+            boolean updated = oldVisibility == AccountManager.VISIBILITY_VISIBLE
+                    || accountManager.setAccountVisibility(
+                            account,
+                            hostPackage,
+                            AccountManager.VISIBILITY_VISIBLE
+                    );
+            int newVisibility = accountManager.getAccountVisibility(account, hostPackage);
+            boolean returnedByAccountManager = Arrays.asList(
+                    accountManager.getAccountsByType(account.type)
+            ).contains(account);
+            String accountType = account.type;
+            Logger.printInfo(() -> "Embedded MicroG sign-in account ready for " + hostPackage
+                    + ": type=" + accountType + ", visibility=" + oldVisibility + "->" + newVisibility
+                    + ", updated=" + updated + ", returnedByAccountManager=" + returnedByAccountManager);
+        } catch (Exception exception) {
+            Logger.printException(() -> "Embedded MicroG sign-in account registration failure", exception);
+        }
     }
 
     public static void beforeAccountQuery(ContentProvider provider, String method, String requestedType) {
