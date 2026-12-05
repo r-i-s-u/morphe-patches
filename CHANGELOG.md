@@ -1,3 +1,9 @@
+## [2.0.35](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.34...v2.0.35) (2026-12-05)
+
+### 🐛 Bug Fixes
+
+* relocate settings scrolling behavior class ([dd18fa3](https://github.com/r-i-s-u/morphe-patches/commit/dd18fa3c856845bccfb80ad5b91ebd187d09abb5))
+
 ## [2.0.34](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.33...v2.0.34) (2026-12-05)
 
 ### 🐛 Bug Fixes
