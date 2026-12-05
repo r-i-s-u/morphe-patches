@@ -1,3 +1,10 @@
+## [2.0.50](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.49...v2.0.50) (2026-12-05)
+
+### 🐛 Bug Fixes
+
+* compile embedded settings query hook ([1705950](https://github.com/r-i-s-u/morphe-patches/commit/1705950d16c93692701b42098f25288c9a873b45))
+* route embedded MicroG GCM settings query ([0669b8b](https://github.com/r-i-s-u/morphe-patches/commit/0669b8b25917514da765c19176004015a9345ea7))
+
 ## [2.0.49](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.48...v2.0.49) (2026-12-05)
 
 ### 🐛 Bug Fixes
