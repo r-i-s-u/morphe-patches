@@ -1266,7 +1266,7 @@ val embeddedGmsCorePatch = bytecodePatch(
         if (mutableSettingsQuery.registerCount > 16) {
             throw PatchException("MicroG SettingsProvider.query() uses too many registers for the GCM route hook")
         }
-        mutableSettingsQuery.addInstructionsWithLabels(
+        settingsQuery.addInstructionsWithLabels(
             0,
             """
                 if-eqz p2, :original
