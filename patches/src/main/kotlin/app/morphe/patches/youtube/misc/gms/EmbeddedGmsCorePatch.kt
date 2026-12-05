@@ -477,6 +477,34 @@ private fun addEmbeddedRuntimeManifest() {
                 }
             }
         }
+        // The embedded source manifest already declares this activity without an activity
+        // theme. Since its application now belongs to YouTube, it would otherwise inherit
+        // YouTube's theme instead of MicroG's UI theme.
+        application.elements("activity")
+            .first { it.attribute("android:name") == "org.microg.gms.ui.MainSettingsActivity" }
+            .apply {
+                setAttribute("android:theme", "@style/Theme.App")
+                val settingsActions = listOf(
+                    "$MICROG_BASE_PACKAGE_NAME.gms.settings.CHECKIN_SETTINGS",
+                    "$MICROG_BASE_PACKAGE_NAME.gms.settings.GCM_SETTINGS",
+                    "$MICROG_BASE_PACKAGE_NAME.gms.settings.MICROG_APP_GCM_SETTINGS",
+                    "$GMS_PREFIX.settings.EXPOSURE_NOTIFICATION_SETTINGS",
+                    "$GMS_PREFIX.settings.ADM_SETTINGS",
+                )
+                val existingActions = elements("intent-filter")
+                    .flatMap { it.elements("action") }
+                    .mapNotNull { it.attribute("android:name") }
+                    .toSet()
+                val missingActions = settingsActions.filterNot(existingActions::contains)
+                if (missingActions.isNotEmpty()) {
+                    appendChild("intent-filter") {
+                        missingActions.forEach { actionName ->
+                            appendChild("action") { setAttribute("android:name", actionName) }
+                        }
+                        appendChild("category") { setAttribute("android:name", "android.intent.category.DEFAULT") }
+                    }
+                }
+            }
         if (application.elements("activity-alias").none { it.attribute("android:name") == "org.microg.gms.ui.SettingsActivity" }) {
             application.appendChild("activity-alias") {
                 setAttribute("android:name", "org.microg.gms.ui.SettingsActivity")
@@ -578,8 +606,10 @@ private fun addEmbeddedRuntimeManifest() {
             windowSoftInputMode: String? = null,
             process: String? = null,
         ) {
-            if (application.elements("activity").any { it.attribute("android:name") == name }) return
-            application.appendChild("activity") {
+            val activity = application.elements("activity")
+                .firstOrNull { it.attribute("android:name") == name }
+                ?: application.appendChild("activity") { setAttribute("android:name", name) }
+            activity.apply {
                 setAttribute("android:name", name)
                 setAttribute("android:exported", exported.toString())
                 theme?.let { setAttribute("android:theme", it) }
@@ -588,9 +618,14 @@ private fun addEmbeddedRuntimeManifest() {
                 configChanges?.let { setAttribute("android:configChanges", it) }
                 windowSoftInputMode?.let { setAttribute("android:windowSoftInputMode", it) }
                 process?.let { setAttribute("android:process", it) }
-                if (actions.isNotEmpty()) {
+                val existingActions = elements("intent-filter")
+                    .flatMap { it.elements("action") }
+                    .mapNotNull { it.attribute("android:name") }
+                    .toSet()
+                val missingActions = actions.filterNot(existingActions::contains)
+                if (missingActions.isNotEmpty()) {
                     appendChild("intent-filter") {
-                        actions.forEach { actionName ->
+                        missingActions.forEach { actionName ->
                             appendChild("action") { setAttribute("android:name", actionName) }
                         }
                         appendChild("category") { setAttribute("android:name", "android.intent.category.DEFAULT") }
