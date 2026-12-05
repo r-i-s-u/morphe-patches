@@ -1,3 +1,10 @@
+## [2.0.29](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.28...v2.0.29) (2026-12-05)
+
+### 🐛 Bug Fixes
+
+* give embedded activities the MicroG theme ([cb957c8](https://github.com/r-i-s-u/morphe-patches/commit/cb957c8f81267eef07295d76585a91c5ca90fc91))
+* merge embedded activity manifest declarations ([5e2fd1a](https://github.com/r-i-s-u/morphe-patches/commit/5e2fd1a26b7cb0896f28230c3cbc3f86d62c86d1))
+
 ## [2.0.28](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.27...v2.0.28) (2026-12-04)
 
 ### 🐛 Bug Fixes
