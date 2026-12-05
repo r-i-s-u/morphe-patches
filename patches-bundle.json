@@ -1,8 +1,8 @@
 {
-  "created_at": "2026-12-05T05:14:38",
-  "description": "## [2.0.35](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.34...v2.0.35) (2026-12-05)\n\n### 🐛 Bug Fixes\n\n* relocate settings scrolling behavior class ([dd18fa3](https://github.com/r-i-s-u/morphe-patches/commit/dd18fa3c856845bccfb80ad5b91ebd187d09abb5))",
-  "download_url": "https://github.com/r-i-s-u/morphe-patches/releases/download/v2.0.35/patches-2.0.35.mpp",
+  "created_at": "2026-12-05T05:26:08",
+  "description": "## [2.0.36](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.35...v2.0.36) (2026-12-05)\n\n### 🐛 Bug Fixes\n\n* relocate embedded navigation fragment XML classes ([02b0efb](https://github.com/r-i-s-u/morphe-patches/commit/02b0efb3aa5c6a7d24f954e252a5198d1839da3c))",
+  "download_url": "https://github.com/r-i-s-u/morphe-patches/releases/download/v2.0.36/patches-2.0.36.mpp",
   "signature_download_url": "",
-  "version": "2.0.35",
+  "version": "2.0.36",
   "public_key": "g8Ys9leTu2yeixojeR35HrNkK6eOSLpA6nNIizRutqI="
 }

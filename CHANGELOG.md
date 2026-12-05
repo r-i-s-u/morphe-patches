@@ -1,3 +1,9 @@
+## [2.0.36](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.35...v2.0.36) (2026-12-05)
+
+### 🐛 Bug Fixes
+
+* relocate embedded navigation fragment XML classes ([02b0efb](https://github.com/r-i-s-u/morphe-patches/commit/02b0efb3aa5c6a7d24f954e252a5198d1839da3c))
+
 ## [2.0.35](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.34...v2.0.35) (2026-12-05)
 
 ### 🐛 Bug Fixes
