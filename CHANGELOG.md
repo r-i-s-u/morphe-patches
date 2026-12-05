@@ -1,3 +1,9 @@
+## [2.0.47](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.46...v2.0.47) (2026-12-05)
+
+### 🐛 Bug Fixes
+
+* register embedded account after sign-in ([87847b5](https://github.com/r-i-s-u/morphe-patches/commit/87847b5e86563cd202abbd481f2013dc7479ef23))
+
 ## [2.0.46](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.45...v2.0.46) (2026-12-05)
 
 ### 🐛 Bug Fixes
