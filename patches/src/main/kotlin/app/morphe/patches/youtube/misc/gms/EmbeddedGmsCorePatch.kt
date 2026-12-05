@@ -571,7 +571,7 @@ private fun addEmbeddedRuntimeManifest() {
             name: String,
             vararg actions: String,
             exported: Boolean = true,
-            theme: String? = null,
+            theme: String? = "@style/Theme.App",
             excludeFromRecents: Boolean = false,
             launchMode: String? = null,
             configChanges: String? = null,
