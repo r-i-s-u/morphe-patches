@@ -4,9 +4,7 @@ import android.accounts.Account;
 import android.accounts.AccountManager;
 import android.content.ContentProvider;
 import android.content.Context;
-import android.os.Binder;
 import android.os.Build;
-import android.os.Process;
 
 import java.util.Map;
 
@@ -15,18 +13,6 @@ public final class EmbeddedMicroGAccountVisibility {
     private static final String EMBEDDED_ACCOUNT_TYPE = "app.rixhu";
 
     private EmbeddedMicroGAccountVisibility() {
-    }
-
-    /**
-     * Restore the real package identity for the embedded account provider's local YouTube call.
-     * MicroG still validates the Binder caller first; calls from other UIDs keep that validated
-     * caller package unchanged.
-     */
-    public static String resolveAccountProviderPackage(Context context, String validatedPackage) {
-        if (context != null && Binder.getCallingUid() == Process.myUid()) {
-            return context.getPackageName();
-        }
-        return validatedPackage;
     }
 
     public static void beforeAccountQuery(ContentProvider provider, String method, String requestedType) {
