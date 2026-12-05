@@ -1,3 +1,9 @@
+## [2.0.43](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.42...v2.0.43) (2026-12-05)
+
+### 🐛 Bug Fixes
+
+* resolve embedded account visibility package ([ca7ace2](https://github.com/r-i-s-u/morphe-patches/commit/ca7ace2ae69ace190715eef1ceb083d058a8b4be))
+
 ## [2.0.42](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.41...v2.0.42) (2026-12-05)
 
 ## [2.0.41](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.40...v2.0.41) (2026-12-05)
