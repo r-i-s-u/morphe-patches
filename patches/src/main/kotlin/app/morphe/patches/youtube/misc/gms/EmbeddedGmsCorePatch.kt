@@ -38,6 +38,9 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
+import javax.xml.parsers.DocumentBuilderFactory
+import org.w3c.dom.Element
+import org.w3c.dom.Node
 import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.Opcodes
@@ -209,6 +212,75 @@ private fun relocateEmbeddedClassName(className: String): String {
     return EMBEDDED_SHADED_PREFIX + normalized
 }
 
+/** Import every activity and alias declared by the bundled MicroG runtime manifest. */
+private fun mergeEmbeddedActivities(application: XmlElement) {
+    val manifestStream = inputStreamFromBundledResource("embedded", "microg-runtime-components.xml")
+        ?: throw PatchException("Embedded MicroG activity manifest is missing")
+
+    val factory = DocumentBuilderFactory.newInstance().apply {
+        setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+        setFeature("http://xml.org/sax/features/external-general-entities", false)
+        setFeature("http://xml.org/sax/features/external-parameter-entities", false)
+    }
+    val componentRoot = manifestStream.use { factory.newDocumentBuilder().parse(it).documentElement }
+
+    fun normalizedValue(name: String, value: String): String {
+        var normalized = value
+            .replace("\${basePackageName}", MICROG_BASE_PACKAGE_NAME)
+            // Match the standard MicroG build flavor, which keeps the launcher alias enabled.
+            .replace("\${launcherIconEnabled}", "true")
+        if (name == "android:name" || name == "android:targetActivity") {
+            normalized = when {
+                normalized.startsWith(".") -> "com.google.android.gms$normalized"
+                !normalized.contains(".") -> "com.google.android.gms.$normalized"
+                else -> normalized
+            }
+        }
+        return normalized
+    }
+
+    fun copyAttributes(target: XmlElement, source: Element) {
+        val attributes = source.attributes
+        for (index in 0 until attributes.length) {
+            val attribute = attributes.item(index)
+            val name = attribute.nodeName
+            if (name.startsWith("android:")) {
+                target.setAttribute(name, normalizedValue(name, attribute.nodeValue))
+            }
+        }
+    }
+
+    fun copyChildren(target: XmlElement, source: Element) {
+        var child: Node? = source.firstChild
+        while (child != null) {
+            if (child.nodeType == Node.ELEMENT_NODE) {
+                val sourceChild = child as Element
+                val targetChild = target.appendChild(sourceChild.tagName) { }
+                copyAttributes(targetChild, sourceChild)
+                copyChildren(targetChild, sourceChild)
+            }
+            child = child.nextSibling
+        }
+    }
+
+    fun copyElement(parent: XmlElement, source: Element) {
+        val tagName = source.tagName
+        if (tagName != "activity" && tagName != "activity-alias") return
+        val componentName = normalizedValue("android:name", source.getAttribute("android:name"))
+        if (parent.elements(tagName).any { it.attribute("android:name") == componentName }) return
+
+        val target = parent.appendChild(tagName) { }
+        copyAttributes(target, source)
+        copyChildren(target, source)
+    }
+
+    var component: Node? = componentRoot.firstChild
+    while (component != null) {
+        if (component.nodeType == Node.ELEMENT_NODE) copyElement(application, component as Element)
+        component = component.nextSibling
+    }
+}
+
 private fun relocateEmbeddedDex(bytes: ByteArray, output: File): ByteArray {
     val input = DexBackedDexFile.fromInputStream(Opcodes.getDefault(), ByteArrayInputStream(bytes))
     val rewriter = DexRewriter(object : RewriterModule() {
@@ -261,6 +333,11 @@ private fun addEmbeddedRuntimeManifest() {
     resourceXml("AndroidManifest.xml").use { manifest ->
         val root = manifest.root
         val application = manifest.elements("application").first()
+
+        // Keep all upstream MicroG activities and aliases available in the host. The curated
+        // snapshot is generated from the bundled MicroG 7.4.0 manifest and retains their intent
+        // filters, process, theme, export, and task settings.
+        mergeEmbeddedActivities(application)
 
         fun addPermission(name: String, protection: String) {
             if (manifest.elements("permission").none { it.attribute("android:name") == name }) {
