@@ -1316,9 +1316,16 @@ val embeddedGmsCorePatch = bytecodePatch(
         if (gcmPrefsGetIndex < 0) {
             throw PatchException("MicroG SettingsFragment GcmPrefs.get() call was not found")
         }
+        val gcmPrefsGetReference = (mutableSettingsOnResume.instructions[gcmPrefsGetIndex] as ReferenceInstruction)
+            .reference as MethodReference
         val gcmContextRegister = when (val instruction = mutableSettingsOnResume.instructions[gcmPrefsGetIndex]) {
-            is FiveRegisterInstruction -> instruction.registerC
-            is RegisterRangeInstruction -> instruction.startRegister
+            is FiveRegisterInstruction -> if (gcmPrefsGetReference.definingClass.endsWith("\$Companion;")) {
+                instruction.registerD
+            } else {
+                instruction.registerC
+            }
+            is RegisterRangeInstruction -> instruction.startRegister +
+                if (gcmPrefsGetReference.definingClass.endsWith("\$Companion;")) 1 else 0
             else -> throw PatchException("Unsupported MicroG GcmPrefs.get() invocation")
         }
         val gcmObjectResultIndex = gcmPrefsGetIndex + 1
