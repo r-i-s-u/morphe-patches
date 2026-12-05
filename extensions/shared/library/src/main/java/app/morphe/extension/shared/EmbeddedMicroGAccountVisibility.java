@@ -6,6 +6,8 @@ import android.content.ContentProvider;
 import android.content.Context;
 import android.os.Build;
 
+import java.util.Map;
+
 /** Makes the embedded MicroG account visible to its YouTube host package only. */
 public final class EmbeddedMicroGAccountVisibility {
     private static final String EMBEDDED_ACCOUNT_TYPE = "app.rixhu";
@@ -28,11 +30,14 @@ public final class EmbeddedMicroGAccountVisibility {
             if (context == null) return;
             AccountManager accountManager = AccountManager.get(context);
             String hostPackage = context.getPackageName();
-            // This code runs inside MicroG's authenticator package, which can enumerate its
-            // own accounts even when the host app's per-package visibility is hidden.
-            Account[] accounts = accountManager.getAccountsByType(EMBEDDED_ACCOUNT_TYPE);
+            // getAccountsByTypeForPackage filters out hidden accounts, so it cannot repair
+            // the exact visibility state that prevents YouTube from seeing an existing account.
+            Map<Account, Integer> accounts = accountManager.getAccountsAndVisibilityForPackage(
+                    hostPackage,
+                    EMBEDDED_ACCOUNT_TYPE
+            );
             int madeVisible = 0;
-            for (Account account : accounts) {
+            for (Account account : accounts.keySet()) {
                 if (accountManager.getAccountVisibility(account, hostPackage)
                         != AccountManager.VISIBILITY_VISIBLE) {
                     accountManager.setAccountVisibility(
@@ -44,7 +49,7 @@ public final class EmbeddedMicroGAccountVisibility {
                 }
             }
             int visibleCount = madeVisible;
-            int accountCount = accounts.length;
+            int accountCount = accounts.size();
             Logger.printInfo(() -> "Embedded MicroG account query for " + hostPackage + ": "
                     + accountCount + " account(s), " + visibleCount + " visibility update(s)");
         } catch (Exception exception) {

@@ -47,18 +47,11 @@ import com.android.tools.smali.dexlib2.Opcodes
 import com.android.tools.smali.dexlib2.ReferenceType
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction31c
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction21c
-import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction35c
-import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction3rc
-import com.android.tools.smali.dexlib2.builder.MutableMethodImplementation
 import com.android.tools.smali.dexlib2.dexbacked.DexBackedDexFile
-import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.Instruction
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
-import com.android.tools.smali.dexlib2.iface.instruction.RegisterRangeInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
-import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 import com.android.tools.smali.dexlib2.iface.reference.StringReference
-import com.android.tools.smali.dexlib2.immutable.reference.ImmutableMethodReference
 import com.android.tools.smali.dexlib2.immutable.reference.ImmutableStringReference
 import com.android.tools.smali.dexlib2.rewriter.DexRewriter
 import com.android.tools.smali.dexlib2.rewriter.Rewriter
@@ -1228,63 +1221,6 @@ val embeddedGmsCorePatch = bytecodePatch(
                 "Landroid/os/Bundle;",
             )
         } ?: throw PatchException("MicroG AccountContentProvider.call(String, String, Bundle) was not found")
-
-        // PackageUtils.getAndCheckCallingPackage applies Morphe's package spoofing and changes
-        // this real installed host package into com.google.android.youtube. Account visibility
-        // is keyed by installed package name, so retain the actual app id for provider queries.
-        val mutableAccountQuery = accountProvider.methods.first {
-            it.name == "call" && it.parameterTypes == listOf(
-                "Ljava/lang/String;",
-                "Ljava/lang/String;",
-                "Landroid/os/Bundle;",
-            )
-        }
-        val mutableImplementation = mutableAccountQuery.implementation as? MutableMethodImplementation
-            ?: throw PatchException("MicroG AccountContentProvider.call() has no mutable implementation")
-        val realPackageCheck = ImmutableMethodReference(
-            "org/microg/gms/common/PackageUtils",
-            "getAndCheckCallingPackageWithoutSpoofing",
-            listOf("Landroid/content/Context;", "Ljava/lang/String;"),
-            "Ljava/lang/String;",
-        )
-        val packageCheckIndex = mutableImplementation.instructions.indexOfFirst { instruction ->
-            val reference = (instruction as? ReferenceInstruction)?.reference as? MethodReference
-            reference != null && reference.definingClass == "Lorg/microg/gms/common/PackageUtils;" &&
-                reference.name == "getAndCheckCallingPackage" &&
-                reference.parameterTypes == listOf("Landroid/content/Context;", "Ljava/lang/String;") &&
-                reference.returnType == "Ljava/lang/String;"
-        }
-        if (packageCheckIndex < 0) {
-            throw PatchException("MicroG AccountContentProvider.call() package-check invocation was not found")
-        }
-        val packageCheckCodeAddress = mutableImplementation.instructions
-            .take(packageCheckIndex)
-            .sumOf { it.codeUnits }
-        when (val instruction = mutableImplementation.instructions[packageCheckIndex]) {
-            is FiveRegisterInstruction -> mutableImplementation.replaceInstruction(
-                packageCheckCodeAddress,
-                BuilderInstruction35c(
-                    instruction.opcode,
-                    instruction.registerCount,
-                    instruction.registerC,
-                    instruction.registerD,
-                    instruction.registerE,
-                    instruction.registerF,
-                    instruction.registerG,
-                    realPackageCheck,
-                ),
-            )
-            is RegisterRangeInstruction -> mutableImplementation.replaceInstruction(
-                packageCheckCodeAddress,
-                BuilderInstruction3rc(
-                    instruction.opcode,
-                    instruction.startRegister,
-                    instruction.registerCount,
-                    realPackageCheck,
-                ),
-            )
-            else -> throw PatchException("Unsupported MicroG account provider package-check instruction")
-        }
         accountQuery.addInstruction(
             0,
             "invoke-static/range { p0 .. p2 }, Lapp/morphe/extension/shared/EmbeddedMicroGAccountVisibility;->beforeAccountQuery(Landroid/content/ContentProvider;Ljava/lang/String;Ljava/lang/String;)V"
