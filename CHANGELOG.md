@@ -1,3 +1,9 @@
+## [2.0.32](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.31...v2.0.32) (2026-12-05)
+
+### 🐛 Bug Fixes
+
+* launch embedded settings activity directly ([8d63911](https://github.com/r-i-s-u/morphe-patches/commit/8d639119a9e9e8ac60b9847cfb47e2cd976c4db8))
+
 ## [2.0.31](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.30...v2.0.31) (2026-12-05)
 
 ### 🐛 Bug Fixes
