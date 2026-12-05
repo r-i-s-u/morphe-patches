@@ -1046,7 +1046,7 @@ val embeddedGmsCorePatch = bytecodePatch(
         // standalone companion package. Include every settings layout variant.
         fun findPreference(element: XmlElement, key: String): XmlElement? {
             if (element.attribute("android:key") == key) return element
-            return element.elements().firstNotNullOfOrNull { findPreference(it, key) }
+            return element.children.firstNotNullOfOrNull { findPreference(it, key) }
         }
         listOf(
             "res/xml/morphe_prefs.xml",
