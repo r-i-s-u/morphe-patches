@@ -1500,8 +1500,7 @@ val embeddedGmsCorePatch = bytecodePatch(
             throw PatchException("MicroG AccountContentProvider.call() package-check result was not a move-result-object")
         }
         val packageNameRegister = packageNameResult.registerA
-        val requestTypeRegister = mutableImplementation.registerCount - mutableAccountQuery.parameterTypes.size + 1
-        if (contextRegister > 15 || packageNameRegister > 15 || requestTypeRegister > 15) {
+        if (contextRegister > 15 || packageNameRegister > 15) {
             throw PatchException("MicroG AccountContentProvider.call() uses registers outside invoke-static's encoding range")
         }
         val resolveAccountPackage = ImmutableMethodReference(
@@ -1527,30 +1526,6 @@ val embeddedGmsCorePatch = bytecodePatch(
         mutableImplementation.addInstruction(
             insertIndex + 1,
             BuilderInstruction11x(Opcode.MOVE_RESULT_OBJECT, packageNameRegister),
-        )
-        // AccountContentProvider silently returns an empty account list if the query type
-        // still carries Google's original namespace. Normalize only same-UID host queries.
-        mutableImplementation.addInstruction(
-            insertIndex + 2,
-            BuilderInstruction35c(
-                Opcode.INVOKE_STATIC,
-                2,
-                contextRegister,
-                requestTypeRegister,
-                0,
-                0,
-                0,
-                ImmutableMethodReference(
-                    "Lapp/morphe/extension/shared/EmbeddedMicroGAccountProvider;",
-                    "resolveEmbeddedAccountQueryType",
-                    listOf("Landroid/content/Context;", "Ljava/lang/String;"),
-                    "Ljava/lang/String;",
-                ),
-            ),
-        )
-        mutableImplementation.addInstruction(
-            insertIndex + 3,
-            BuilderInstruction11x(Opcode.MOVE_RESULT_OBJECT, requestTypeRegister),
         )
 
         // In the merged APK the provider and YouTube have the same UID, but Android may not

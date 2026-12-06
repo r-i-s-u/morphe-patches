@@ -1,9 +1,9 @@
 package app.morphe.extension.shared;
 
 import android.content.Context;
+import android.content.pm.PackageManager;
 import android.os.Binder;
 import android.os.Process;
-import android.content.pm.PackageManager;
 
 /** Adapts MicroG account-provider calls for the merged YouTube host package. */
 public final class EmbeddedMicroGAccountProvider {
@@ -16,18 +16,6 @@ public final class EmbeddedMicroGAccountProvider {
             return context.getPackageName();
         }
         return validatedPackage;
-    }
-
-    /** Normalize a legacy Google account query to the embedded authenticator's account type. */
-    public static String resolveEmbeddedAccountQueryType(Context context, String requestedType) {
-        if (context == null || requestedType == null || Binder.getCallingUid() != Process.myUid()) {
-            return requestedType;
-        }
-        if ("com.google".equals(requestedType)) return "app.rixhu";
-        if (requestedType.startsWith("com.google.")) {
-            return "app.rixhu" + requestedType.substring("com.google".length());
-        }
-        return requestedType;
     }
 
     /**
