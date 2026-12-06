@@ -1528,6 +1528,48 @@ val embeddedGmsCorePatch = bytecodePatch(
             BuilderInstruction11x(Opcode.MOVE_RESULT_OBJECT, packageNameRegister),
         )
 
+        // Mirror MicroG-RE's fallback when Android returns no package-scoped account rows.
+        val packageScopedAccountQueryIndex = mutableImplementation.instructions.indexOfFirst { instruction ->
+            val reference = (instruction as? ReferenceInstruction)?.reference as? MethodReference
+            reference != null && reference.definingClass == "Landroid/accounts/AccountManager;" &&
+                reference.name == "getAccountsByTypeForPackage" &&
+                reference.parameterTypes == listOf("Ljava/lang/String;", "Ljava/lang/String;") &&
+                reference.returnType == "[Landroid/accounts/Account;"
+        }
+        if (packageScopedAccountQueryIndex < 0) {
+            throw PatchException("MicroG AccountContentProvider.call() package-scoped account query was not found")
+        }
+        val packageScopedQueryResultIndex = packageScopedAccountQueryIndex + 1
+        val packageScopedQueryResult = mutableImplementation.instructions.getOrNull(packageScopedQueryResultIndex)
+        if (packageScopedQueryResult?.opcode != Opcode.MOVE_RESULT_OBJECT || packageScopedQueryResult !is OneRegisterInstruction) {
+            throw PatchException("MicroG AccountContentProvider.call() package-scoped account query result was not found")
+        }
+        if (packageScopedQueryResult.registerA > 15) {
+            throw PatchException("MicroG package-scoped account result uses registers outside invoke-static's encoding range")
+        }
+        mutableImplementation.addInstruction(
+            packageScopedQueryResultIndex + 1,
+            BuilderInstruction35c(
+                Opcode.INVOKE_STATIC,
+                3,
+                contextRegister,
+                packageNameRegister,
+                packageScopedQueryResult.registerA,
+                0,
+                0,
+                ImmutableMethodReference(
+                    "Lapp/morphe/extension/shared/EmbeddedMicroGAccountProvider;",
+                    "queryEmbeddedAccounts",
+                    listOf("Landroid/content/Context;", "Ljava/lang/String;", "[Landroid/accounts/Account;"),
+                    "[Landroid/accounts/Account;",
+                ),
+            ),
+        )
+        mutableImplementation.addInstruction(
+            packageScopedQueryResultIndex + 2,
+            BuilderInstruction11x(Opcode.MOVE_RESULT_OBJECT, packageScopedQueryResult.registerA),
+        )
+
         // In the merged APK the provider and YouTube have the same UID, but Android may not
         // grant the host's runtime GET_ACCOUNTS permission. MicroG otherwise throws before it
         // can return accounts to the host, leaving YouTube's account picker loading forever.

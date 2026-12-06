@@ -2,6 +2,8 @@ package app.morphe.extension.shared;
 
 import android.content.Context;
 import android.content.pm.PackageManager;
+import android.accounts.Account;
+import android.accounts.AccountManager;
 import android.os.Binder;
 import android.os.Process;
 
@@ -29,6 +31,19 @@ public final class EmbeddedMicroGAccountProvider {
             return PackageManager.PERMISSION_GRANTED;
         }
         return permissionResult;
+    }
+
+    /** Fallback for the embedded host when its package-scoped account query returns no rows. */
+    public static Account[] queryEmbeddedAccounts(Context context, String callerPackage, Account[] scopedAccounts) {
+        if (context == null || !context.getPackageName().equals(callerPackage)) {
+            return scopedAccounts == null ? new Account[0] : scopedAccounts;
+        }
+        if (scopedAccounts != null && scopedAccounts.length > 0) return scopedAccounts;
+        try {
+            return AccountManager.get(context).getAccountsByType("app.rixhu");
+        } catch (RuntimeException ignored) {
+            return new Account[0];
+        }
     }
 
 }
