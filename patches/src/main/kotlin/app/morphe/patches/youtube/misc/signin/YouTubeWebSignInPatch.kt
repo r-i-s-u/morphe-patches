@@ -7,17 +7,23 @@
 
 package app.morphe.patches.youtube.misc.signin
 
+import app.morphe.patcher.Fingerprint
+import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
+import app.morphe.patcher.methodCall
 import app.morphe.patcher.patch.patch
+import app.morphe.patcher.string
 import app.morphe.patches.shared.misc.settings.preference.NonInteractivePreference
 import app.morphe.patches.youtube.misc.extension.sharedExtensionPatch
 import app.morphe.patches.youtube.misc.settings.PreferenceScreen
 import app.morphe.patches.youtube.misc.settings.settingsPatch
 import app.morphe.patches.youtube.shared.Constants.COMPATIBILITY_YOUTUBE
+import com.android.tools.smali.dexlib2.Opcode
+import com.android.tools.smali.dexlib2.iface.instruction.RegisterRangeInstruction
 
 @Suppress("unused")
 val youtubeWebSignInPatch = patch(
     name = "YouTube web sign-in",
-    description = "Adds an in-app WebView sign-in for a YouTube website session. This does not add an Android account."
+    description = "Opens the in-app YouTube web sign-in when Add account is selected. This does not add an Android account."
 ) {
     dependsOn(
         settingsPatch,
@@ -27,6 +33,31 @@ val youtubeWebSignInPatch = patch(
     compatibleWith(COMPATIBILITY_YOUTUBE)
 
     execute {
+        DirectAccountManagerAddFingerprint.let { fingerprint ->
+            val match = fingerprint.instructionMatches.first()
+            val instruction = fingerprint.method.implementation!!.instructions.elementAt(match.index)
+            val activityRegister = (instruction as? RegisterRangeInstruction)?.startRegister?.plus(5)
+                ?: error("Could not resolve the Add account Activity register")
+
+            fingerprint.method.addInstructions(
+                match.index,
+                """
+                    invoke-static { v$activityRegister }, Lapp/morphe/extension/youtube/settings/preference/YouTubeWebsiteSignInPreference;->openForAccountAdd(Landroid/content/Context;)V
+                    return-void
+                """
+            )
+        }
+
+        AddAccountActivityOnCreateFingerprint.let { fingerprint ->
+            fingerprint.method.addInstructions(
+                fingerprint.instructionMatches.first().index + 1,
+                """
+                    invoke-static { p0 }, Lapp/morphe/extension/youtube/settings/preference/YouTubeWebsiteSignInPreference;->openForAccountAdd(Landroid/content/Context;)V
+                    return-void
+                """
+            )
+        }
+
         PreferenceScreen.MORPHE_SETTINGS.addPreferences(
             NonInteractivePreference(
                 key = "morphe_youtube_web_sign_in",
@@ -38,3 +69,31 @@ val youtubeWebSignInPatch = patch(
         )
     }
 }
+
+private object DirectAccountManagerAddFingerprint : Fingerprint(
+    name = "onClick",
+    returnType = "V",
+    parameters = listOf("Landroid/view/View;"),
+    strings = listOf("app.revanced"),
+    filters = listOf(
+        methodCall(
+            opcode = Opcode.INVOKE_VIRTUAL,
+            definingClass = "Landroid/accounts/AccountManager;",
+            name = "addAccount",
+        ),
+    ),
+)
+
+private object AddAccountActivityOnCreateFingerprint : Fingerprint(
+    definingClass = "Lcom/google/android/libraries/onegoogle/accountmanagement/AddAccountActivity;",
+    name = "onCreate",
+    returnType = "V",
+    parameters = listOf("Landroid/os/Bundle;"),
+    filters = listOf(
+        methodCall(
+            opcode = Opcode.INVOKE_SUPER,
+            definingClass = "Landroid/app/Activity;",
+            name = "onCreate",
+        ),
+    ),
+)

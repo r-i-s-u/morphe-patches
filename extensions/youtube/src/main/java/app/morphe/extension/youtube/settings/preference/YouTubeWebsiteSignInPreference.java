@@ -45,4 +45,19 @@ public final class YouTubeWebsiteSignInPreference extends WebsiteSignInPreferenc
     protected ClientType getWebClient() {
         return ClientType.MWEB;
     }
+
+    /**
+     * Opens the existing MWEB sign-in flow when YouTube's Add account entry point is used.
+     * The resulting session is stored in the YouTube WebView profile; it is not an Android
+     * AccountManager account.
+     */
+    public static void openForAccountAdd(Context context) {
+        YouTubeWebsiteSignInPreference preference = new YouTubeWebsiteSignInPreference(context);
+        preference.closeHostActivityOnDismiss = true;
+        preference.showSignInDirectly();
+    }
+
+    private void showSignInDirectly() {
+        showSignInDialog(getWebClient());
+    }
 }
