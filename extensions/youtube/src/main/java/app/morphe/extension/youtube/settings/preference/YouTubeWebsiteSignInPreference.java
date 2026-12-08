@@ -19,7 +19,6 @@ import app.morphe.extension.shared.spoof.ClientType;
  */
 @SuppressWarnings("unused")
 public final class YouTubeWebsiteSignInPreference extends WebsiteSignInPreference {
-    private static final String EMBEDDED_SETUP_URL = "https://accounts.google.com/EmbeddedSetup";
 
     public YouTubeWebsiteSignInPreference(Context context, AttributeSet attrs, int defStyleAttr, int defStyleRes) {
         super(context, attrs, defStyleAttr, defStyleRes);
@@ -45,11 +44,6 @@ public final class YouTubeWebsiteSignInPreference extends WebsiteSignInPreferenc
     @Override
     protected ClientType getWebClient() {
         return ClientType.MWEB;
-    }
-
-    @Override
-    protected String getSignInUrl(ClientType client) {
-        return EMBEDDED_SETUP_URL;
     }
 
     public static void openForAccountAdd(Context context) {
