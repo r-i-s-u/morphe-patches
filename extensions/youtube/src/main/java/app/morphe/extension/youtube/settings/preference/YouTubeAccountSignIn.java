@@ -143,7 +143,11 @@ public final class YouTubeAccountSignIn {
             }
             current = ((ContextWrapper) current).getBaseContext();
         }
-        return current instanceof Activity ? (Activity) current : null;
+        if (current instanceof Activity) {
+            return (Activity) current;
+        }
+        // The account picker's view may use an application or themed context.
+        return Utils.getActivity();
     }
 
     @SuppressLint("SetJavaScriptEnabled")
