@@ -378,9 +378,16 @@ public class GmsCoreSupportPatch {
     }
 
     /**
+     * @return The Android account type of MicroG of this patched app.
+     */
+    public static String getMicroGAccountType() {
+        return getGmsCoreVendorGroupId();
+    }
+
+    /**
      * @return Every package name that can hold a MicroG install, without duplicates.
      */
-    private static String[] getMicroGPackageNames() {
+    public static String[] getMicroGPackageNames() {
         List<String> packageNames = new ArrayList<>();
         addPackageName(packageNames, GMS_CORE_PACKAGE_NAME);
         for (String packageName : CONFLICTING_GMS_PACKAGE_NAMES) {

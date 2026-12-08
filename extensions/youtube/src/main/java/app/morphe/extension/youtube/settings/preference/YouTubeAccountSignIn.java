@@ -1,0 +1,617 @@
+/*
+ * Copyright 2026 Morphe.
+ * https://github.com/MorpheApp/morphe-patches
+ *
+ * See the included NOTICE file for GPLv3 Section 7 terms that apply to Morphe contributions.
+ */
+
+package app.morphe.extension.youtube.settings.preference;
+
+import static app.morphe.extension.shared.StringRef.str;
+
+import static android.view.ViewGroup.LayoutParams.MATCH_PARENT;
+
+import android.accounts.Account;
+import android.accounts.AccountManager;
+import android.annotation.SuppressLint;
+import android.app.Activity;
+import android.app.ActivityOptions;
+import android.app.Dialog;
+import android.content.ActivityNotFoundException;
+import android.content.Context;
+import android.content.ContextWrapper;
+import android.content.Intent;
+import android.content.pm.PackageInfo;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.Window;
+import android.webkit.CookieManager;
+import android.webkit.JavascriptInterface;
+import android.webkit.RenderProcessGoneDetail;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+
+import androidx.annotation.Nullable;
+
+import org.json.JSONArray;
+
+import java.lang.reflect.Method;
+import java.util.Locale;
+
+import app.morphe.extension.shared.Logger;
+import app.morphe.extension.shared.Utils;
+import app.morphe.extension.shared.patches.GmsCoreSupportPatch;
+
+/**
+ * In-app Google web sign-in for the YouTube account, like the official iOS app.
+ * <p>
+ * YouTube's Add account flow normally opens the Android add-account screen, and MicroG then opens its
+ * own activity with the Google sign-in page in a separate task. That activity shows MicroG's branding,
+ * which is not the in-app web sign-in of the iOS app.
+ * <p>
+ * This opens the same Google EmbeddedSetup page that MicroG uses, in a WebView of this app, and then
+ * hands the OAuth token of the signed-in account to MicroG. MicroG exchanges the token for the account
+ * master token and creates the Android account that YouTube uses, without showing its own sign-in page.
+ */
+@SuppressWarnings("unused")
+public final class YouTubeAccountSignIn {
+
+    /**
+     * The embedded sign-in page of Google, which is made for the Android account flow.
+     */
+    private static final String EMBEDDED_SETUP_URL = "https://accounts.google.com/EmbeddedSetup";
+
+    /**
+     * Pages that mean the sign-in has finished. They are the same pages MicroG waits for.
+     */
+    private static final String GOOGLE_SUITE_URL = "https://accounts.google.com/signin/continue";
+    private static final String PROGRAMMATIC_AUTH_URL = "https://accounts.google.com/o/oauth2/programmatic_auth";
+
+    /**
+     * Cookie that has the OAuth token of the signed-in account.
+     */
+    private static final String OAUTH_TOKEN_COOKIE = "oauth_token";
+
+    /**
+     * Activity of MicroG that creates the Android account from an OAuth token.
+     */
+    private static final String MICRO_G_LOGIN_ACTIVITY = "org.microg.gms.auth.login.LoginActivity";
+
+    /**
+     * Extra of MicroG with the OAuth token. Without an email, MicroG exchanges it for the account.
+     */
+    private static final String MICRO_G_TOKEN_EXTRA = "masterToken";
+
+    /**
+     * Android add-account screen, used when MicroG is not available.
+     */
+    private static final String ADD_ACCOUNT_SETTINGS_ACTION = "android.settings.ADD_ACCOUNT_SETTINGS";
+    private static final String ACCOUNT_TYPES_EXTRA = "account_types";
+    private static final int ADD_ACCOUNT_REQUEST_CODE = 9;
+
+    /**
+     * Google serves the embedded Android sign-in page only when the user agent has this marker.
+     */
+    private static final String EMBEDDED_SIGN_IN_USER_AGENT_MARKER = " MinuteMaid";
+
+    private YouTubeAccountSignIn() {
+    }
+
+    /**
+     * Called when YouTube selects "Add account" or "Sign in" from its invisible add-account activity.
+     * Must be called from the main thread.
+     */
+    public static void openForAccountAdd(Context context) {
+        openForAccountAdd(context, true);
+    }
+
+    /**
+     * Called from the account picker's click listener.
+     */
+    public static void openForAccountAddFromView(View view) {
+        openForAccountAdd(view.getContext(), false);
+    }
+
+    private static void openForAccountAdd(Context context, boolean closeHostActivity) {
+        Activity activity = findActivity(context);
+        if (activity == null) {
+            Logger.printInfo(() -> "Could not find the activity for the account web sign-in");
+            Utils.showToastLong(str("morphe_youtube_web_sign_in_error"));
+            return;
+        }
+
+        try {
+            showSignIn(activity, closeHostActivity);
+        } catch (Exception ex) {
+            Logger.printException(() -> "Could not open the account web sign-in", ex);
+            Utils.showToastLong(str("morphe_youtube_web_sign_in_error"));
+            openAndroidAddAccount(activity, closeHostActivity);
+        }
+    }
+
+    @Nullable
+    private static Activity findActivity(Context context) {
+        Context current = context;
+        while (current instanceof ContextWrapper) {
+            if (current instanceof Activity) {
+                return (Activity) current;
+            }
+            current = ((ContextWrapper) current).getBaseContext();
+        }
+        return current instanceof Activity ? (Activity) current : null;
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private static void showSignIn(Activity activity, boolean closeHostActivity) {
+        WebView webView;
+        CookieManager cookieManager;
+        try {
+            webView = new WebView(activity);
+            cookieManager = CookieManager.getInstance();
+        } catch (Exception ex) {
+            // WebView is missing or disabled.
+            Logger.printException(() -> "Could not create the account sign-in WebView", ex);
+            Utils.showToastLong(str("morphe_spoof_video_streams_sign_in_mweb_toast_webview_missing"));
+            openAndroidAddAccount(activity, closeHostActivity);
+            return;
+        }
+
+        WebSettings settings = webView.getSettings();
+        settings.setJavaScriptEnabled(true);
+        settings.setDomStorageEnabled(true);
+        settings.setAllowFileAccess(false);
+        settings.setAllowContentAccess(false);
+        settings.setSaveFormData(false);
+        settings.setSupportMultipleWindows(false);
+        // Google shows the embedded Android account page for this user agent.
+        settings.setUserAgentString(buildUserAgent(activity, settings.getUserAgentString()));
+
+        cookieManager.setAcceptCookie(true);
+        cookieManager.setAcceptThirdPartyCookies(webView, true);
+
+        Dialog dialog = new Dialog(activity, android.R.style.Theme_DeviceDefault_NoActionBar);
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        dialog.setContentView(webView, new ViewGroup.LayoutParams(MATCH_PARENT, MATCH_PARENT));
+        dialog.setOnDismissListener(d -> {
+            webView.stopLoading();
+            webView.destroy();
+            // The invisible activity that started this flow has nothing left to do.
+            // The account picker activity must stay open.
+            if (closeHostActivity) {
+                activity.finish();
+            }
+        });
+
+        webView.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                Uri uri = request.getUrl();
+                String scheme = uri.getScheme();
+                if ("http".equals(scheme) || "https".equals(scheme)) {
+                    return false;
+                }
+                // Help, privacy and similar links of the sign-in page.
+                try {
+                    activity.startActivity(new Intent(Intent.ACTION_VIEW, uri));
+                } catch (Exception ex) {
+                    Logger.printInfo(() -> "Could not open sign-in link", ex);
+                }
+                return true;
+            }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                checkSignInFinished(activity, dialog, view, url, closeHostActivity);
+            }
+
+            @Override
+            public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+                // All WebViews of the app share the renderer, which Android can stop to free memory.
+                Logger.printInfo(() -> "Account web sign-in renderer is gone, crashed: " + detail.didCrash());
+                if (dialog.isShowing()) {
+                    dialog.dismiss();
+                }
+                return true;
+            }
+        });
+
+        webView.addJavascriptInterface(new SignInBridge(activity, webView,
+                () -> finishWithToken(activity, dialog, webView, closeHostActivity),
+                () -> {
+                    if (dialog.isShowing()) {
+                        dialog.dismiss();
+                    }
+                }), "mm");
+
+        dialog.setOnShowListener(d -> dialog.getWindow().setLayout(MATCH_PARENT, MATCH_PARENT));
+        dialog.show();
+        webView.loadUrl(buildSignInUrl());
+        Logger.printDebug(() -> "Opened the account web sign-in");
+    }
+
+    private static String buildUserAgent(Activity activity, String webViewUserAgent) {
+        // Same user agent as MicroG uses for the embedded account flow:
+        // the WebView agent, the embedded setup marker, and the package that is signing in.
+        String userAgent = webViewUserAgent;
+        userAgent += EMBEDDED_SIGN_IN_USER_AGENT_MARKER;
+        userAgent += " OcIdWebView ({\"os\":\"Android\",\"osVersion\":" + Build.VERSION.SDK_INT
+                + ",\"app\":\"" + getAuthPackageName(activity) + "\",\"callingAppId\":\"\",\"isDarkTheme\":false})";
+        return userAgent;
+    }
+
+    @Nullable
+    private static String getInstalledMicroGPackage(Context context) {
+        for (String packageName : GmsCoreSupportPatch.getMicroGPackageNames()) {
+            try {
+                context.getPackageManager().getPackageInfo(packageName, 0);
+                return packageName;
+            } catch (Exception ignored) {
+                // Not installed, or not visible to this app.
+            }
+        }
+        return null;
+    }
+
+    private static String getAuthPackageName(Context context) {
+        String packageName = getInstalledMicroGPackage(context);
+        return packageName == null ? "com.google.android.gms" : packageName;
+    }
+
+    private static String buildSignInUrl() {
+        Locale locale = Locale.getDefault();
+        return Uri.parse(EMBEDDED_SETUP_URL).buildUpon()
+                .appendQueryParameter("source", "android")
+                .appendQueryParameter("xoauth_display_name", "Android Device")
+                .appendQueryParameter("lang", locale.getLanguage())
+                .appendQueryParameter("cc", locale.getCountry().toLowerCase(Locale.US))
+                .appendQueryParameter("langCountry", locale.toString().toLowerCase(Locale.US))
+                .appendQueryParameter("hl", locale.toString().replace("_", "-"))
+                .appendQueryParameter("tmpl", "new_account")
+                .build()
+                .toString();
+    }
+
+    private static boolean isSignInFinished(String url) {
+        return url.contains("#close")
+                || url.startsWith(GOOGLE_SUITE_URL)
+                || url.startsWith(PROGRAMMATIC_AUTH_URL);
+    }
+
+    private static void checkSignInFinished(Activity activity, Dialog dialog, WebView webView,
+                                            @Nullable String url, boolean closeHostActivity) {
+        if (url == null || !dialog.isShowing() || !isSignInFinished(url)) {
+            return;
+        }
+        finishWithToken(activity, dialog, webView, closeHostActivity);
+    }
+
+    /**
+     * Reads the OAuth token of the signed-in account and hands it to MicroG,
+     * which creates the Android account that YouTube uses.
+     */
+    private static void finishWithToken(Activity activity, Dialog dialog, WebView webView,
+                                        boolean closeHostActivity) {
+        if (!dialog.isShowing()) {
+            return;
+        }
+
+        String token = readOauthToken();
+        if (token == null) {
+            Logger.printInfo(() -> "Account web sign-in finished without an OAuth token");
+            Utils.showToastLong(str("morphe_youtube_web_sign_in_failed"));
+            dialog.dismiss();
+            return;
+        }
+
+        if (!startMicroGAccountCreation(activity, token)) {
+            Logger.printInfo(() -> "MicroG is not available, opening the Android add-account screen");
+            openAndroidAddAccount(activity, closeHostActivity);
+        }
+
+        dialog.dismiss();
+    }
+
+    @Nullable
+    private static String readOauthToken() {
+        CookieManager cookieManager = CookieManager.getInstance();
+        String token = findCookie(cookieManager.getCookie(EMBEDDED_SETUP_URL), OAUTH_TOKEN_COOKIE);
+        if (token == null) {
+            token = findCookie(cookieManager.getCookie("https://accounts.google.com/"), OAUTH_TOKEN_COOKIE);
+        }
+        return token;
+    }
+
+    @Nullable
+    private static String findCookie(@Nullable String cookies, String name) {
+        if (cookies == null) {
+            return null;
+        }
+        for (String cookie : cookies.split(";")) {
+            String trimmed = cookie.trim();
+            if (trimmed.startsWith(name + "=")) {
+                String value = trimmed.substring(name.length() + 1);
+                return value.isEmpty() ? null : value;
+            }
+        }
+        return null;
+    }
+
+    private static boolean startMicroGAccountCreation(Activity activity, String token) {
+        Bundle launchBehindOptions = createLaunchBehindOptions();
+        for (String packageName : GmsCoreSupportPatch.getMicroGPackageNames()) {
+            Intent intent = new Intent();
+            intent.setClassName(packageName, MICRO_G_LOGIN_ACTIVITY);
+            intent.putExtra(MICRO_G_TOKEN_EXTRA, token);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION);
+            try {
+                if (launchBehindOptions != null) {
+                    activity.startActivity(intent, launchBehindOptions);
+                } else {
+                    activity.startActivity(intent);
+                }
+                Logger.printDebug(() -> "Handed the account sign-in to " + packageName);
+                return true;
+            } catch (ActivityNotFoundException | SecurityException ex) {
+                Logger.printDebug(() -> "No account sign-in in " + packageName);
+            }
+        }
+        return false;
+    }
+
+    /**
+     * MicroG's activity turns the OAuth token into the Android account without showing any UI in
+     * this flow. Launching the task behind YouTube keeps MicroG's own window out of sight while
+     * that happens, so only the in-app web sign-in is visible.
+     */
+    @Nullable
+    private static Bundle createLaunchBehindOptions() {
+        try {
+            Method method = ActivityOptions.class.getMethod("makeTaskLaunchBehind");
+            ActivityOptions options = (ActivityOptions) method.invoke(null);
+            return options == null ? null : options.toBundle();
+        } catch (Throwable throwable) {
+            Logger.printInfo(() -> "Launching the account creation in the background is not available");
+            return null;
+        }
+    }
+
+    private static void openAndroidAddAccount(Activity activity, boolean closeHostActivity) {
+        Intent intent = new Intent(ADD_ACCOUNT_SETTINGS_ACTION);
+        intent.putExtra(ACCOUNT_TYPES_EXTRA, new String[]{GmsCoreSupportPatch.getMicroGAccountType()});
+        try {
+            activity.startActivityForResult(intent, ADD_ACCOUNT_REQUEST_CODE);
+        } catch (ActivityNotFoundException ex) {
+            Logger.printInfo(() -> "Could not open the Android add-account screen", ex);
+            if (closeHostActivity) {
+                activity.finish();
+            }
+        }
+    }
+
+    /**
+     * JavaScript bridge that the embedded sign-in page expects, named "mm" as in MicroG.
+     * Most methods are optional; the page uses them to draw the native part of the account UI.
+     */
+    private static final class SignInBridge {
+        private final Context context;
+        private final WebView webView;
+        private final Runnable onFinished;
+        private final Runnable onCancel;
+
+        SignInBridge(Context context, WebView webView, Runnable onFinished, Runnable onCancel) {
+            this.context = context;
+            this.webView = webView;
+            this.onFinished = onFinished;
+            this.onCancel = onCancel;
+        }
+
+        @JavascriptInterface
+        public void closeView() {
+            // JavaScript interface methods run on a background thread.
+            webView.post(onFinished);
+        }
+
+        @JavascriptInterface
+        public String getAccounts() {
+            JSONArray accounts = new JSONArray();
+            try {
+                AccountManager accountManager = AccountManager.get(context);
+                for (Account account : accountManager.getAccountsByType(GmsCoreSupportPatch.getMicroGAccountType())) {
+                    accounts.put(account.name);
+                }
+            } catch (Exception ex) {
+                Logger.printInfo(() -> "Could not read the accounts", ex);
+            }
+            return accounts.toString();
+        }
+
+        @JavascriptInterface
+        public String getAllowedDomains() {
+            return new JSONArray().toString();
+        }
+
+        @JavascriptInterface
+        public String getFactoryResetChallenges() {
+            return new JSONArray().toString();
+        }
+
+        @JavascriptInterface
+        public String getAndroidId() {
+            return null;
+        }
+
+        @JavascriptInterface
+        public int getAuthModuleVersionCode() {
+            return getPlayServicesVersionCode();
+        }
+
+        @JavascriptInterface
+        public int getBuildVersionSdk() {
+            return Build.VERSION.SDK_INT;
+        }
+
+        @JavascriptInterface
+        public int getDeviceContactsCount() {
+            return -1;
+        }
+
+        @JavascriptInterface
+        public int getDeviceDataVersionInfo() {
+            return 1;
+        }
+
+        @JavascriptInterface
+        public int getPlayServicesVersionCode() {
+            String packageName = getInstalledMicroGPackage(context);
+            if (packageName == null) {
+                return 0;
+            }
+            try {
+                PackageInfo info = context.getPackageManager().getPackageInfo(packageName, 0);
+                return (info.versionCode / 1000) * 1000;
+            } catch (Exception ignored) {
+                return 0;
+            }
+        }
+
+        @JavascriptInterface
+        public String getPhoneNumber() {
+            return null;
+        }
+
+        @JavascriptInterface
+        public String getSimSerial() {
+            return null;
+        }
+
+        @JavascriptInterface
+        public int getSimState() {
+            return 0;
+        }
+
+        @JavascriptInterface
+        public boolean hasPhoneNumber() {
+            return false;
+        }
+
+        @JavascriptInterface
+        public boolean hasTelephony() {
+            return false;
+        }
+
+        @JavascriptInterface
+        public boolean isUserOwner() {
+            return true;
+        }
+
+        @JavascriptInterface
+        public void getDroidGuardResult(String value) {
+            webView.post(() -> webView.evaluateJavascript("window.setDgResult('null')", null));
+        }
+
+        @JavascriptInterface
+        public void showView() {
+            // The WebView is visible from the start.
+        }
+
+        @JavascriptInterface
+        public void skipLogin() {
+            webView.post(onCancel);
+        }
+
+        @JavascriptInterface
+        public void startFido2SignRequest(String request) {
+            webView.post(() -> webView.evaluateJavascript(
+                    "window.setFido2SkResult({errorCode:9,errorMessage:'FIDO2 is not supported'})", null));
+        }
+
+        @JavascriptInterface
+        public void setBackButtonEnabled(boolean enabled) {
+        }
+
+        @JavascriptInterface
+        public void setPrimaryActionEnabled(boolean enabled) {
+        }
+
+        @JavascriptInterface
+        public void setPrimaryActionLabel(String label, int action) {
+        }
+
+        @JavascriptInterface
+        public void setSecondaryActionEnabled(boolean enabled) {
+        }
+
+        @JavascriptInterface
+        public void setSecondaryActionLabel(String label, int action) {
+        }
+
+        @JavascriptInterface
+        public void setAllActionsEnabled(boolean enabled) {
+        }
+
+        @JavascriptInterface
+        public void setAccountIdentifier(String accountName) {
+        }
+
+        @JavascriptInterface
+        public void setNewAccountCreated() {
+        }
+
+        @JavascriptInterface
+        public void notifyOnTermsOfServiceAccepted() {
+        }
+
+        @JavascriptInterface
+        public void backupSyncOptIn(String accountName) {
+        }
+
+        @JavascriptInterface
+        public void cancelFido2SignRequest() {
+        }
+
+        @JavascriptInterface
+        public void clearOldLoginAttempts() {
+        }
+
+        @JavascriptInterface
+        public void fetchIIDToken(String entity) {
+        }
+
+        @JavascriptInterface
+        public void addAccount(String json) {
+        }
+
+        @JavascriptInterface
+        public void attemptLogin(String accountName, String password) {
+        }
+
+        @JavascriptInterface
+        public void goBack() {
+        }
+
+        @JavascriptInterface
+        public void hideKeyboard() {
+        }
+
+        @JavascriptInterface
+        public void showKeyboard() {
+        }
+
+        @JavascriptInterface
+        public void launchEmergencyDialer() {
+        }
+
+        @JavascriptInterface
+        public void sendFido2SkUiEvent(String event) {
+        }
+
+        @JavascriptInterface
+        public void log(String message) {
+        }
+    }
+}

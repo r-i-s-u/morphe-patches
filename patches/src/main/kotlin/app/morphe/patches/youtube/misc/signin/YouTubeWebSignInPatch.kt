@@ -11,76 +11,60 @@ import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.methodCall
 import app.morphe.patcher.patch.patch
-import app.morphe.patches.shared.misc.settings.preference.NonInteractivePreference
 import app.morphe.patches.youtube.misc.extension.sharedExtensionPatch
-import app.morphe.patches.youtube.misc.settings.PreferenceScreen
-import app.morphe.patches.youtube.misc.settings.settingsPatch
 import app.morphe.patches.youtube.shared.Constants.COMPATIBILITY_YOUTUBE
 import com.android.tools.smali.dexlib2.Opcode
-import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
-import com.android.tools.smali.dexlib2.iface.instruction.RegisterRangeInstruction
+
+private const val EXTENSION_CLASS =
+    "Lapp/morphe/extension/youtube/settings/preference/YouTubeAccountSignIn;"
 
 @Suppress("unused")
 val youtubeWebSignInPatch = patch(
     name = "YouTube web sign-in",
-    description = "Opens the in-app YouTube web sign-in when Add account is selected. This does not add an Android account."
+    description = "Opens an in-app Google web sign-in page when Add account or Sign in is selected, " +
+            "like the official iOS app. The signed-in account is added to Android and used by YouTube."
 ) {
-    dependsOn(
-        settingsPatch,
-        sharedExtensionPatch
-    )
+    dependsOn(sharedExtensionPatch)
 
     compatibleWith(COMPATIBILITY_YOUTUBE)
 
     execute {
-        DirectAccountManagerAddFingerprint.matchAll().also {
-            check(it.isNotEmpty()) { "Could not find the YouTube AccountManager add-account call" }
-        }.forEach { fingerprint ->
-            val match = fingerprint.instructionMatches.first()
-            val instruction = fingerprint.method.implementation!!.instructions.elementAt(match.index)
-            val activityRegister = when (instruction) {
-                is RegisterRangeInstruction -> instruction.startRegister + 5
-                is FiveRegisterInstruction -> instruction.registerG
-                else -> error("Could not resolve the Add account Activity register")
-            }
-
-            fingerprint.method.addInstructions(
-                match.index,
-                """
-                    invoke-static { v$activityRegister }, Lapp/morphe/extension/youtube/settings/preference/YouTubeWebsiteSignInPreference;->openForAccountAdd(Landroid/content/Context;)V
-                    return-void
-                """
-            )
-        }
-
+        // Some YouTube builds open the invisible AddAccountActivity, which then opens the
+        // Android add-account screen. Open the in-app web sign-in instead.
         AddAccountActivityOnCreateFingerprint.let { fingerprint ->
             fingerprint.method.addInstructions(
                 fingerprint.instructionMatches.first().index + 1,
                 """
-                    invoke-static { p0 }, Lapp/morphe/extension/youtube/settings/preference/YouTubeWebsiteSignInPreference;->openForAccountAdd(Landroid/content/Context;)V
+                    invoke-static { p0 }, $EXTENSION_CLASS->openForAccountAdd(Landroid/content/Context;)V
                     return-void
                 """
             )
         }
 
-        PreferenceScreen.MORPHE_SETTINGS.addPreferences(
-            NonInteractivePreference(
-                key = "morphe_youtube_web_sign_in",
-                titleKey = "morphe_youtube_web_sign_in_title",
-                summaryKey = "morphe_youtube_web_sign_in_summary",
-                tag = "app.morphe.extension.youtube.settings.preference.YouTubeWebsiteSignInPreference",
-                selectable = true
+        // Other builds call AccountManager.addAccount() directly from the account picker.
+        // That call reaches MicroG directly and never opens AddAccountActivity.
+        AccountManagerAddAccountFingerprint.let { fingerprint ->
+            fingerprint.method.addInstructions(
+                fingerprint.instructionMatches.first().index,
+                """
+                    invoke-static { p1 }, $EXTENSION_CLASS->openForAccountAddFromView(Landroid/view/View;)V
+                    return-void
+                """
             )
-        )
+        }
     }
 }
 
-private val DirectAccountManagerAddFingerprint = Fingerprint(
+private object AccountManagerAddAccountFingerprint : Fingerprint(
     returnType = "V",
+    parameters = listOf("Landroid/view/View;"),
     filters = listOf(
         methodCall(
-            definingClass = "Landroid/accounts/AccountManager;",
-            name = "addAccount",
+            smali = "Landroid/accounts/AccountManager;->addAccount(" +
+                    "Ljava/lang/String;Ljava/lang/String;[Ljava/lang/String;" +
+                    "Landroid/os/Bundle;Landroid/app/Activity;" +
+                    "Landroid/accounts/AccountManagerCallback;Landroid/os/Handler;)" +
+                    "Landroid/accounts/AccountManagerFuture;",
         ),
     ),
 )
