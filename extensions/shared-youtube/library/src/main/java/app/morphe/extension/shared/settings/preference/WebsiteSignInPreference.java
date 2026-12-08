@@ -111,6 +111,13 @@ public abstract class WebsiteSignInPreference extends Preference implements Pref
      */
     protected abstract ClientType getWebClient();
 
+    /**
+     * @return The URL opened by the sign-in WebView.
+     */
+    protected String getSignInUrl(ClientType client) {
+        return WebsiteSignIn.of(client).signInUrl;
+    }
+
     @Override
     protected void onAttachedToHierarchy(PreferenceManager preferenceManager) {
         super.onAttachedToHierarchy(preferenceManager);
@@ -304,7 +311,7 @@ public abstract class WebsiteSignInPreference extends Preference implements Pref
 
         signInDialog = dialog;
         dialog.show();
-        webView.loadUrl(WebsiteSignIn.of(client).signInUrl);
+        webView.loadUrl(getSignInUrl(client));
     }
 
     /**
