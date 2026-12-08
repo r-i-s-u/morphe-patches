@@ -11,7 +11,6 @@ import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.methodCall
 import app.morphe.patcher.patch.patch
-import app.morphe.patcher.string
 import app.morphe.patches.shared.misc.settings.preference.NonInteractivePreference
 import app.morphe.patches.youtube.misc.extension.sharedExtensionPatch
 import app.morphe.patches.youtube.misc.settings.PreferenceScreen
@@ -34,9 +33,9 @@ val youtubeWebSignInPatch = patch(
     compatibleWith(COMPATIBILITY_YOUTUBE)
 
     execute {
-        var addAccountHooked = false
-
-        DirectAccountManagerAddFingerprints.firstNotNullOfOrNull { it.matchOrNull() }?.let { fingerprint ->
+        DirectAccountManagerAddFingerprint.matchAll().also {
+            check(it.isNotEmpty()) { "Could not find the YouTube AccountManager add-account call" }
+        }.forEach { fingerprint ->
             val match = fingerprint.instructionMatches.first()
             val instruction = fingerprint.method.implementation!!.instructions.elementAt(match.index)
             val activityRegister = when (instruction) {
@@ -52,10 +51,9 @@ val youtubeWebSignInPatch = patch(
                     return-void
                 """
             )
-            addAccountHooked = true
         }
 
-        AddAccountActivityOnCreateFingerprint.matchOrNull()?.let { fingerprint ->
+        AddAccountActivityOnCreateFingerprint.matchSingle().let { fingerprint ->
             fingerprint.method.addInstructions(
                 fingerprint.instructionMatches.first().index + 1,
                 """
@@ -63,10 +61,7 @@ val youtubeWebSignInPatch = patch(
                     return-void
                 """
             )
-            addAccountHooked = true
         }
-
-        check(addAccountHooked) { "Could not find a YouTube Add account entry point" }
 
         PreferenceScreen.MORPHE_SETTINGS.addPreferences(
             NonInteractivePreference(
@@ -80,23 +75,15 @@ val youtubeWebSignInPatch = patch(
     }
 }
 
-private val DirectAccountManagerAddFingerprints = listOf(
-    Opcode.INVOKE_VIRTUAL,
-    Opcode.INVOKE_VIRTUAL_RANGE,
-).map { opcode -> Fingerprint(
-        name = "onClick",
-        returnType = "V",
-        parameters = listOf("Landroid/view/View;"),
-        strings = listOf("app.revanced"),
-        filters = listOf(
-            methodCall(
-                opcode = opcode,
-                definingClass = "Landroid/accounts/AccountManager;",
-                name = "addAccount",
-            ),
+private val DirectAccountManagerAddFingerprint = Fingerprint(
+    returnType = "V",
+    filters = listOf(
+        methodCall(
+            definingClass = "Landroid/accounts/AccountManager;",
+            name = "addAccount",
         ),
-    )
-}
+    ),
+)
 
 private object AddAccountActivityOnCreateFingerprint : Fingerprint(
     definingClass = "Lcom/google/android/libraries/onegoogle/accountmanagement/AddAccountActivity;",
