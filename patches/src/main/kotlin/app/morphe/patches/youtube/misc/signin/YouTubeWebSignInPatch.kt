@@ -53,7 +53,7 @@ val youtubeWebSignInPatch = patch(
             )
         }
 
-        AddAccountActivityOnCreateFingerprint.matchSingle().let { fingerprint ->
+        AddAccountActivityOnCreateFingerprint.let { fingerprint ->
             fingerprint.method.addInstructions(
                 fingerprint.instructionMatches.first().index + 1,
                 """
