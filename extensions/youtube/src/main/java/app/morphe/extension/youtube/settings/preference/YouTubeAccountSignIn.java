@@ -267,7 +267,14 @@ public final class YouTubeAccountSignIn {
 
     private static String getAuthPackageName(Context context) {
         String packageName = getInstalledMicroGPackage(context);
-        return packageName == null ? "com.google.android.gms" : packageName;
+        if (packageName != null) return packageName;
+
+        // Embedded GmsCore registers MicroG in the patched app itself.
+        Intent probe = new Intent();
+        probe.setClassName(context.getPackageName(), MICRO_G_LOGIN_ACTIVITY);
+        if (context.getPackageManager().resolveActivity(probe, 0) != null) return context.getPackageName();
+
+        return "com.google.android.gms";
     }
 
     private static String buildSignInUrl() {
@@ -327,7 +334,11 @@ public final class YouTubeAccountSignIn {
     @Nullable
     private static String readOauthToken() {
         CookieManager cookieManager = CookieManager.getInstance();
+        cookieManager.flush();
         String token = findCookie(cookieManager.getCookie(EMBEDDED_SETUP_URL), OAUTH_TOKEN_COOKIE);
+        if (token == null) {
+            token = findCookie(cookieManager.getCookie(PROGRAMMATIC_AUTH_URL), OAUTH_TOKEN_COOKIE);
+        }
         if (token == null) {
             token = findCookie(cookieManager.getCookie("https://accounts.google.com/"), OAUTH_TOKEN_COOKIE);
         }
@@ -351,7 +362,14 @@ public final class YouTubeAccountSignIn {
 
     private static boolean startMicroGAccountCreation(Activity activity, String token) {
         Bundle launchBehindOptions = createLaunchBehindOptions();
+        java.util.List<String> packageNames = new java.util.ArrayList<>();
+        // Embedded GmsCore registers MicroG inside patched YouTube, not in a separate app.
+        if (activity.getPackageName() != null) packageNames.add(activity.getPackageName());
         for (String packageName : GmsCoreSupportPatch.getMicroGPackageNames()) {
+            if (packageName != null && !packageNames.contains(packageName)) packageNames.add(packageName);
+        }
+
+        for (String packageName : packageNames) {
             Intent intent = new Intent();
             intent.setClassName(packageName, MICRO_G_LOGIN_ACTIVITY);
             intent.putExtra(MICRO_G_TOKEN_EXTRA, token);
