@@ -88,13 +88,6 @@ public final class YouTubeAccountSignIn {
     private static final String MICRO_G_TOKEN_EXTRA = "masterToken";
 
     /**
-     * Android add-account screen, used when MicroG is not available.
-     */
-    private static final String ADD_ACCOUNT_SETTINGS_ACTION = "android.settings.ADD_ACCOUNT_SETTINGS";
-    private static final String ACCOUNT_TYPES_EXTRA = "account_types";
-    private static final int ADD_ACCOUNT_REQUEST_CODE = 9;
-
-    /**
      * Google serves the embedded Android sign-in page only when the user agent has this marker.
      */
     private static final String EMBEDDED_SIGN_IN_USER_AGENT_MARKER = " MinuteMaid";
@@ -137,7 +130,9 @@ public final class YouTubeAccountSignIn {
         } catch (Exception ex) {
             Logger.printException(() -> "Could not open the account web sign-in", ex);
             Utils.showToastLong(str("morphe_youtube_web_sign_in_error"));
-            openAndroidAddAccount(activity, closeHostActivity);
+            if (closeHostActivity) {
+                activity.finish();
+            }
         }
     }
 
@@ -168,7 +163,9 @@ public final class YouTubeAccountSignIn {
             // WebView is missing or disabled.
             Logger.printException(() -> "Could not create the account sign-in WebView", ex);
             Utils.showToastLong(str("morphe_spoof_video_streams_sign_in_mweb_toast_webview_missing"));
-            openAndroidAddAccount(activity, closeHostActivity);
+            if (closeHostActivity) {
+                activity.finish();
+            }
             return;
         }
 
@@ -320,8 +317,8 @@ public final class YouTubeAccountSignIn {
         }
 
         if (!startMicroGAccountCreation(activity, token)) {
-            Logger.printInfo(() -> "MicroG is not available, opening the Android add-account screen");
-            openAndroidAddAccount(activity, closeHostActivity);
+            Logger.printInfo(() -> "MicroG is not available for the embedded account web sign-in");
+            Utils.showToastLong(str("morphe_youtube_web_sign_in_error"));
         }
 
         dialog.dismiss();
@@ -388,19 +385,6 @@ public final class YouTubeAccountSignIn {
         } catch (Throwable throwable) {
             Logger.printInfo(() -> "Launching the account creation in the background is not available");
             return null;
-        }
-    }
-
-    private static void openAndroidAddAccount(Activity activity, boolean closeHostActivity) {
-        Intent intent = new Intent(ADD_ACCOUNT_SETTINGS_ACTION);
-        intent.putExtra(ACCOUNT_TYPES_EXTRA, new String[]{GmsCoreSupportPatch.getMicroGAccountType()});
-        try {
-            activity.startActivityForResult(intent, ADD_ACCOUNT_REQUEST_CODE);
-        } catch (ActivityNotFoundException ex) {
-            Logger.printInfo(() -> "Could not open the Android add-account screen", ex);
-            if (closeHostActivity) {
-                activity.finish();
-            }
         }
     }
 
