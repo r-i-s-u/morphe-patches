@@ -17,7 +17,6 @@ import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.ActivityOptions;
 import android.app.Dialog;
-import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.ContextWrapper;
 import android.content.Intent;
@@ -323,6 +322,7 @@ public final class YouTubeAccountSignIn {
             return;
         }
 
+        Logger.printInfo(() -> "Account web sign-in OAuth token received");
         if (!startMicroGAccountCreation(activity, token)) {
             Logger.printInfo(() -> "MicroG is not available for the embedded account web sign-in");
             Utils.showToastLong(str("morphe_youtube_web_sign_in_error"));
@@ -375,6 +375,7 @@ public final class YouTubeAccountSignIn {
             intent.putExtra(MICRO_G_TOKEN_EXTRA, token);
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION);
             try {
+                Logger.printInfo(() -> "Launching embedded MicroG LoginActivity in " + packageName);
                 if (launchBehindOptions != null) {
                     activity.startActivity(intent, launchBehindOptions);
                 } else {
@@ -382,8 +383,8 @@ public final class YouTubeAccountSignIn {
                 }
                 Logger.printDebug(() -> "Handed the account sign-in to " + packageName);
                 return true;
-            } catch (ActivityNotFoundException | SecurityException ex) {
-                Logger.printDebug(() -> "No account sign-in in " + packageName);
+            } catch (RuntimeException ex) {
+                Logger.printException(() -> "Could not launch embedded MicroG LoginActivity in " + packageName, ex);
             }
         }
         return false;

@@ -939,6 +939,13 @@ private fun embeddedMicroGDexStreams(): Iterable<Supplier<InputStream>> {
     }
 }
 
+private object EmbeddedMicroGLoginOnCreateFingerprint : Fingerprint(
+    definingClass = "Lorg/microg/gms/auth/login/LoginActivity;",
+    name = "onCreate",
+    returnType = "V",
+    parameters = listOf("Landroid/os/Bundle;"),
+)
+
 private object GmsCorePresenceCheckFingerprint : Fingerprint(
     definingClass = GMS_SUPPORT_EXTENSION_CLASS,
     name = "checkGmsCore",
@@ -1177,6 +1184,12 @@ val embeddedGmsCorePatch = bytecodePatch(
 
     execute {
         val appPackage = setOrGetFallbackPackageName(MORPHE_YOUTUBE_PACKAGE_NAME)
+
+        // Preserve the exact crash for diagnostics instead of losing it with the embedded :ui process.
+        EmbeddedMicroGLoginOnCreateFingerprint.method.addInstruction(
+            0,
+            "invoke-static { p0 }, Lapp/morphe/extension/shared/patches/CrashLogPatch;->setUncaughtExceptionHandler(Landroid/app/Activity;)V",
+        )
 
         // The shared GmsCore patch normally targets an installed companion app. In embedded
         // mode route its MicroG settings preference back into this patched YouTube package.
