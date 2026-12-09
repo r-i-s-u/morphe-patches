@@ -52,6 +52,18 @@ val youtubeWebSignInPatch = patch(
                 """
             )
         }
+
+        // Account picker helpers can start the add-account flow from an Activity,
+        // without a clicked View or the invisible AddAccountActivity.
+        AccountManagerAddAccountActivityFingerprint.let { fingerprint ->
+            fingerprint.method.addInstructions(
+                0,
+                """
+                    invoke-static/range { p1 .. p1 }, $EXTENSION_CLASS->openForAccountAddFromActivity(Landroid/app/Activity;)V
+                    return-void
+                """
+            )
+        }
     }
 }
 
@@ -67,6 +79,22 @@ private object AccountManagerAddAccountFingerprint : Fingerprint(
                     "Landroid/accounts/AccountManagerFuture;",
         ),
     ),
+)
+
+private object AccountManagerAddAccountActivityFingerprint : Fingerprint(
+    returnType = "V",
+    filters = listOf(
+        methodCall(
+            smali = "Landroid/accounts/AccountManager;->addAccount(" +
+                    "Ljava/lang/String;Ljava/lang/String;[Ljava/lang/String;" +
+                    "Landroid/os/Bundle;Landroid/app/Activity;" +
+                    "Landroid/accounts/AccountManagerCallback;Landroid/os/Handler;)" +
+                    "Landroid/accounts/AccountManagerFuture;",
+        ),
+    ),
+    custom = { method, _ ->
+        method.parameterTypes.firstOrNull() == "Landroid/app/Activity;"
+    },
 )
 
 private object AddAccountActivityOnCreateFingerprint : Fingerprint(

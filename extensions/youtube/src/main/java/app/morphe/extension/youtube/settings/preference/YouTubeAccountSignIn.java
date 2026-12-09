@@ -117,6 +117,13 @@ public final class YouTubeAccountSignIn {
         openForAccountAdd(view.getContext(), false);
     }
 
+    /**
+     * Called from account picker helpers that already have the host activity.
+     */
+    public static void openForAccountAddFromActivity(Activity activity) {
+        openForAccountAdd(activity, false);
+    }
+
     private static void openForAccountAdd(Context context, boolean closeHostActivity) {
         Activity activity = findActivity(context);
         if (activity == null) {
