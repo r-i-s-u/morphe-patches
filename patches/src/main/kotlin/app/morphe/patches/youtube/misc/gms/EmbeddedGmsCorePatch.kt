@@ -847,6 +847,9 @@ private fun addEmbeddedRuntimeManifest() {
             windowSoftInputMode = "adjustResize",
             process = ":ui",
         )
+        application.elements("activity")
+            .first { it.attribute("android:name") == "org.microg.gms.auth.login.LoginActivity" }
+            .removeAttribute("android:process")
         addActivity(
             "org.microg.gms.accountsettings.ui.MainActivity",
             "$GMS_PREFIX.accountsettings.MY_ACCOUNT",
