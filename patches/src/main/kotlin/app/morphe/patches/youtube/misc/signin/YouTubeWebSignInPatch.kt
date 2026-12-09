@@ -47,7 +47,7 @@ val youtubeWebSignInPatch = patch(
             fingerprint.method.addInstructions(
                 fingerprint.instructionMatches.first().index,
                 """
-                    invoke-static { p1 }, $EXTENSION_CLASS->openForAccountAddFromView(Landroid/view/View;)V
+                    invoke-static/range { p1 .. p1 }, $EXTENSION_CLASS->openForAccountAddFromView(Landroid/view/View;)V
                     return-void
                 """
             )
