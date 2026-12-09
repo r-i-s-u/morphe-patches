@@ -878,13 +878,13 @@ public class GmsCoreSupportPatch {
     private static String getGmsCoreDownload() {
         //noinspection SwitchStatementWithTooFewBranches
         return switch (getGmsCoreVendorGroupId()) {
-            case "app.revanced" -> "https://morphe.software/microg";
+            case "app.rixhu" -> "https://morphe.software/microg";
             default -> getGmsCoreVendorGroupId() + ".android.gms";
         };
     }
 
     @SuppressWarnings("SameReturnValue")
     private static String getGmsCoreVendorGroupId() {
-        return "app.revanced"; // Modified during patching.
+        return "app.rixhu"; // Modified during patching.
     }
 }
