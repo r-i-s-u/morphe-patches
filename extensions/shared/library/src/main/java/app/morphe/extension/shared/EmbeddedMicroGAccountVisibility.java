@@ -31,6 +31,34 @@ public final class EmbeddedMicroGAccountVisibility {
         makeHostAccountsVisible(context, "application startup");
     }
 
+    public static void logCloseWebSource(boolean programmaticAuth) {
+        Logger.printInfo(() -> "Embedded MicroG closeWeb source="
+                + (programmaticAuth ? "programmatic_auth" : "EmbeddedSetup"));
+    }
+
+    public static void logRetrieveRtTokenStarted(String oAuthToken) {
+        int tokenLength = oAuthToken == null ? -1 : oAuthToken.length();
+        boolean tokenPresent = oAuthToken != null && !oAuthToken.isEmpty();
+        Logger.printInfo(() -> "Embedded MicroG retrieveRtToken called tokenPresent=" + tokenPresent
+                + " tokenLength=" + tokenLength);
+    }
+
+    public static void logRetrieveRtTokenFailure(Throwable exception) {
+        Logger.printException(() -> "Embedded MicroG retrieveRtToken failed", exception);
+    }
+
+    public static void logRetrieveGmsTokenStarted() {
+        Logger.printInfo(() -> "Embedded MicroG retrieveGmsToken called");
+    }
+
+    public static void logRetrieveGmsTokenFailure(Throwable exception) {
+        Logger.printException(() -> "Embedded MicroG retrieveGmsToken failed", exception);
+    }
+
+    public static void logSaveAccountCalled() {
+        Logger.printInfo(() -> "Embedded MicroG saveAccount called");
+    }
+
     /** Registers the account for the embedded host immediately after MicroG finishes sign-in. */
     public static void onMicroGAccountReady(Context context, Account account) {
         if (context == null || account == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;

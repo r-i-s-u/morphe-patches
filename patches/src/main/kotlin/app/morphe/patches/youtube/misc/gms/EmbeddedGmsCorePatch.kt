@@ -949,6 +949,48 @@ private object EmbeddedMicroGLoginOnCreateFingerprint : Fingerprint(
     parameters = listOf("Landroid/os/Bundle;"),
 )
 
+private object EmbeddedMicroGCloseWebFingerprint : Fingerprint(
+    definingClass = "Lorg/microg/gms/auth/login/LoginActivity;",
+    name = "closeWeb",
+    returnType = "V",
+    parameters = listOf("Z"),
+)
+
+private object EmbeddedMicroGRetrieveRtTokenStartFingerprint : Fingerprint(
+    definingClass = "Lorg/microg/gms/auth/login/LoginActivity;",
+    name = "retrieveRtToken",
+    returnType = "V",
+    parameters = listOf("Ljava/lang/String;"),
+)
+
+private object EmbeddedMicroGRetrieveRtTokenExceptionFingerprint : Fingerprint(
+    definingClass = "Lorg/microg/gms/auth/login/LoginActivity\$2;",
+    name = "onException",
+    returnType = "V",
+    parameters = listOf("Ljava/lang/Exception;"),
+)
+
+private object EmbeddedMicroGRetrieveGmsTokenStartFingerprint : Fingerprint(
+    definingClass = "Lorg/microg/gms/auth/login/LoginActivity;",
+    name = "retrieveGmsToken",
+    returnType = "V",
+    parameters = listOf("Landroid/accounts/Account;"),
+)
+
+private object EmbeddedMicroGRetrieveGmsTokenExceptionFingerprint : Fingerprint(
+    definingClass = "Lorg/microg/gms/auth/login/LoginActivity\$3;",
+    name = "onException",
+    returnType = "V",
+    parameters = listOf("Ljava/lang/Exception;"),
+)
+
+private object EmbeddedMicroGSaveAccountStartFingerprint : Fingerprint(
+    definingClass = "Lorg/microg/gms/auth/login/LoginActivity;",
+    name = "saveAccount",
+    returnType = "V",
+    parameters = listOf("Landroid/accounts/Account;", "Lorg/microg/gms/auth/AuthResponse;"),
+)
+
 private object GmsCorePresenceCheckFingerprint : Fingerprint(
     definingClass = GMS_SUPPORT_EXTENSION_CLASS,
     name = "checkGmsCore",
@@ -1192,6 +1234,31 @@ val embeddedGmsCorePatch = bytecodePatch(
         EmbeddedMicroGLoginOnCreateFingerprint.method.addInstruction(
             0,
             "invoke-static { p0 }, Lapp/morphe/extension/shared/patches/CrashLogPatch;->setUncaughtExceptionHandler(Landroid/app/Activity;)V",
+        )
+
+        EmbeddedMicroGCloseWebFingerprint.method.addInstruction(
+            0,
+            "invoke-static { p1 }, Lapp/morphe/extension/shared/EmbeddedMicroGAccountVisibility;->logCloseWebSource(Z)V",
+        )
+        EmbeddedMicroGRetrieveRtTokenStartFingerprint.method.addInstruction(
+            0,
+            "invoke-static { p1 }, Lapp/morphe/extension/shared/EmbeddedMicroGAccountVisibility;->logRetrieveRtTokenStarted(Ljava/lang/String;)V",
+        )
+        EmbeddedMicroGRetrieveRtTokenExceptionFingerprint.method.addInstruction(
+            0,
+            "invoke-static { p1 }, Lapp/morphe/extension/shared/EmbeddedMicroGAccountVisibility;->logRetrieveRtTokenFailure(Ljava/lang/Throwable;)V",
+        )
+        EmbeddedMicroGRetrieveGmsTokenStartFingerprint.method.addInstruction(
+            0,
+            "invoke-static { }, Lapp/morphe/extension/shared/EmbeddedMicroGAccountVisibility;->logRetrieveGmsTokenStarted()V",
+        )
+        EmbeddedMicroGRetrieveGmsTokenExceptionFingerprint.method.addInstruction(
+            0,
+            "invoke-static { p1 }, Lapp/morphe/extension/shared/EmbeddedMicroGAccountVisibility;->logRetrieveGmsTokenFailure(Ljava/lang/Throwable;)V",
+        )
+        EmbeddedMicroGSaveAccountStartFingerprint.method.addInstruction(
+            0,
+            "invoke-static { }, Lapp/morphe/extension/shared/EmbeddedMicroGAccountVisibility;->logSaveAccountCalled()V",
         )
 
         // The shared GmsCore patch normally targets an installed companion app. In embedded
