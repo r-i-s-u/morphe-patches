@@ -323,12 +323,17 @@ public final class YouTubeAccountSignIn {
         }
 
         Logger.printInfo(() -> "Account web sign-in OAuth token received");
-        if (!startMicroGAccountCreation(activity, token)) {
-            Logger.printInfo(() -> "MicroG is not available for the embedded account web sign-in");
-            Utils.showToastLong(str("morphe_youtube_web_sign_in_error"));
-        }
+        webView.stopLoading();
+        dialog.dismiss(); // Dismissing destroys our WebView in the main process.
 
-        dialog.dismiss();
+        // Start MicroG only after our WebView has released Android WebView's shared data directory.
+        // MicroG's embedded LoginActivity runs in :ui and creates its own WebView.
+        activity.getWindow().getDecorView().post(() -> {
+            if (!startMicroGAccountCreation(activity, token)) {
+                Logger.printInfo(() -> "MicroG is not available for the embedded account web sign-in");
+                Utils.showToastLong(str("morphe_youtube_web_sign_in_error"));
+            }
+        });
     }
 
     @Nullable
