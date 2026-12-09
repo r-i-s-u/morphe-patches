@@ -878,7 +878,8 @@ public class GmsCoreSupportPatch {
     private static String getGmsCoreDownload() {
         //noinspection SwitchStatementWithTooFewBranches
         return switch (getGmsCoreVendorGroupId()) {
-            case "app.rixhu" -> "https://morphe.software/microg";
+            case "app.revanced" -> "https://morphe.software/microg";
+            case "app.rixhu" -> "https://github.com/r-i-s-u/microG/releases";
             default -> getGmsCoreVendorGroupId() + ".android.gms";
         };
     }

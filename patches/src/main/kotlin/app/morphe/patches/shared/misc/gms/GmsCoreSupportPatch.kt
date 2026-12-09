@@ -543,7 +543,7 @@ fun gmsCoreSupportResourcePatch(
 
                 // GmsCore presence detection in extension.
                 application.appendChild("meta-data") {
-                    setAttribute("android:name", "app.rixhu.MICROG_PACKAGE_NAME")
+                    setAttribute("android:name", "$GMS_CORE_VENDOR_GROUP_ID.MICROG_PACKAGE_NAME")
                     setAttribute("android:value", "$GMS_CORE_VENDOR_GROUP_ID.android.gms")
                 }
             }
