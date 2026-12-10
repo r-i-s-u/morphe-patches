@@ -20,6 +20,8 @@ import app.morphe.patcher.patch.resourceXml
 import app.morphe.patcher.xml.XmlElement
 import app.morphe.patcher.string
 import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
+import app.morphe.patcher.extensions.InstructionExtensions.removeInstruction
+import app.morphe.patcher.util.addMethod
 import app.morphe.patcher.util.matchAllMethodIndicesForEach
 import app.morphe.patcher.util.returnEarly
 import app.morphe.patches.all.misc.clone.setOrGetFallbackPackageName
@@ -1254,6 +1256,66 @@ private fun rewriteEmbeddedMicroGPackageTargets(appPackage: String) {
     }
 }
 
+/** Start CheckinService's foreground notification immediately, without optional MicroG notification resources. */
+private fun fixEmbeddedCheckinForegroundService() {
+    val checkinService = mutableClassDefBy("Lorg/microg/gms/checkin/CheckinService;")
+
+    checkinService.addMethod(
+        name = "onCreate",
+        accessFlags = listOf(AccessFlags.PUBLIC),
+        parameters = emptyList(),
+        smali = """
+            invoke-super {p0}, Landroid/app/IntentService;->onCreate()V
+            sget v0, Landroid/os/Build${'$'}VERSION;->SDK_INT:I
+            const/16 v1, 0x1a
+            if-lt v0, v1, :cond_return
+
+            const-string v0, "foreground-service"
+            const-string v1, "Foreground"
+            const/4 v2, 0x3
+            new-instance v3, Landroid/app/NotificationChannel;
+            invoke-direct {v3, v0, v1, v2}, Landroid/app/NotificationChannel;-><init>(Ljava/lang/String;Ljava/lang/CharSequence;I)V
+
+            const-string v1, "notification"
+            invoke-virtual {p0, v1}, Landroid/content/Context;->getSystemService(Ljava/lang/String;)Ljava/lang/Object;
+            move-result-object v1
+            check-cast v1, Landroid/app/NotificationManager;
+            invoke-virtual {v1, v3}, Landroid/app/NotificationManager;->createNotificationChannel(Landroid/app/NotificationChannel;)V
+
+            new-instance v3, Landroid/app/Notification${'$'}Builder;
+            invoke-direct {v3, p0, v0}, Landroid/app/Notification${'$'}Builder;-><init>(Landroid/content/Context;Ljava/lang/String;)V
+            const-string v1, "Google device registration"
+            invoke-virtual {v3, v1}, Landroid/app/Notification${'$'}Builder;->setContentTitle(Ljava/lang/CharSequence;)Landroid/app/Notification${'$'}Builder;
+            move-result-object v3
+            invoke-virtual {v3, v1}, Landroid/app/Notification${'$'}Builder;->setContentText(Ljava/lang/CharSequence;)Landroid/app/Notification${'$'}Builder;
+            move-result-object v3
+            sget v1, Landroid/R${'$'}drawable;->ic_dialog_info:I
+            invoke-virtual {v3, v1}, Landroid/app/Notification${'$'}Builder;->setSmallIcon(I)Landroid/app/Notification${'$'}Builder;
+            move-result-object v3
+            invoke-virtual {v3}, Landroid/app/Notification${'$'}Builder;->build()Landroid/app/Notification;
+            move-result-object v1
+            const/4 v4, 0x1
+            invoke-virtual {p0, v4, v1}, Landroid/app/Service;->startForeground(ILandroid/app/Notification;)V
+
+            :cond_return
+            return-void
+        """,
+    )
+
+    val onHandleIntent = checkinService.methods.first { method ->
+        method.name == "onHandleIntent" && method.parameterTypes == listOf("Landroid/content/Intent;")
+    }
+    val instructions = onHandleIntent.implementation?.instructions.orEmpty()
+    val completeForegroundIndex = instructions.indexOfFirst { instruction ->
+        instruction is ReferenceInstruction &&
+            (instruction.reference as? MethodReference)?.let { reference ->
+                reference.definingClass == "Lorg/microg/gms/common/ForegroundServiceContext;" &&
+                    reference.name == "completeForegroundService"
+            } == true
+    }
+    if (completeForegroundIndex >= 0) onHandleIntent.removeInstruction(completeForegroundIndex)
+}
+
 private fun enableEmbeddedCloudMessaging() {
     // In standalone MicroG this controls two-step verification messages. Embedded GmsCore
     // must not leave cloud-messaging registration and delivery gated on an unset preference.
@@ -1293,6 +1355,7 @@ val embeddedGmsCorePatch = bytecodePatch(
         )
 
         rewriteEmbeddedMicroGPackageTargets(appPackage)
+        fixEmbeddedCheckinForegroundService()
         enableEmbeddedCloudMessaging()
 
         EmbeddedMicroGCloseWebFingerprint.method.addInstruction(
