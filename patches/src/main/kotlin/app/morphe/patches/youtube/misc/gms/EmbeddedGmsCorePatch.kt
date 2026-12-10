@@ -362,7 +362,11 @@ private fun relocateEmbeddedDex(bytes: ByteArray, output: File): ByteArray {
     return output.readBytes()
 }
 
-private fun addEmbeddedRuntimeManifest(accountsAuthority: String, exportAccountsProvider: Boolean) {
+private fun addEmbeddedRuntimeManifest(
+    appPackage: String,
+    accountsAuthority: String,
+    exportAccountsProvider: Boolean,
+) {
     resourceXml("AndroidManifest.xml").use { manifest ->
         val root = manifest.root
         val application = manifest.elements("application").first()
@@ -389,8 +393,8 @@ private fun addEmbeddedRuntimeManifest(accountsAuthority: String, exportAccounts
         addPermission("$MICROG_BASE_PACKAGE_NAME.android.gtalkservice.permission.GTALK_SERVICE", "signature")
         addPermission("$MICROG_BASE_PACKAGE_NAME.gms.STATUS_BROADCAST", "normal")
         addPermission("$GMS_PREFIX.auth.permission.GOOGLE_ACCOUNT_CHANGE", "signature")
-        addPermission("$MORPHE_YOUTUBE_PACKAGE_NAME.permission.READ_SETTINGS", "signature")
-        addPermission("$MORPHE_YOUTUBE_PACKAGE_NAME.permission.WRITE_SETTINGS", "signature")
+        addPermission("$appPackage.permission.READ_SETTINGS", "signature")
+        addPermission("$appPackage.permission.WRITE_SETTINGS", "signature")
         listOf(
             "android.permission.INTERNET",
             "android.permission.ACCESS_NETWORK_STATE",
@@ -694,11 +698,11 @@ private fun addEmbeddedRuntimeManifest(accountsAuthority: String, exportAccounts
         // The merged MicroG manifest still carries its standalone applicationId in this
         // authority. SettingsContract derives it from the host package at runtime, so rewrite
         // the existing provider too, or login's first check-in preference query returns null.
-        settingsProvider.setAttribute("android:authorities", "$MORPHE_YOUTUBE_PACKAGE_NAME.microg.settings")
+        settingsProvider.setAttribute("android:authorities", "$appPackage.microg.settings")
         settingsProvider.setAttribute("android:exported", "true")
         settingsProvider.setAttribute("android:grantUriPermissions", "true")
-        settingsProvider.setAttribute("android:readPermission", "$MORPHE_YOUTUBE_PACKAGE_NAME.permission.READ_SETTINGS")
-        settingsProvider.setAttribute("android:writePermission", "$MORPHE_YOUTUBE_PACKAGE_NAME.permission.WRITE_SETTINGS")
+        settingsProvider.setAttribute("android:readPermission", "$appPackage.permission.READ_SETTINGS")
+        settingsProvider.setAttribute("android:writePermission", "$appPackage.permission.WRITE_SETTINGS")
         fun addProvider(name: String, authority: String, exported: Boolean, grantUriPermissions: Boolean = false, process: String? = null) {
             if (application.elements("provider").any { it.attribute("android:name") == name }) return
             application.appendChild("provider") {
@@ -1210,7 +1214,11 @@ private val embeddedGmsCoreResourcePatch = resourcePatch {
         val appPackage = setOrGetFallbackPackageName(MORPHE_YOUTUBE_PACKAGE_NAME)
         // Keep the embedded account provider inside the host APK.
         val accountsAuthority = embeddedAccountsAuthority(appPackage)
-        addEmbeddedRuntimeManifest(accountsAuthority, exportAccountsProvider = false)
+        addEmbeddedRuntimeManifest(
+            appPackage = appPackage,
+            accountsAuthority = accountsAuthority,
+            exportAccountsProvider = false,
+        )
     }
 }
 
