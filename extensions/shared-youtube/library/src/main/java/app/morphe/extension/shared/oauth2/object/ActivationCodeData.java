@@ -67,10 +67,9 @@ public class ActivationCodeData {
     @NonNull
     @Override
     public String toString() {
+        // Device and user activation codes must never be included in diagnostic logs.
         return "ActivationCodeData{"
-                + "deviceCode='" + deviceCode + '\''
-                + ", userCode='" + userCode + '\''
-                + ", expiresIn=" + expiresIn
+                + "expiresIn=" + expiresIn
                 + ", interval=" + interval
                 + ", verificationUrl='" + verificationUrl + '\''
                 + '}';

@@ -378,9 +378,16 @@ public class GmsCoreSupportPatch {
     }
 
     /**
+     * @return The Android account type of MicroG of this patched app.
+     */
+    public static String getMicroGAccountType() {
+        return getGmsCoreVendorGroupId();
+    }
+
+    /**
      * @return Every package name that can hold a MicroG install, without duplicates.
      */
-    private static String[] getMicroGPackageNames() {
+    public static String[] getMicroGPackageNames() {
         List<String> packageNames = new ArrayList<>();
         addPackageName(packageNames, GMS_CORE_PACKAGE_NAME);
         for (String packageName : CONFLICTING_GMS_PACKAGE_NAMES) {
@@ -872,12 +879,13 @@ public class GmsCoreSupportPatch {
         //noinspection SwitchStatementWithTooFewBranches
         return switch (getGmsCoreVendorGroupId()) {
             case "app.revanced" -> "https://morphe.software/microg";
+            case "app.rixhu" -> "https://github.com/r-i-s-u/microG/releases";
             default -> getGmsCoreVendorGroupId() + ".android.gms";
         };
     }
 
     @SuppressWarnings("SameReturnValue")
     private static String getGmsCoreVendorGroupId() {
-        return "app.revanced"; // Modified during patching.
+        return "app.rixhu"; // Modified during patching.
     }
 }
