@@ -5,6 +5,7 @@
 package app.morphe.patches.youtube.misc.gms
 
 import app.morphe.patcher.Fingerprint
+import app.morphe.patcher.methodCall
 import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
 import app.morphe.patcher.patch.PatchException
@@ -56,6 +57,7 @@ import com.android.tools.smali.dexlib2.iface.instruction.Instruction
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.RegisterRangeInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
+import com.android.tools.smali.dexlib2.iface.reference.FieldReference
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 import com.android.tools.smali.dexlib2.iface.reference.StringReference
 import com.android.tools.smali.dexlib2.immutable.reference.ImmutableMethodReference
@@ -1210,6 +1212,50 @@ private val embeddedGmsCoreResourcePatch = resourcePatch {
     }
 }
 
+private fun rewriteEmbeddedMicroGPackageTargets(appPackage: String) {
+    // With MicroG embedded in this app, package targets for MicroG services and broadcasts
+    // must not route to a separate app.rixhu.android.gms package. Only rewrite calls
+    // currently targeting logical MicroG; leave Google auth identity and all other intents alone.
+    methodCall(
+        smali = "Landroid/content/Intent;->setPackage(Ljava/lang/String;)Landroid/content/Intent;",
+    ).matchAllMethodIndicesForEach(requireMatches = false) { setPackageIndex ->
+        val instruction = getInstruction<FiveRegisterInstruction>(setPackageIndex)
+        val packageNameRegister = instruction.registerD
+
+        val matchingSourceIndex = (setPackageIndex - 1 downTo 0).firstOrNull { sourceIndex ->
+            val source = getInstruction<Instruction>(sourceIndex)
+            if ((source as? OneRegisterInstruction)?.registerA != packageNameRegister) return@firstOrNull false
+
+            val reference = (source as? ReferenceInstruction)?.reference
+            when (reference) {
+                is FieldReference ->
+                    reference.definingClass == "Lorg/microg/gms/common/Constants;" &&
+                        reference.name == "GMS_PACKAGE_NAME" &&
+                        reference.type == "Ljava/lang/String;"
+                is StringReference -> reference.string == GMS_PREFIX
+                else -> false
+            }
+        } ?: return@matchAllMethodIndicesForEach
+
+        replaceInstruction(
+            matchingSourceIndex,
+            "const-string v$packageNameRegister, \"$appPackage\"",
+        )
+    }
+}
+
+private fun enableEmbeddedCloudMessaging() {
+    // In standalone MicroG this controls two-step verification messages. Embedded GmsCore
+    // must not leave cloud-messaging registration and delivery gated on an unset preference.
+    val authPrefs = mutableClassDefBy("Lorg/microg/gms/auth/AuthPrefs;")
+    val shouldReceiveTwoStepVerification = authPrefs.methods.firstOrNull { method ->
+        method.name == "shouldReceiveTwoStepVerification" &&
+            method.parameterTypes == listOf("Landroid/content/Context;") &&
+            method.returnType == "Z"
+    } ?: throw PatchException("MicroG AuthPrefs.shouldReceiveTwoStepVerification was not found")
+    shouldReceiveTwoStepVerification.returnEarly(true)
+}
+
 @Suppress("unused")
 val embeddedGmsCorePatch = bytecodePatch(
     name = "Embedded GmsCore",
@@ -1235,6 +1281,9 @@ val embeddedGmsCorePatch = bytecodePatch(
             0,
             "invoke-static { p0 }, Lapp/morphe/extension/shared/patches/CrashLogPatch;->setUncaughtExceptionHandler(Landroid/app/Activity;)V",
         )
+
+        rewriteEmbeddedMicroGPackageTargets(appPackage)
+        enableEmbeddedCloudMessaging()
 
         EmbeddedMicroGCloseWebFingerprint.method.addInstruction(
             0,
