@@ -20,6 +20,8 @@ import app.morphe.patcher.patch.resourceXml
 import app.morphe.patcher.xml.XmlElement
 import app.morphe.patcher.string
 import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
+import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
+import app.morphe.patcher.extensions.InstructionExtensions.removeInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.removeInstruction
 import app.morphe.patcher.util.addMethod
 import app.morphe.patcher.util.matchAllMethodIndicesForEach
@@ -134,30 +136,6 @@ private fun findArsclibPackage(tableBlock: Any, packageName: String): Any {
         if (invokeArsclib(candidate, "getName") == packageName) return candidate
     }
     throw PatchException("Embedded MicroG resource table package $packageName is missing")
-}
-
-/** Give MicroG's Material alert-dialog overlay the Material 3 attributes its layouts require. */
-private fun fixEmbeddedMicroGAlertDialogTheme(tableBlock: Any) {
-    val microGPackage = findArsclibPackage(tableBlock, GMS_PREFIX)
-    val dialogTheme = invokeArsclib(
-        microGPackage,
-        "getResource",
-        "style",
-        "Theme.Component.Material.AlertDialog",
-    ) ?: throw PatchException("Embedded MicroG Material alert dialog theme is missing")
-    val material3AlertTheme = invokeArsclib(
-        microGPackage,
-        "getResource",
-        "style",
-        "Theme.Material3.DayNight.Dialog.Alert",
-    ) ?: throw PatchException("Embedded MicroG Material 3 alert dialog theme is missing")
-    val parentId = invokeArsclib(material3AlertTheme, "getResourceId") as Int
-    val entries = invokeArsclib(dialogTheme, "iterator") as Iterator<*>
-    while (entries.hasNext()) {
-        val entry = entries.next() ?: continue
-        val styleEntry = invokeArsclib(entry, "getResTableMapEntry") ?: continue
-        invokeArsclib(styleEntry, "setParentId", parentId)
-    }
 }
 
 /** Rewrite a string resource that names a dependency class before resources are merged. */
@@ -1159,7 +1137,6 @@ private fun addMicroGResourcesToHostPackageTable() {
         if (alreadyContainsMicroG) {
             throw PatchException("The patched APK already contains the MicroG resource package $GMS_PREFIX")
         }
-        fixEmbeddedMicroGAlertDialogTheme(microGTableBlock)
         invokeArsclib(inputTableBlock, "merge", microGTableBlock, false)
         invokeArsclib(inputTableBlock, "refresh")
         findArsclibPackage(inputTableBlock, GMS_PREFIX)
@@ -1257,6 +1234,54 @@ private fun rewriteEmbeddedMicroGPackageTargets(appPackage: String) {
 }
 
 /** Start CheckinService's foreground notification immediately, without optional MicroG notification resources. */
+private fun relocateEmbeddedMicroGPreferencesToMicroGCategory() {
+    fun find(element: XmlElement, key: String): XmlElement? {
+        if (element.attribute("android:key") == key) return element
+        return element.children.firstNotNullOfOrNull { find(it, key) }
+    }
+
+    val keysToMove = listOf("microg_settings", "morphe_gms_core_battery_optimization_dialog")
+
+    listOf(
+        "res/xml/morphe_prefs.xml",
+        "res/xml/morphe_prefs_icons.xml",
+        "res/xml/morphe_prefs_icons_bold.xml",
+    ).forEach { path ->
+        resourceXml(path).use { preferences ->
+            val root = preferences.elements("PreferenceScreen").first()
+            val targetScreen = find(root, "morphe_advanced_screen") ?: return@forEach
+            val preferencesToMove: List<XmlElement> = keysToMove.mapNotNull { key -> find(root, key) }
+            preferencesToMove.forEach { it.remove() }
+
+            val microGCategory: XmlElement = targetScreen.children("PreferenceCategory").firstOrNull {
+                it.attribute("android:key") == "microg"
+            } ?: targetScreen.appendChild("PreferenceCategory") {
+                setAttribute("android:key", "microg")
+                setAttribute("android:title", "@string/microg_settings_title")
+            }
+
+            preferencesToMove.forEach { microGCategory.appendCopy(it) }
+        }
+    }
+}
+
+private fun trimEmbeddedAccountsMoreOptions() {
+    val accountsFragment = mutableClassDefBy("Lorg/microg/gms/ui/AccountsFragment;")
+    val onCreateOptionsMenu = accountsFragment.methods.first { method ->
+        method.name == "onCreateOptionsMenu" &&
+            method.parameterTypes == listOf("Landroid/view/Menu;", "Landroid/view/MenuInflater;")
+    }
+    val instructionCount = onCreateOptionsMenu.implementation?.instructions?.count() ?: return
+    onCreateOptionsMenu.removeInstructions(0, instructionCount)
+    onCreateOptionsMenu.addInstructions(
+        0,
+        """
+            invoke-super {p0, p1, p2}, Landroidx/fragment/app/h0;->onCreateOptionsMenu(Landroid/view/Menu;Landroid/view/MenuInflater;)V
+            return-void
+        """,
+    )
+}
+
 private fun fixEmbeddedCheckinForegroundService() {
     val checkinService = mutableClassDefBy("Lorg/microg/gms/checkin/CheckinService;")
 
@@ -1355,6 +1380,8 @@ val embeddedGmsCorePatch = bytecodePatch(
         )
 
         rewriteEmbeddedMicroGPackageTargets(appPackage)
+        relocateEmbeddedMicroGPreferencesToMicroGCategory()
+        trimEmbeddedAccountsMoreOptions()
         fixEmbeddedCheckinForegroundService()
         enableEmbeddedCloudMessaging()
 
