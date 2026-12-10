@@ -392,6 +392,7 @@ private fun addEmbeddedRuntimeManifest(
             "android.permission.POST_NOTIFICATIONS",
             "android.permission.ACCESS_WIFI_STATE",
             "android.permission.FOREGROUND_SERVICE",
+            "android.permission.FOREGROUND_SERVICE_DATA_SYNC",
             "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
             "android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS",
             "$MICROG_BASE_PACKAGE_NAME.android.gtalkservice.permission.GTALK_SERVICE",
@@ -436,6 +437,8 @@ private fun addEmbeddedRuntimeManifest(
         }
 
         addService("org.microg.gms.checkin.CheckinService", true, action = "$GMS_PREFIX.checkin.BIND_TO_SERVICE")
+        application.elements("service").first { it.attribute("android:name") == "org.microg.gms.checkin.CheckinService" }
+            .setAttribute("android:foregroundServiceType", "dataSync")
         addService("org.microg.gms.gcm.PushRegisterService", true, ":persistent")
         application.elements("service").first { it.attribute("android:name") == "org.microg.gms.gcm.PushRegisterService" }
             .appendChild("intent-filter") {
