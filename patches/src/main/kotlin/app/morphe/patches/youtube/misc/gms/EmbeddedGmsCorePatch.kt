@@ -29,8 +29,13 @@ import app.morphe.patcher.util.returnEarly
 import app.morphe.patches.all.misc.clone.setOrGetFallbackPackageName
 import app.morphe.patches.shared.misc.gms.EXTENSION_CLASS as GMS_SUPPORT_EXTENSION_CLASS
 import app.morphe.patches.shared.misc.gms.GMS_CORE_VENDOR_GROUP_ID
+import app.morphe.patches.shared.misc.settings.preference.BasePreference
+import app.morphe.patches.shared.misc.settings.preference.IntentPreference
+import app.morphe.patches.shared.misc.settings.preference.PreferenceCategory
+import app.morphe.patches.shared.misc.settings.preference.PreferenceScreenPreference
 import app.morphe.patches.youtube.misc.gms.Constants.MORPHE_YOUTUBE_PACKAGE_NAME
 import app.morphe.patches.youtube.misc.extension.sharedExtensionPatch
+import app.morphe.patches.youtube.misc.settings.PreferenceScreen
 import app.morphe.patches.youtube.shared.Constants.COMPATIBILITY_YOUTUBE
 import app.morphe.util.inputStreamFromBundledResource
 import java.io.ByteArrayInputStream
@@ -1236,36 +1241,28 @@ private fun rewriteEmbeddedMicroGPackageTargets(appPackage: String) {
     }
 }
 
-/** Start CheckinService's foreground notification immediately, without optional MicroG notification resources. */
-private fun relocateEmbeddedMicroGPreferencesToMicroGCategory() {
-    fun find(element: XmlElement, key: String): XmlElement? {
-        if (element.attribute("android:key") == key) return element
-        return element.children.firstNotNullOfOrNull { find(it, key) }
-    }
-
+/** Move embedded MicroG preferences into a dedicated `microg` category. */
+private fun relocateEmbeddedMicroGPreferencesToMicroGCategory(appPackage: String) {
     val keysToMove = listOf("microg_settings", "morphe_gms_core_battery_optimization_dialog")
+    val screen = PreferenceScreen.MISC
+    val preferencesToMove: List<BasePreference> = screen.preferences.filter { it.key in keysToMove }
+    screen.preferences.removeAll(preferencesToMove.toSet())
 
-    listOf(
-        "res/xml/morphe_prefs.xml",
-        "res/xml/morphe_prefs_icons.xml",
-        "res/xml/morphe_prefs_icons_bold.xml",
-    ).forEach { path ->
-        resourceXml(path).use { preferences ->
-            val root = preferences.elements("PreferenceScreen").first()
-            val targetScreen = find(root, "morphe_advanced_screen") ?: return@forEach
-            val preferencesToMove: List<XmlElement> = keysToMove.mapNotNull { key -> find(root, key) }
-            preferencesToMove.forEach { it.remove() }
-
-            val microGCategory: XmlElement = targetScreen.children("PreferenceCategory").firstOrNull {
-                it.attribute("android:key") == "microg"
-            } ?: targetScreen.appendChild("PreferenceCategory") {
-                setAttribute("android:key", "microg")
-                setAttribute("android:title", "@string/microg_settings_title")
-            }
-
-            preferencesToMove.forEach { microGCategory.appendCopy(it) }
-        }
-    }
+    val microGSettings = IntentPreference(
+        key = "microg_settings",
+        titleKey = "microg_settings_title",
+        summaryKey = "microg_settings_summary",
+        intent = IntentPreference.Intent("", "org.microg.gms.ui.SettingsActivity") { appPackage },
+    )
+    val movedPreferences = listOf(microGSettings) + preferencesToMove.filter { it.key != "microg_settings" }
+    val microGCategory = PreferenceCategory(
+        key = "microg",
+        titleKey = "microg_settings_title",
+        sorting = PreferenceScreenPreference.Sorting.UNSORTED,
+        tag = "PreferenceCategory",
+        preferences = movedPreferences.toSet(),
+    )
+    screen.preferences += microGCategory
 }
 
 private fun trimEmbeddedAccountsMoreOptions() {
@@ -1285,6 +1282,7 @@ private fun trimEmbeddedAccountsMoreOptions() {
     )
 }
 
+/** Start CheckinService's foreground notification immediately, without optional MicroG notification resources. */
 private fun fixEmbeddedCheckinForegroundService() {
     val checkinService = mutableClassDefBy("Lorg/microg/gms/checkin/CheckinService;")
 
@@ -1383,7 +1381,7 @@ val embeddedGmsCorePatch = bytecodePatch(
         )
 
         rewriteEmbeddedMicroGPackageTargets(appPackage)
-        relocateEmbeddedMicroGPreferencesToMicroGCategory()
+        relocateEmbeddedMicroGPreferencesToMicroGCategory(appPackage)
         trimEmbeddedAccountsMoreOptions()
         fixEmbeddedCheckinForegroundService()
         enableEmbeddedCloudMessaging()
