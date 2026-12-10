@@ -15,7 +15,6 @@ import android.accounts.Account;
 import android.accounts.AccountManager;
 import android.annotation.SuppressLint;
 import android.app.Activity;
-import android.app.ActivityOptions;
 import android.app.Dialog;
 import android.content.Context;
 import android.content.ContextWrapper;
@@ -39,7 +38,6 @@ import androidx.annotation.Nullable;
 
 import org.json.JSONArray;
 
-import java.lang.reflect.Method;
 import java.util.Locale;
 
 import app.morphe.extension.shared.Logger;
@@ -366,49 +364,44 @@ public final class YouTubeAccountSignIn {
     }
 
     private static boolean startMicroGAccountCreation(Activity activity, String token) {
-        Bundle launchBehindOptions = createLaunchBehindOptions();
-        java.util.List<String> packageNames = new java.util.ArrayList<>();
-        // Embedded GmsCore registers MicroG inside patched YouTube, not in a separate app.
-        if (activity.getPackageName() != null) packageNames.add(activity.getPackageName());
-        for (String packageName : GmsCoreSupportPatch.getMicroGPackageNames()) {
-            if (packageName != null && !packageNames.contains(packageName)) packageNames.add(packageName);
-        }
+        Bundle accountOptions = new Bundle();
+        accountOptions.putString(MICRO_G_TOKEN_EXTRA, token);
 
-        for (String packageName : packageNames) {
-            Intent intent = new Intent();
-            intent.setClassName(packageName, MICRO_G_LOGIN_ACTIVITY);
-            intent.putExtra(MICRO_G_TOKEN_EXTRA, token);
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION);
-            try {
-                Logger.printInfo(() -> "Launching embedded MicroG LoginActivity in " + packageName);
-                if (launchBehindOptions != null) {
-                    activity.startActivity(intent, launchBehindOptions);
-                } else {
-                    activity.startActivity(intent);
-                }
-                Logger.printDebug(() -> "Handed the account sign-in to " + packageName);
-                return true;
-            } catch (RuntimeException ex) {
-                Logger.printException(() -> "Could not launch embedded MicroG LoginActivity in " + packageName, ex);
-            }
-        }
-        return false;
-    }
-
-    /**
-     * MicroG's activity turns the OAuth token into the Android account without showing any UI in
-     * this flow. Launching the task behind YouTube keeps MicroG's own window out of sight while
-     * that happens, so only the in-app web sign-in is visible.
-     */
-    @Nullable
-    private static Bundle createLaunchBehindOptions() {
         try {
-            Method method = ActivityOptions.class.getMethod("makeTaskLaunchBehind");
-            ActivityOptions options = (ActivityOptions) method.invoke(null);
-            return options == null ? null : options.toBundle();
-        } catch (Throwable throwable) {
-            Logger.printInfo(() -> "Launching the account creation in the background is not available");
-            return null;
+            AccountManager accountManager = AccountManager.get(activity);
+            String accountType = GmsCoreSupportPatch.getMicroGAccountType();
+            Logger.printInfo(() -> "Starting embedded MicroG addAccount for account type " + accountType);
+            accountManager.addAccount(
+                    accountType,
+                    null,
+                    null,
+                    accountOptions,
+                    activity,
+                    accountManagerFuture -> {
+                        try {
+                            Bundle result = accountManagerFuture.getResult();
+                            boolean hasAccountName = result != null
+                                    && result.containsKey(AccountManager.KEY_ACCOUNT_NAME);
+                            boolean hasAccountType = result != null
+                                    && result.containsKey(AccountManager.KEY_ACCOUNT_TYPE);
+                            boolean hasIntent = result != null
+                                    && result.containsKey(AccountManager.KEY_INTENT);
+                            int errorCode = result == null ? -1 : result.getInt(AccountManager.KEY_ERROR_CODE, 0);
+                            Logger.printInfo(() -> "Embedded MicroG addAccount callback"
+                                    + " accountName=" + hasAccountName
+                                    + ", accountType=" + hasAccountType
+                                    + ", intent=" + hasIntent
+                                    + ", errorCode=" + errorCode);
+                        } catch (Exception exception) {
+                            Logger.printException(() -> "Embedded MicroG addAccount callback failed", exception);
+                        }
+                    },
+                    null
+            );
+            return true;
+        } catch (RuntimeException exception) {
+            Logger.printException(() -> "Could not start embedded MicroG addAccount", exception);
+            return false;
         }
     }
 
