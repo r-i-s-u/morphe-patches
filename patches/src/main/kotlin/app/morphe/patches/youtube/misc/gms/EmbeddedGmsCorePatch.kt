@@ -362,7 +362,7 @@ private fun relocateEmbeddedDex(bytes: ByteArray, output: File): ByteArray {
     return output.readBytes()
 }
 
-private fun addEmbeddedRuntimeManifest() {
+private fun addEmbeddedRuntimeManifest(accountsAuthority: String, exportAccountsProvider: Boolean) {
     resourceXml("AndroidManifest.xml").use { manifest ->
         val root = manifest.root
         val application = manifest.elements("application").first()
@@ -838,8 +838,8 @@ private fun addEmbeddedRuntimeManifest() {
         if (application.elements("provider").none { it.attribute("android:name") == "org.microg.gms.auth.AccountContentProvider" }) {
             application.appendChild("provider") {
                 setAttribute("android:name", "org.microg.gms.auth.AccountContentProvider")
-                setAttribute("android:authorities", "$GMS_PREFIX.auth.accounts")
-                setAttribute("android:exported", "true")
+                setAttribute("android:authorities", accountsAuthority)
+                setAttribute("android:exported", exportAccountsProvider.toString())
             }
         }
         addActivity(
@@ -1207,8 +1207,10 @@ private val embeddedGmsCoreResourcePatch = resourcePatch {
     execute {
         addMicroGResourcesToHostPackageTable()
 
-        setOrGetFallbackPackageName(MORPHE_YOUTUBE_PACKAGE_NAME)
-        addEmbeddedRuntimeManifest()
+        val appPackage = setOrGetFallbackPackageName(MORPHE_YOUTUBE_PACKAGE_NAME)
+        // Keep the embedded account provider inside the host APK.
+        val accountsAuthority = embeddedAccountsAuthority(appPackage)
+        addEmbeddedRuntimeManifest(accountsAuthority, exportAccountsProvider = false)
     }
 }
 
@@ -1350,6 +1352,9 @@ val embeddedGmsCorePatch = bytecodePatch(
         }
 
         // Redirect explicit package-scoped GMS intents in embedded MicroG DEX to the host.
+        repairEmbeddedAccounts(appPackage, MICROG_BASE_PACKAGE_NAME)
+
+        // Redirect explicit package-scoped GMS intents to the host package that contains the runtime.
         val gmsCorePackage = "$GMS_CORE_VENDOR_GROUP_ID.android.gms"
         string(gmsCorePackage).matchAllMethodIndicesForEach(requireMatches = false) { index ->
             val register = getInstruction<OneRegisterInstruction>(index).registerA
