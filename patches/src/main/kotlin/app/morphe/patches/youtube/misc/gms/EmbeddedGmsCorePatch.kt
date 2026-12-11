@@ -1814,6 +1814,10 @@ private fun enableEmbeddedCloudMessaging() {
         method.name == "isEnabled" && method.parameters.isEmpty() && method.returnType == "Z"
     } ?: throw PatchException("MicroG GcmPrefs.isEnabled was not found")
     isEnabled.returnEarly(true)
+
+    gcmPrefs.methods.filter { method ->
+        method.name == "isEnabledFor" && method.returnType == "Z"
+    }.forEach { it.returnEarly(true) }
 }
 
 @Suppress("unused")
