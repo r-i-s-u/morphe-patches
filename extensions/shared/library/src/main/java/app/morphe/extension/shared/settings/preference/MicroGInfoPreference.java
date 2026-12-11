@@ -97,7 +97,8 @@ public class MicroGInfoPreference extends Preference {
     }
 
     private static String pushStatus(Context context) {
-        boolean enabled = MicroGSettingsBridge.getBoolean(context, "gcm_enable_mcs_service", false);
+        // Embedded GmsCore keeps GCM enabled by default.
+        boolean enabled = MicroGSettingsBridge.getBoolean(context, "gcm_enable_mcs_service", true);
         if (!enabled) return resource(context, "gcm_network_state_disconnected", "Disconnected");
 
         try {

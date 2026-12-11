@@ -1808,6 +1808,12 @@ private fun enableEmbeddedCloudMessaging() {
             method.returnType == "Z"
     } ?: throw PatchException("MicroG AuthPrefs.shouldReceiveTwoStepVerification was not found")
     shouldReceiveTwoStepVerification.returnEarly(true)
+
+    val gcmPrefs = mutableClassDefBy("Lorg/microg/gms/gcm/GcmPrefs;")
+    val isEnabled = gcmPrefs.methods.firstOrNull { method ->
+        method.name == "isEnabled" && method.parameters.isEmpty() && method.returnType == "Z"
+    } ?: throw PatchException("MicroG GcmPrefs.isEnabled was not found")
+    isEnabled.returnEarly(true)
 }
 
 @Suppress("unused")
