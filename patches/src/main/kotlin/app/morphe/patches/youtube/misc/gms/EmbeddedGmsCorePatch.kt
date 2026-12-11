@@ -317,6 +317,34 @@ private fun mergeEmbeddedActivities(application: XmlElement) {
 private fun remapEmbeddedResourceId(value: Int): Int =
     if ((value ushr 16) == 0x7f80) (0x80 shl 24) or (0x09 shl 16) or (value and 0xffff) else value
 
+/**
+ * Compiled XML resources (layouts/drawables/menus/etc.) in the embedded bundle also carry the
+ * pre-merge 0x7f80xxxx IDs. Remap them to 0x8009xxxx so inflated views resolve to the merged table.
+ */
+private fun remapEmbeddedBinaryResourceIds(bytes: ByteArray): ByteArray {
+    val out = bytes.copyOf()
+    var i = 0
+    var changed = false
+    while (i <= out.size - 4) {
+        val v = (out[i].toInt() and 0xff) or
+            ((out[i + 1].toInt() and 0xff) shl 8) or
+            ((out[i + 2].toInt() and 0xff) shl 16) or
+            ((out[i + 3].toInt() and 0xff) shl 24)
+        if ((v ushr 16) == 0x7f80) {
+            val remapped = (0x80 shl 24) or (0x09 shl 16) or (v and 0xffff)
+            out[i] = (remapped and 0xff).toByte()
+            out[i + 1] = ((remapped ushr 8) and 0xff).toByte()
+            out[i + 2] = ((remapped ushr 16) and 0xff).toByte()
+            out[i + 3] = ((remapped ushr 24) and 0xff).toByte()
+            changed = true
+            i += 4
+        } else {
+            i += 1
+        }
+    }
+    return if (changed) out else bytes
+}
+
 private fun remapEmbeddedResourceValue(value: EncodedValue): EncodedValue = when (value) {
     is IntEncodedValue -> {
         val remapped = remapEmbeddedResourceId(value.value)
@@ -1143,7 +1171,7 @@ private fun addMicroGResourcesToHostPackageTable() {
                                 // AAPT2 resource archives use flattened names such as res/-1.xml,
                                 // so checking for res/layout misses dependency layouts entirely.
                                 if (entry.name.startsWith("res/") && entry.name.endsWith(".xml")) {
-                                    rewriteEmbeddedToolbarLayout(bytes)
+                                    remapEmbeddedBinaryResourceIds(rewriteEmbeddedToolbarLayout(bytes))
                                 } else bytes
                             )
                         }
