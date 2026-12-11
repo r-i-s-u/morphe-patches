@@ -675,92 +675,6 @@ private fun addEmbeddedRuntimeManifest(
         addReceiver("org.microg.gms.auth.gcm.GcmReceiver", false, ":persistent", "app.rixhu.gms.gcm.MESSAGE_RECEIVE", "app.rixhu.gms.gcm.NOTIFY_COMPLETE")
         addService("org.microg.gms.auth.gcm.GcmReceiverService", false, ":persistent")
 
-        if (application.elements("activity").none { it.attribute("android:name") == "org.microg.gms.ui.MainSettingsActivity" }) {
-            application.appendChild("activity") {
-                setAttribute("android:name", "org.microg.gms.ui.MainSettingsActivity")
-                setAttribute("android:exported", "true")
-                setAttribute("android:theme", "@style/Theme.App")
-                setAttribute("android:taskAffinity", "org.microg.gms.settings")
-                setAttribute("android:process", ":ui")
-                appendChild("intent-filter") {
-                    appendChild("action") { setAttribute("android:name", "android.intent.action.VIEW") }
-                    appendChild("category") { setAttribute("android:name", "android.intent.category.DEFAULT") }
-                    appendChild("data") { setAttribute("android:scheme", "x-gms-settings") }
-                }
-                appendChild("intent-filter") {
-                    appendChild("action") { setAttribute("android:name", "android.intent.action.MAIN") }
-                    appendChild("category") { setAttribute("android:name", "android.intent.category.DEFAULT") }
-                    appendChild("category") { setAttribute("android:name", "android.intent.category.INFO") }
-                }
-                appendChild("intent-filter") {
-                    appendChild("action") { setAttribute("android:name", "android.intent.action.APPLICATION_PREFERENCES") }
-                    appendChild("action") { setAttribute("android:name", "$MICROG_BASE_PACKAGE_NAME.gms.settings.CHECKIN_SETTINGS") }
-                    appendChild("action") { setAttribute("android:name", "$MICROG_BASE_PACKAGE_NAME.gms.settings.GCM_SETTINGS") }
-                    appendChild("action") { setAttribute("android:name", "$MICROG_BASE_PACKAGE_NAME.gms.settings.MICROG_APP_GCM_SETTINGS") }
-                    appendChild("action") { setAttribute("android:name", "$GMS_PREFIX.settings.EXPOSURE_NOTIFICATION_SETTINGS") }
-                    appendChild("action") { setAttribute("android:name", "$GMS_PREFIX.settings.ADM_SETTINGS") }
-                    appendChild("category") { setAttribute("android:name", "android.intent.category.DEFAULT") }
-                }
-            }
-        }
-        // The embedded source manifest already declares this activity without an activity
-        // theme. Since its application now belongs to YouTube, it would otherwise inherit
-        // YouTube's theme instead of MicroG's UI theme.
-        application.elements("activity")
-            .first { it.attribute("android:name") == "org.microg.gms.ui.MainSettingsActivity" }
-            .apply {
-                setAttribute("android:theme", "@style/Theme.App")
-                setAttribute("android:process", ":ui")
-                val settingsActions = listOf(
-                    "$MICROG_BASE_PACKAGE_NAME.gms.settings.CHECKIN_SETTINGS",
-                    "$MICROG_BASE_PACKAGE_NAME.gms.settings.GCM_SETTINGS",
-                    "$MICROG_BASE_PACKAGE_NAME.gms.settings.MICROG_APP_GCM_SETTINGS",
-                    "$GMS_PREFIX.settings.EXPOSURE_NOTIFICATION_SETTINGS",
-                    "$GMS_PREFIX.settings.ADM_SETTINGS",
-                )
-                val existingActions = elements("intent-filter")
-                    .flatMap { it.elements("action") }
-                    .mapNotNull { it.attribute("android:name") }
-                    .toSet()
-                val missingActions = settingsActions.filterNot(existingActions::contains)
-                if (missingActions.isNotEmpty()) {
-                    appendChild("intent-filter") {
-                        missingActions.forEach { actionName ->
-                            appendChild("action") { setAttribute("android:name", actionName) }
-                        }
-                        appendChild("category") { setAttribute("android:name", "android.intent.category.DEFAULT") }
-                    }
-                }
-            }
-        val settingsAlias = application.elements("activity-alias")
-            .firstOrNull { it.attribute("android:name") == "org.microg.gms.ui.SettingsActivity" }
-            ?: application.appendChild("activity-alias") {
-                setAttribute("android:name", "org.microg.gms.ui.SettingsActivity")
-                appendChild("intent-filter") {
-                    appendChild("action") { setAttribute("android:name", "android.intent.action.APPLICATION_PREFERENCES") }
-                    appendChild("action") { setAttribute("android:name", "android.intent.action.MAIN") }
-                    appendChild("category") { setAttribute("android:name", "android.intent.category.DEFAULT") }
-                    appendChild("category") { setAttribute("android:name", "android.intent.category.INFO") }
-                }
-            }
-        settingsAlias.apply {
-            // The shared settings preference explicitly targets this upstream MicroG alias.
-            // Normalize an existing embedded declaration too, instead of only adding an alias
-            // when absent; source manifests can already contain a stale target or export flag.
-            setAttribute("android:targetActivity", "org.microg.gms.ui.MainSettingsActivity")
-            setAttribute("android:exported", "true")
-            setAttribute("android:theme", "@style/Theme.App")
-            setAttribute("android:process", ":ui")
-            setAttribute("android:taskAffinity", "org.microg.gms.settings")
-        }
-        if (application.elements("activity-alias").none { it.attribute("android:name") == "com.google.android.gms.app.settings.GoogleSettingsLink" }) {
-            application.appendChild("activity-alias") {
-                setAttribute("android:name", "com.google.android.gms.app.settings.GoogleSettingsLink")
-                setAttribute("android:targetActivity", "org.microg.gms.ui.MainSettingsActivity")
-                setAttribute("android:exported", "true")
-            }
-        }
-
         if (application.elements("provider").none { it.attribute("android:name") == "org.microg.gms.gservices.GServicesProvider" }) {
             application.appendChild("provider") {
                 setAttribute("android:name", "org.microg.gms.gservices.GServicesProvider")
@@ -1906,17 +1820,6 @@ val embeddedGmsCorePatch = bytecodePatch(
             )
         }
 
-        // MicroG settings run in their own :ui process, so YouTube's normal crash reporter is
-        // not installed there. Install it at the beginning of the settings activity so startup
-        // crashes are saved as the same shareable crash_*.txt report as host-process crashes.
-        val settingsActivity = mutableClassDefBy("Lorg/microg/gms/ui/MainSettingsActivity;")
-        val settingsOnCreate = settingsActivity.methods.firstOrNull {
-            it.name == "onCreate" && it.parameterTypes == listOf("Landroid/os/Bundle;")
-        } ?: throw PatchException("MicroG MainSettingsActivity.onCreate(Bundle) was not found")
-        settingsOnCreate.addInstruction(
-            0,
-            "invoke-static { p0 }, Lapp/morphe/extension/shared/patches/CrashLogPatch;->setUncaughtExceptionHandler(Landroid/app/Activity;)V"
-        )
 
         // MicroG filters hidden accounts before returning the account list. Restore
         // YouTube-only visibility immediately before that query executes.
