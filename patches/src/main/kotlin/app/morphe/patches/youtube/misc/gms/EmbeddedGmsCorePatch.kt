@@ -1652,17 +1652,11 @@ private fun microGGcmScreen() = MicroGScreenPreference(
         ),
         MicroGCategory("prefcat_push_status", "prefcat_details"),
         MicroGInfoPreference("pref_push_status", "pref_info_status", "pref_gcm_enable_mcs_summary"),
-        MicroGScreenPreference(
-            key = "pref_gcm_advanced",
-            titleKey = "prefcat_advanced",
-            preferences = linkedSetOf(
-                MicroGCategory("prefcat_networks", "prefcat_push_networks_title"),
-                MicroGListPreference("gcm_network_wifi", "network_type_wifi", "gcm_network_config_names", "gcm_network_config_values"),
-                MicroGListPreference("gcm_network_mobile", "network_type_mobile", "gcm_network_config_names", "gcm_network_config_values"),
-                MicroGListPreference("gcm_network_roaming", "network_type_roaming", "gcm_network_config_names", "gcm_network_config_values"),
-                MicroGListPreference("gcm_network_other", "network_type_other", "gcm_network_config_names", "gcm_network_config_values"),
-            ),
-        ),
+        MicroGCategory("prefcat_networks", "prefcat_push_networks_title"),
+        MicroGListPreference("gcm_network_wifi", "network_type_wifi", "gcm_network_config_names", "gcm_network_config_values"),
+        MicroGListPreference("gcm_network_mobile", "network_type_mobile", "gcm_network_config_names", "gcm_network_config_values"),
+        MicroGListPreference("gcm_network_roaming", "network_type_roaming", "gcm_network_config_names", "gcm_network_config_values"),
+        MicroGListPreference("gcm_network_other", "network_type_other", "gcm_network_config_names", "gcm_network_config_values"),
     ),
 )
 
