@@ -1103,8 +1103,10 @@ private fun addMicroGResourcesToHostPackageTable() {
             }
         }
         val microGPackage = findArsclibPackage(tableBlock, GMS_PREFIX)
-        // Merge embedded MicroG resources into the host package; resource references stay local.
-        invokeArsclib(microGPackage, "setName", appPackage)
+        // Keep the embedded package name distinct from the host app package. Both packages share
+        // the same APK; giving them the same name makes resource-package resolution ambiguous on
+        // Android, which can prevent 0x80 theme/style resources from being applied at runtime.
+        invokeArsclib(microGPackage, "setName", GMS_PREFIX)
         // CoordinatorLayout reflectively loads this behavior name from a string resource.
         // Relocate it with the DEX classes or the unshaded Material behavior is not a subclass
         // of MicroG's shaded CoordinatorLayout.Behavior and settings inflation crashes.
@@ -1175,7 +1177,7 @@ private fun addMicroGResourcesToHostPackageTable() {
             ?.groupValues?.get(1)?.toIntOrNull(16)
         val packageName = Regex("\\bpackage\\s*=\\s*\"([^\"]+)\"").find(publicXml)
             ?.groupValues?.get(1)
-        if (packageId != 0x80 || packageName != appPackage) {
+        if (packageId != 0x80 || packageName != GMS_PREFIX) {
             throw PatchException("Unexpected MicroG resource package: $packageName (0x${packageId?.toString(16) ?: "?"})")
         }
         microGAssetsDirectory = decodedRoot.resolve("root/assets")
@@ -1214,9 +1216,10 @@ private fun addMicroGResourcesToHostPackageTable() {
         }
         invokeArsclib(inputTableBlock, "merge", microGTableBlock, false)
         invokeArsclib(inputTableBlock, "refresh")
-        val mergedMicroGPackage = findArsclibPackage(inputTableBlock, appPackage)
+        val mergedMicroGPackage = findArsclibPackage(inputTableBlock, GMS_PREFIX)
+        ensureEmbeddedAppCompatThemeAttrs(mergedMicroGPackage)
         if (invokeArsclib(mergedMicroGPackage, "getResource", "xml", "preferences_accounts") == null) {
-            throw PatchException("Embedded MicroG resource xml/preferences_accounts was not merged into $appPackage")
+            throw PatchException("Embedded MicroG resource xml/preferences_accounts was not merged into $GMS_PREFIX")
         }
     }
 
@@ -1264,6 +1267,47 @@ private fun addMicroGResourcesToHostPackageTable() {
     }
 }
 
+
+private fun ensureEmbeddedAppCompatThemeAttrs(microGPackage: Any) {
+    val windowActionBar = arsclibResourceId(microGPackage, "attr", "windowActionBar") ?: return
+    val windowNoTitle = arsclibResourceId(microGPackage, "attr", "windowNoTitle") ?: return
+
+    val dataTypeClass = Class.forName("com.reandroid.arsc.value.DataType")
+    val boolType = dataTypeClass.getField("BOOLEAN").get(null)!!
+    val itemClass = Class.forName("com.reandroid.arsc.value.style.StyleBagItem")
+    val createItem = itemClass.getMethod("create", dataTypeClass, Int::class.javaPrimitiveType)
+    val styleBagClass = Class.forName("com.reandroid.arsc.value.style.StyleBag")
+    val createBag = styleBagClass.getMethod("create", Class.forName("com.reandroid.arsc.value.Entry"))
+    val mapBagClass = Class.forName("com.reandroid.arsc.value.bag.MapBag")
+    val put = mapBagClass.getMethod("put", Any::class.java, Any::class.java)
+
+    fun ensure(styleName: String, forceNoTitle: Boolean = true) {
+        val entry = invokeArsclib(microGPackage, "getResource", "style", styleName) ?: return
+        val bag = createBag.invoke(null, entry) ?: return
+        val existing = bag as java.util.Map<*, *>
+        if (!existing.containsKey(windowActionBar)) {
+            put.invoke(bag, windowActionBar, createItem.invoke(null, boolType, 0))
+        }
+        if (forceNoTitle && !existing.containsKey(windowNoTitle)) {
+            put.invoke(bag, windowNoTitle, createItem.invoke(null, boolType, -1))
+        }
+    }
+
+    // Activity themes used by embedded MicroG components. AppCompat throws if windowActionBar is
+    // missing from the applied theme; adding it directly makes the check robust even when a merged
+    // multi-package resource table makes parent traversal ambiguous at runtime.
+    ensure("Theme.App")
+    ensure("Theme.App.Login")
+    ensure("Theme.App.Translucent")
+    ensure("Theme.App.DayNight.Dialog.Alert.NoActionBar")
+    ensure("Theme.AppCompat.DayNight.Dialog", forceNoTitle = false)
+    ensure("Theme.AppCompat.DayNight.Dialog.Alert", forceNoTitle = false)
+}
+
+private fun arsclibResourceId(packageBlock: Any, type: String, name: String): Int? {
+    val entry = invokeArsclib(packageBlock, "getResource", type, name) ?: return null
+    return invokeArsclib(entry, "getResourceId") as? Int
+}
 
 /** Avoid ARSCLib failing to re-emit nested generated frames for this Setup Wizard progress animation. */
 private fun simplifySudFourColorProgressBar() {
