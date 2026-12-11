@@ -84,7 +84,7 @@
     <activity android:name="org.microg.gms.ui.AskPushPermission" android:configChanges="orientation|screenSize|keyboard|keyboardHidden" android:excludeFromRecents="true" android:noHistory="true" android:process=":ui" android:theme="@style/Theme.App.Translucent" />
     <activity android:name="org.microg.gms.ui.GoogleMoreFragment$AsActivity" android:label="@string/gms_settings_name" android:process=":ui" android:taskAffinity="org.microg.gms.settings" />
     <activity android:name="org.microg.gms.ui.SelfCheckFragment$AsActivity" android:label="@string/self_check_title" android:process=":ui" android:taskAffinity="org.microg.gms.settings" />
-    <activity android:name="org.microg.gms.accountsettings.ui.MainActivity" android:process=":ui" android:exported="false" android:taskAffinity="org.microg.gms.settings" android:theme="@style/Theme.App">
+    <activity android:name="org.microg.gms.accountsettings.ui.MainActivity" android:process=":ui" android:exported="false" android:taskAffinity="org.microg.gms.settings" android:theme="@style/Theme.AppCompat.DayNight.NoActionBar">
         <intent-filter>
             <action android:name="com.google.android.gms.accountsettings.MY_ACCOUNT" />
             <action android:name="com.google.android.gms.accountsettings.ACCOUNT_PREFERENCES_SETTINGS" />

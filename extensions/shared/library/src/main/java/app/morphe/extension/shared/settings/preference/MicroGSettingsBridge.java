@@ -240,25 +240,32 @@ public final class MicroGSettingsBridge {
         try {
             if (!(activityObj instanceof android.app.Activity)) return;
             android.app.Activity activity = (android.app.Activity) activityObj;
-            android.view.Window window = activity.getWindow();
-            if (window != null) {
-                window.getDecorView().setFitsSystemWindows(true);
+            final android.view.View content = activity.findViewById(android.R.id.content);
+            if (content instanceof android.view.ViewGroup) {
+                hideToolbars((android.view.ViewGroup) content);
             }
-            android.view.View root = activity.findViewById(android.R.id.content);
-            if (root instanceof android.view.ViewGroup) {
-                hideToolbars((android.view.ViewGroup) root);
-            }
-            if (root != null) {
-                final int pl = root.getPaddingLeft();
-                final int pt = root.getPaddingTop();
-                final int pr = root.getPaddingRight();
-                final int pb = root.getPaddingBottom();
-                root.setOnApplyWindowInsetsListener((v, insets) -> {
+            final android.view.View target = (content instanceof android.view.ViewGroup && ((android.view.ViewGroup) content).getChildCount() > 0)
+                    ? ((android.view.ViewGroup) content).getChildAt(0)
+                    : content;
+            if (target != null) {
+                target.setFitsSystemWindows(true);
+                final int pl = target.getPaddingLeft();
+                final int pt = target.getPaddingTop();
+                final int pr = target.getPaddingRight();
+                final int pb = target.getPaddingBottom();
+                target.setOnApplyWindowInsetsListener((v, insets) -> {
                     int top = insets.getSystemWindowInsetTop();
-                    v.setPadding(pl, pt + top, pr, pb);
+                    int bottom = insets.getSystemWindowInsetBottom();
+                    int left = insets.getSystemWindowInsetLeft();
+                    int right = insets.getSystemWindowInsetRight();
+                    if (top == 0) {
+                        int resId = v.getResources().getIdentifier("status_bar_height", "dimen", "android");
+                        if (resId > 0) top = v.getResources().getDimensionPixelSize(resId);
+                    }
+                    v.setPadding(pl + left, pt + top, pr + right, pb + bottom);
                     return insets;
                 });
-                root.requestApplyInsets();
+                target.post(target::requestApplyInsets);
             }
         } catch (Throwable ignored) {
         }
