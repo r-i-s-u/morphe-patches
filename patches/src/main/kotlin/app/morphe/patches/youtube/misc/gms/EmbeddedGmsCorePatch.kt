@@ -28,7 +28,6 @@ import app.morphe.patches.all.misc.clone.setOrGetFallbackPackageName
 import app.morphe.patches.shared.misc.gms.EXTENSION_CLASS as GMS_SUPPORT_EXTENSION_CLASS
 import app.morphe.patches.shared.misc.gms.GMS_CORE_VENDOR_GROUP_ID
 import app.morphe.patches.shared.misc.settings.preference.BasePreference
-import app.morphe.patches.shared.misc.settings.preference.IntentPreference
 import app.morphe.patches.shared.misc.settings.preference.PreferenceCategory
 import app.morphe.patches.shared.misc.settings.preference.PreferenceScreenPreference
 import app.morphe.patches.youtube.misc.gms.Constants.MORPHE_YOUTUBE_PACKAGE_NAME
@@ -1239,18 +1238,297 @@ private fun rewriteEmbeddedMicroGPackageTargets(appPackage: String) {
     }
 }
 
+private const val MICROG_EXTENSION_PREFERENCES = "app.morphe.extension.shared.settings.preference"
+private val microGStringPrefix = "@$GMS_PREFIX:string"
+private val microGArrayPrefix = "@$GMS_PREFIX:array"
+
+private fun microGString(name: String) = "$microGStringPrefix/$name"
+
+private class MicroGScreenPreference(
+    key: String,
+    titleKey: String,
+    summaryKey: String? = null,
+    preferences: Set<BasePreference>,
+) : PreferenceScreenPreference(
+    key = key,
+    titleKey = titleKey,
+    summaryKey = summaryKey,
+    sorting = PreferenceScreenPreference.Sorting.UNSORTED,
+    tag = "PreferenceScreen",
+    preferences = preferences,
+) {
+    override fun serialize(
+        parent: XmlElement,
+        index: Int,
+        resourceCallback: (app.morphe.patches.util.resource.BaseResource) -> Unit,
+    ) = super.serialize(parent, index, resourceCallback).apply {
+        setAttribute("android:title", microGString(titleKey.orEmpty()))
+        summaryKey?.let { setAttribute("android:summary", microGString(it)) }
+    }
+}
+
+private class MicroGSwitchPreference(
+    key: String,
+    titleKey: String,
+    summaryKey: String? = null,
+) : BasePreference(
+    key = key,
+    titleKey = titleKey,
+    summaryKey = summaryKey,
+    tag = "$MICROG_EXTENSION_PREFERENCES.MicroGSwitchPreference",
+) {
+    override fun serialize(
+        parent: XmlElement,
+        index: Int,
+        resourceCallback: (app.morphe.patches.util.resource.BaseResource) -> Unit,
+    ) = super.serialize(parent, index, resourceCallback).apply {
+        setAttribute("android:title", microGString(titleKey.orEmpty()))
+        summaryKey?.let { setAttribute("android:summary", microGString(it)) }
+        setAttribute("android:persistent", "false")
+    }
+}
+
+private class MicroGListPreference(
+    key: String,
+    titleKey: String,
+    entriesName: String,
+    entryValuesName: String,
+) : BasePreference(
+    key = key,
+    titleKey = titleKey,
+    summaryKey = null,
+    tag = "$MICROG_EXTENSION_PREFERENCES.MicroGListPreference",
+) {
+    override fun serialize(
+        parent: XmlElement,
+        index: Int,
+        resourceCallback: (app.morphe.patches.util.resource.BaseResource) -> Unit,
+    ) = super.serialize(parent, index, resourceCallback).apply {
+        setAttribute("android:title", microGString(titleKey.orEmpty()))
+        setAttribute("android:persistent", "false")
+        setAttribute("android:entries", "$microGArrayPrefix/$entriesName")
+        setAttribute("android:entryValues", "$microGArrayPrefix/$entryValuesName")
+        setAttribute("android:summary", "%s")
+    }
+
+    private val entriesName = entriesName
+    private val entryValuesName = entryValuesName
+}
+
+private class MicroGActionPreference(
+    key: String,
+    titleKey: String,
+    summaryKey: String? = null,
+) : BasePreference(
+    key = key,
+    titleKey = titleKey,
+    summaryKey = summaryKey,
+    tag = "$MICROG_EXTENSION_PREFERENCES.MicroGActionPreference",
+) {
+    override fun serialize(
+        parent: XmlElement,
+        index: Int,
+        resourceCallback: (app.morphe.patches.util.resource.BaseResource) -> Unit,
+    ) = super.serialize(parent, index, resourceCallback).apply {
+        setAttribute("android:title", microGString(titleKey.orEmpty()))
+        summaryKey?.let { setAttribute("android:summary", microGString(it)) }
+        setAttribute("android:persistent", "false")
+    }
+}
+
+private class MicroGInfoPreference(
+    key: String,
+    titleKey: String,
+    summaryKey: String? = null,
+) : BasePreference(
+    key = key,
+    titleKey = titleKey,
+    summaryKey = summaryKey,
+    tag = "$MICROG_EXTENSION_PREFERENCES.MicroGInfoPreference",
+) {
+    override fun serialize(
+        parent: XmlElement,
+        index: Int,
+        resourceCallback: (app.morphe.patches.util.resource.BaseResource) -> Unit,
+    ) = super.serialize(parent, index, resourceCallback).apply {
+        setAttribute("android:title", microGString(titleKey.orEmpty()))
+        summaryKey?.let { setAttribute("android:summary", microGString(it)) }
+        setAttribute("android:persistent", "false")
+        setAttribute("android:selectable", "false")
+    }
+}
+
+private class MicroGProfileImportPreference(
+    key: String,
+    titleKey: String,
+    summaryKey: String? = null,
+) : BasePreference(
+    key = key,
+    titleKey = titleKey,
+    summaryKey = summaryKey,
+    tag = "$MICROG_EXTENSION_PREFERENCES.MicroGProfileImportPreference",
+) {
+    override fun serialize(
+        parent: XmlElement,
+        index: Int,
+        resourceCallback: (app.morphe.patches.util.resource.BaseResource) -> Unit,
+    ) = super.serialize(parent, index, resourceCallback).apply {
+        setAttribute("android:title", microGString(titleKey.orEmpty()))
+        summaryKey?.let { setAttribute("android:summary", microGString(it)) }
+        setAttribute("android:persistent", "false")
+    }
+}
+
+private class MicroGCustomPreference(
+    key: String,
+    titleKey: String,
+    summaryKey: String? = null,
+    tagName: String,
+) : BasePreference(key = key, titleKey = titleKey, summaryKey = summaryKey, tag = tagName) {
+    override fun serialize(
+        parent: XmlElement,
+        index: Int,
+        resourceCallback: (app.morphe.patches.util.resource.BaseResource) -> Unit,
+    ) = super.serialize(parent, index, resourceCallback).apply {
+        setAttribute("android:title", microGString(titleKey.orEmpty()))
+        summaryKey?.let { setAttribute("android:summary", microGString(it)) }
+        setAttribute("android:persistent", "false")
+    }
+}
+
+private class MicroGCategory(
+    key: String,
+    titleKey: String,
+    tag: String = "PreferenceCategory",
+) : BasePreference(key = key, titleKey = titleKey, summaryKey = null, tag = tag) {
+    override fun serialize(
+        parent: XmlElement,
+        index: Int,
+        resourceCallback: (app.morphe.patches.util.resource.BaseResource) -> Unit,
+    ) = super.serialize(parent, index, resourceCallback).apply {
+        setAttribute("android:title", microGString(titleKey.orEmpty()))
+    }
+}
+
+private fun microGAccountsScreen() = MicroGScreenPreference(
+    key = "pref_accounts",
+    titleKey = "pref_accounts_title",
+    summaryKey = "pref_accounts_summary",
+    preferences = linkedSetOf(
+        MicroGCategory(
+            key = "prefcat_current_accounts",
+            titleKey = "prefcat_current_accounts",
+            tag = "$MICROG_EXTENSION_PREFERENCES.MicroGAccountsCategory",
+        ),
+        MicroGActionPreference("pref_accounts_add", "auth_add_account"),
+        MicroGCategory("prefcat_account_settings", "prefcat_account_settings"),
+        MicroGActionPreference("pref_manage_accounts", "pref_accounts_manage_accounts_title", "pref_accounts_manage_accounts_summary"),
+        MicroGCategory("prefcat_account_backup", "prefcat_accounts_backup_title"),
+        MicroGCustomPreference(
+            key = "pref_accounts_export",
+            titleKey = "pref_accounts_backup_title",
+            summaryKey = "pref_accounts_backup_summary",
+            tagName = "$MICROG_EXTENSION_PREFERENCES.MicroGAccountsExportPreference",
+        ),
+        MicroGCustomPreference(
+            key = "pref_accounts_import",
+            titleKey = "pref_accounts_restore_title",
+            summaryKey = "pref_accounts_restore_summary",
+            tagName = "$MICROG_EXTENSION_PREFERENCES.MicroGAccountsImportPreference",
+        ),
+        MicroGCategory("prefcat_youtube_activity", "prefcat_youtube_activity"),
+        MicroGActionPreference("pref_manage_history", "pref_manage_all_history"),
+        MicroGActionPreference("pref_your_data", "pref_data_in_youtube"),
+        MicroGInfoPreference("pref_accounts_login_accounts_summary", "pref_accounts_login_accounts_summary"),
+    ),
+)
+
+private fun microGCheckinScreen() = MicroGScreenPreference(
+    key = "pref_checkin",
+    titleKey = "service_name_checkin",
+    preferences = linkedSetOf(
+        MicroGSwitchPreference("pref_checkin_enabled", "checkin_enable_switch", "pref_checkin_enable_summary"),
+        MicroGCategory("prefcat_device_profile", "pref_device_registration_device_profile_category"),
+        MicroGListPreference(
+            key = "pref_device_profile",
+            titleKey = "pref_device_registration_select_profile_title",
+            entriesName = "gcm_network_config_names",
+            entryValuesName = "gcm_network_config_values",
+        ),
+        MicroGProfileImportPreference(
+            key = "pref_device_profile_import",
+            titleKey = "pref_device_registration_import_custom_profile_title",
+            summaryKey = "pref_device_registration_import_custom_profile_summary",
+        ),
+        MicroGCategory("prefcat_device_registration_status", "prefcat_details"),
+        MicroGInfoPreference("pref_device_serial", "pref_device_registration_serial_title"),
+        MicroGInfoPreference("pref_device_registration_android_id", "pref_device_registration_android_id"),
+        MicroGInfoPreference("pref_device_registration_status", "pref_info_status"),
+        MicroGInfoPreference("pref_checkin_enable_summary", "pref_checkin_enable_summary"),
+    ),
+)
+
+private fun microGGcmScreen() = MicroGScreenPreference(
+    key = "pref_gcm",
+    titleKey = "service_name_mcs",
+    preferences = linkedSetOf(
+        MicroGSwitchPreference("gcm_enable_mcs_service", "pref_gcm_enable_mcs_summary"),
+        MicroGCategory(
+            key = "prefcat_push_apps",
+            titleKey = "prefcat_push_apps_title",
+            tag = "$MICROG_EXTENSION_PREFERENCES.MicroGPushAppsCategory",
+        ),
+        MicroGCategory("prefcat_push_status", "prefcat_details"),
+        MicroGInfoPreference("pref_push_status", "pref_info_status", "pref_gcm_enable_mcs_summary"),
+        MicroGScreenPreference(
+            key = "pref_gcm_advanced",
+            titleKey = "prefcat_advanced",
+            preferences = linkedSetOf(
+                MicroGCategory("prefcat_networks", "prefcat_push_networks_title"),
+                MicroGListPreference("gcm_network_wifi", "network_type_wifi", "gcm_network_config_names", "gcm_network_config_values"),
+                MicroGListPreference("gcm_network_mobile", "network_type_mobile", "gcm_network_config_names", "gcm_network_config_values"),
+                MicroGListPreference("gcm_network_roaming", "network_type_roaming", "gcm_network_config_names", "gcm_network_config_values"),
+                MicroGListPreference("gcm_network_other", "network_type_other", "gcm_network_config_names", "gcm_network_config_values"),
+                MicroGCategory("prefcat_advanced", "prefcat_advanced"),
+                MicroGActionPreference("pref_remove_all_registers", "pref_gcm_remove_registers", "pref_gcm_remove_registers_summary"),
+            ),
+        ),
+    ),
+)
+
+private fun microGPrivacyScreen() = MicroGScreenPreference(
+    key = "pref_privacy",
+    titleKey = "pref_privacy_title",
+    summaryKey = "pref_privacy_summary",
+    preferences = linkedSetOf(
+        MicroGCategory("prefcat_applications", "prefcat_applications"),
+        MicroGSwitchPreference("auth_manager_trust_google", "pref_auth_trust_google_title", "pref_auth_trust_google_summary"),
+        MicroGSwitchPreference("auth_manager_visible", "pref_auth_visible_title", "pref_auth_visible_summary"),
+        MicroGCategory("prefcat_authentication", "prefcat_authentication"),
+        MicroGSwitchPreference("auth_include_android_id", "pref_auth_include_android_id_title", "pref_auth_include_android_id_summary"),
+        MicroGSwitchPreference("auth_strip_device_name", "pref_auth_strip_device_name_title", "pref_auth_strip_device_name_summary"),
+    ),
+)
+
 /** Move embedded MicroG preferences into a dedicated `microg` category. */
-private fun relocateEmbeddedMicroGPreferencesToMicroGCategory(appPackage: String) {
+private fun relocateEmbeddedMicroGPreferencesToMicroGCategory() {
     val keysToMove = listOf("microg_settings", "morphe_gms_core_battery_optimization_dialog")
     val screen = PreferenceScreen.MISC
     val preferencesToMove: List<BasePreference> = screen.preferences.filter { it.key in keysToMove }
     screen.preferences.removeAll(preferencesToMove.toSet())
 
-    val microGSettings = IntentPreference(
+    val microGSettings = PreferenceScreenPreference(
         key = "microg_settings",
         titleKey = "microg_settings_title",
         summaryKey = "microg_settings_summary",
-        intent = IntentPreference.Intent("", "org.microg.gms.ui.SettingsActivity") { appPackage },
+        sorting = PreferenceScreenPreference.Sorting.UNSORTED,
+        tag = "PreferenceScreen",
+        preferences = linkedSetOf(
+            microGAccountsScreen(),
+            microGCheckinScreen(),
+            microGGcmScreen(),
+            microGPrivacyScreen(),
+        ),
     )
     val movedPreferences = listOf(microGSettings) + preferencesToMove.filter { it.key != "microg_settings" }
     val microGCategory = PreferenceCategory(
@@ -1260,7 +1538,7 @@ private fun relocateEmbeddedMicroGPreferencesToMicroGCategory(appPackage: String
         tag = "PreferenceCategory",
         preferences = movedPreferences.toSet(),
     )
-    screen.preferences += microGCategory
+    PreferenceScreen.commit(microGCategory)
 }
 
 private fun trimEmbeddedAccountsMoreOptions() {
@@ -1389,7 +1667,7 @@ val embeddedGmsCorePatch = bytecodePatch(
         )
 
         rewriteEmbeddedMicroGPackageTargets(appPackage)
-        relocateEmbeddedMicroGPreferencesToMicroGCategory(appPackage)
+        relocateEmbeddedMicroGPreferencesToMicroGCategory()
         trimEmbeddedAccountsMoreOptions()
         fixEmbeddedCheckinForegroundService()
         enableEmbeddedCloudMessaging()
@@ -1419,44 +1697,8 @@ val embeddedGmsCorePatch = bytecodePatch(
             "invoke-static { }, Lapp/morphe/extension/shared/EmbeddedMicroGAccountVisibility;->logSaveAccountCalled()V",
         )
 
-        // The shared GmsCore patch normally targets an installed companion app. In embedded
-        // mode route its MicroG settings preference back into this patched YouTube package.
-        listOf("res/xml/morphe_prefs.xml", "res/xml/morphe_prefs_icons_bold.xml").forEach { path ->
-            resourceXml(path).use { preferences ->
-                preferences.elements().filter { it.attribute("android:key") == "microg_settings" }
-                    .forEach { preference ->
-                        preference.elements("intent").forEach {
-                            it.setAttribute("android:targetPackage", appPackage)
-                        }
-                    }
-            }
-        }
-
         // The GmsCore support patch's external-install dialog does not apply to the embedded runtime.
         GmsCorePresenceCheckFingerprint.method.returnEarly()
-
-        // The settings preference is nested inside a category, so searching only the XML
-        // document's direct children leaves its explicit targetPackage pointing at the
-        // standalone companion package. Include every settings layout variant.
-        fun findPreference(element: XmlElement, key: String): XmlElement? {
-            if (element.attribute("android:key") == key) return element
-            return element.children.firstNotNullOfOrNull { findPreference(it, key) }
-        }
-        listOf(
-            "res/xml/morphe_prefs.xml",
-            "res/xml/morphe_prefs_icons.xml",
-            "res/xml/morphe_prefs_icons_bold.xml",
-        ).forEach { path ->
-            resourceXml(path).use { preferences ->
-                val preferenceRoot = preferences.elements("PreferenceScreen").first()
-                findPreference(preferenceRoot, "microg_settings")
-                    ?.elements("intent")
-                    ?.forEach {
-                        it.setAttribute("android:targetPackage", appPackage)
-                        it.setAttribute("android:targetClass", "org.microg.gms.ui.SettingsActivity")
-                    }
-            }
-        }
 
         // Redirect explicit package-scoped GMS intents in embedded MicroG DEX to the host.
         repairEmbeddedAccounts(appPackage, MICROG_BASE_PACKAGE_NAME)

@@ -1,0 +1,240 @@
+package app.morphe.extension.shared.settings.preference;
+
+import android.accounts.Account;
+import android.accounts.AccountManager;
+import android.content.ComponentName;
+import android.content.ContentValues;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageManager;
+import android.database.Cursor;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.provider.Settings;
+
+/** Bridge Morphe preference widgets to embedded MicroG's SettingsContract. */
+public final class MicroGSettingsBridge {
+    private static final String TAG = "MicroGSettingsBridge";
+    private static final String CHECK_IN = "check-in";
+    private static final String GCM = "gcm";
+    private static final String AUTH = "auth";
+    private static final String PROFILE = "profile";
+    private static final String PROVIDER_META_SOURCE = "org.microg.gms.settings:source-package";
+
+    private MicroGSettingsBridge() {}
+
+    private static String[] target(String key) {
+        if ("pref_checkin_enabled".equals(key)) return new String[]{CHECK_IN, "checkin_enable_service"};
+        if ("brandSpoof".equals(key)) return new String[]{CHECK_IN, "brandSpoof"};
+        if (key != null && key.startsWith("gcm_network_")) return new String[]{GCM, key};
+        if ("gcm_enable_mcs_service".equals(key)) return new String[]{GCM, key};
+        if (key != null && (key.startsWith("auth_manager_") || key.startsWith("auth_include_") || key.startsWith("auth_strip_"))) {
+            return new String[]{AUTH, key};
+        }
+        if ("pref_device_profile".equals(key)) return new String[]{PROFILE, "device_profile"};
+        return new String[]{AUTH, key == null ? "" : key};
+    }
+
+    private static Uri uri(Context context, String section) {
+        String sourcePackage = context.getPackageName();
+        try {
+            ApplicationInfo info = context.getPackageManager().getApplicationInfo(context.getPackageName(), PackageManager.GET_META_DATA);
+            Bundle metaData = info.metaData;
+            if (metaData != null) sourcePackage = metaData.getString(PROVIDER_META_SOURCE, sourcePackage);
+        } catch (Exception ignored) { }
+        return Uri.withAppendedPath(Uri.parse("content://" + sourcePackage + ".microg.settings"), section);
+    }
+
+    public static boolean getBoolean(Context context, String key, boolean defaultValue) {
+        String[] target = target(key);
+        Cursor cursor = null;
+        try {
+            cursor = context.getContentResolver().query(uri(context, target[0]), new String[]{target[1]}, null, null, null);
+            if (cursor != null && cursor.moveToFirst()) {
+                int column = cursor.getColumnIndex(target[1]);
+                if (column >= 0) return cursor.getInt(column) != 0;
+            }
+        } catch (Exception ignored) { } finally { if (cursor != null) cursor.close(); }
+        return defaultValue;
+    }
+
+    public static String getString(Context context, String key, String defaultValue) {
+        String[] target = target(key);
+        Cursor cursor = null;
+        try {
+            cursor = context.getContentResolver().query(uri(context, target[0]), new String[]{target[1]}, null, null, null);
+            if (cursor != null && cursor.moveToFirst()) {
+                int column = cursor.getColumnIndex(target[1]);
+                if (column >= 0) {
+                    String value = cursor.getString(column);
+                    return value == null ? defaultValue : value;
+                }
+            }
+        } catch (Exception ignored) { } finally { if (cursor != null) cursor.close(); }
+        return defaultValue;
+    }
+
+    public static void setBoolean(Context context, String key, boolean value) {
+        if ("pref_checkin_enabled".equals(key)) {
+            setCheckinEnabled(context, value);
+            return;
+        }
+        String[] target = target(key);
+        ContentValues values = new ContentValues();
+        values.put(target[1], value);
+        try { context.getContentResolver().update(uri(context, target[0]), values, null, null); } catch (Exception ignored) { }
+        if ("auth_manager_visible".equals(key)) updateAccountVisibility(context, value);
+    }
+
+    private static void setCheckinEnabled(Context context, boolean value) {
+        boolean calledMicroG = false;
+        try {
+            Class<?> checkin = Class.forName("org.microg.gms.checkin.CheckinPreferences");
+            Object instance = checkin.getField("INSTANCE").get(null);
+            checkin.getMethod("setEnabled", Context.class, boolean.class).invoke(instance, context, value);
+            calledMicroG = true;
+        } catch (Exception ignored) { }
+        if (!calledMicroG) {
+            ContentValues values = new ContentValues();
+            values.put("checkin_enable_service", value);
+            try { context.getContentResolver().update(uri(context, CHECK_IN), values, null, null); } catch (Exception ignored) { }
+            if (value) {
+                try {
+                    Intent intent = new Intent();
+                    intent.setComponent(new ComponentName(context.getPackageName(), "org.microg.gms.checkin.TriggerReceiver"));
+                    intent.setAction("android.server.checkin.CHECKIN");
+                    context.sendBroadcast(intent);
+                } catch (Exception ignored) { }
+            }
+        }
+    }
+
+    private static void updateAccountVisibility(Context context, boolean value) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
+        try {
+            AccountManager accountManager = AccountManager.get(context);
+            Account[] accounts = accountManager.getAccountsByType(context.getPackageName());
+            for (Account account : accounts) {
+                accountManager.setAccountVisibility(
+                        account,
+                        AccountManager.PACKAGE_NAME_KEY_LEGACY_NOT_VISIBLE,
+                        value ? AccountManager.VISIBILITY_VISIBLE : AccountManager.VISIBILITY_NOT_VISIBLE
+                );
+            }
+        } catch (Exception ignored) { }
+    }
+
+    public static void setString(Context context, String key, String value) {
+        if (value == null) value = "";
+        if ("pref_device_profile".equals(key)) {
+            setDeviceProfile(context, value);
+            return;
+        }
+        String[] target = target(key);
+        ContentValues values = new ContentValues();
+        boolean integer = key != null && key.startsWith("gcm_network_");
+        if (integer) {
+            int parsed;
+            try { parsed = Integer.parseInt(value); } catch (NumberFormatException e) { return; }
+            values.put(target[1], parsed);
+        } else {
+            values.put(target[1], value);
+        }
+        try { context.getContentResolver().update(uri(context, target[0]), values, null, null); } catch (Exception ignored) { }
+        if (key != null && key.startsWith("gcm_network_")) reconnectGcm(context);
+    }
+
+    private static void setDeviceProfile(Context context, String value) {
+        try {
+            Class<?> profileManager = Class.forName("org.microg.gms.profile.ProfileManager");
+            Object instance = profileManager.getField("INSTANCE").get(null);
+            profileManager.getMethod("setProfile", Context.class, String.class).invoke(instance, context, value);
+            return;
+        } catch (Exception ignored) { }
+        ContentValues values = new ContentValues();
+        values.put("device_profile", value);
+        try { context.getContentResolver().update(uri(context, PROFILE), values, null, null); } catch (Exception ignored) { }
+    }
+
+    private static void reconnectGcm(Context context) {
+        try {
+            Intent intent = new Intent("org.microg.gms.gcm.FORCE_TRY_RECONNECT");
+            intent.setComponent(new ComponentName(context.getPackageName(), "org.microg.gms.gcm.TriggerReceiver"));
+            context.sendBroadcast(intent);
+        } catch (Exception ignored) { }
+    }
+
+    public static void populateDeviceProfile(android.preference.ListPreference preference) {
+        Context context = preference.getContext();
+        java.util.ArrayList<String> profiles = new java.util.ArrayList<>();
+        profiles.add("auto");
+        profiles.add("native");
+        profiles.add("real");
+        profiles.add("system");
+        profiles.add("user");
+        String[] labels = new String[]{"Auto", "Native", "Real", "System", "User"};
+        preference.setEntryValues(profiles.toArray(new String[0]));
+        preference.setEntries(labels);
+        String current = getString(context, "pref_device_profile", "auto");
+        preference.setValue(current);
+    }
+
+    public static void performClick(Context context, String key) {
+        if (key == null) return;
+        try {
+            if ("pref_accounts_add".equals(key)) {
+                Intent intent = new Intent(context.getPackageName() + ".android.gms.auth.login.LOGIN");
+                intent.setComponent(new ComponentName(context.getPackageName(), "org.microg.gms.auth.login.LoginActivity"));
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                context.startActivity(intent);
+            } else if ("pref_manage_accounts".equals(key)) {
+                Intent intent = new Intent(Settings.ACTION_SYNC_SETTINGS);
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                context.startActivity(intent);
+            } else if ("pref_manage_history".equals(key)) openAccountSettings(context, 563);
+            else if ("pref_your_data".equals(key)) openAccountSettings(context, 562);
+            else if ("pref_remove_all_registers".equals(key)) confirmRemoveRegisters(context);
+        } catch (Exception ignored) { }
+    }
+
+    private static void openAccountSettings(Context context, int screenId) {
+        Intent intent = new Intent();
+        intent.setComponent(new ComponentName(context.getPackageName(), "org.microg.gms.accountsettings.ui.LoaderActivity"));
+        intent.setAction(context.getPackageName() + ".android.gms.accountsettings.action.BROWSE_SETTINGS");
+        intent.putExtra("extra.screenId", screenId);
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        context.startActivity(intent);
+    }
+
+    private static void confirmRemoveRegisters(Context context) {
+        try {
+            android.app.AlertDialog.Builder builder = new android.app.AlertDialog.Builder(context);
+            builder.setTitle("Remove registrations");
+            builder.setMessage("Remove all push registrations?");
+            builder.setPositiveButton(android.R.string.ok, (dialog, which) -> removeRegisters(context));
+            builder.setNegativeButton(android.R.string.cancel, null);
+            builder.show();
+        } catch (Exception ignored) { }
+    }
+
+    private static void removeRegisters(Context context) {
+        try {
+            Class<?> lastCheckin = Class.forName("org.microg.gms.checkin.LastCheckinInfo");
+            lastCheckin.getMethod("clear", Context.class).invoke(null, context);
+        } catch (Exception ignored) {
+            try {
+                Class<?> lastCheckin = Class.forName("org.microg.gms.checkin.LastCheckinInfo");
+                Object instance = lastCheckin.getField("INSTANCE").get(null);
+                lastCheckin.getMethod("clear", Context.class).invoke(instance, context);
+            } catch (Exception ignoredAgain) { }
+        }
+        try {
+            Class<?> database = Class.forName("org.microg.gms.gcm.GcmDatabase");
+            Object instance = database.getConstructor(Context.class).newInstance(context.getApplicationContext());
+            database.getMethod("resetDatabase").invoke(instance);
+            database.getMethod("close").invoke(instance);
+        } catch (Exception ignored) { }
+    }
+}
