@@ -1533,7 +1533,6 @@ private fun microGCheckinScreen() = MicroGScreenPreference(
     key = "pref_checkin",
     titleKey = "service_name_checkin",
     preferences = linkedSetOf(
-        MicroGSwitchPreference("pref_checkin_enabled", "checkin_enable_switch", "pref_checkin_enable_summary"),
         MicroGCategory("prefcat_device_profile", "pref_device_registration_device_profile_category"),
         MicroGListPreference(
             key = "pref_device_profile",
@@ -1558,14 +1557,13 @@ private fun microGGcmScreen() = MicroGScreenPreference(
     key = "pref_gcm",
     titleKey = "service_name_mcs",
     preferences = linkedSetOf(
-        MicroGSwitchPreference("gcm_enable_mcs_service", "pref_gcm_enable_mcs_summary"),
         MicroGCategory(
             key = "prefcat_push_apps",
             titleKey = "prefcat_push_apps_title",
             tag = "$MICROG_EXTENSION_PREFERENCES.MicroGPushAppsCategory",
         ),
         MicroGCategory("prefcat_push_status", "prefcat_details"),
-        MicroGInfoPreference("pref_push_status", "pref_info_status", "pref_gcm_enable_mcs_summary"),
+        MicroGInfoPreference("pref_push_status", "pref_info_status"),
         MicroGCategory("prefcat_networks", "prefcat_push_networks_title"),
         MicroGListPreference("gcm_network_wifi", "network_type_wifi", "gcm_network_config_names", "gcm_network_config_values"),
         MicroGListPreference("gcm_network_mobile", "network_type_mobile", "gcm_network_config_names", "gcm_network_config_values"),
@@ -1588,7 +1586,7 @@ private fun microGPrivacyScreen() = MicroGScreenPreference(
     ),
 )
 
-/** Move embedded MicroG preferences into a dedicated `microg` category. */
+/** Move embedded MicroG preferences into Morphe Advanced screen. */
 private fun relocateEmbeddedMicroGPreferencesToMicroGCategory() {
     val keysToMove = listOf("microg_settings", "morphe_gms_core_battery_optimization_dialog")
     val screen = PreferenceScreen.MISC
@@ -1608,14 +1606,7 @@ private fun relocateEmbeddedMicroGPreferencesToMicroGCategory() {
             microGPrivacyScreen(),
         ),
     )
-    val microGCategory = PreferenceCategory(
-        key = "microg",
-        titleKey = "microg_settings_title",
-        sorting = PreferenceScreenPreference.Sorting.UNSORTED,
-        tag = "PreferenceCategory",
-        preferences = setOf(microGSettings),
-    )
-    PreferenceScreen.commit(microGCategory)
+    PreferenceScreen.MISC.addPreferences(microGSettings)
 }
 
 private fun trimEmbeddedAccountsMoreOptions() {
