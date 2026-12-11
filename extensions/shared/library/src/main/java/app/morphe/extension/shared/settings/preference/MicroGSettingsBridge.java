@@ -230,7 +230,8 @@ public final class MicroGSettingsBridge {
     private static void openAccountSettings(Context context, int screenId) {
         Intent intent = new Intent();
         intent.setComponent(new ComponentName(context.getPackageName(), "org.microg.gms.accountsettings.ui.LoaderActivity"));
-        intent.setAction(context.getPackageName() + ".android.gms.accountsettings.action.BROWSE_SETTINGS");
+        // LoaderActivity checks this action literally.
+        intent.setAction("app.rixhu.android.gms.accountsettings.action.BROWSE_SETTINGS");
         intent.putExtra("extra.screenId", screenId);
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         context.startActivity(intent);
