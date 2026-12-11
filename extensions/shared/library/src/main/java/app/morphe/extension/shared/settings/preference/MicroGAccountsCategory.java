@@ -2,6 +2,7 @@ package app.morphe.extension.shared.settings.preference;
 
 import android.accounts.Account;
 import android.accounts.AccountManager;
+import android.accounts.OnAccountsUpdateListener;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.os.Build;
@@ -9,7 +10,15 @@ import android.preference.Preference;
 import android.preference.PreferenceCategory;
 import android.util.AttributeSet;
 
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
 public class MicroGAccountsCategory extends PreferenceCategory {
+    private AccountManager accountManager;
+    private OnAccountsUpdateListener accountsListener;
+
     public MicroGAccountsCategory(Context context) { super(context); }
     public MicroGAccountsCategory(Context context, AttributeSet attrs) { super(context, attrs); }
     public MicroGAccountsCategory(Context context, AttributeSet attrs, int defStyleAttr) { super(context, attrs, defStyleAttr); }
@@ -17,16 +26,50 @@ public class MicroGAccountsCategory extends PreferenceCategory {
 
     @Override protected void onAttachedToActivity() {
         super.onAttachedToActivity();
+        try {
+            accountManager = AccountManager.get(getContext());
+            if (accountsListener == null) {
+                accountsListener = accounts -> refresh();
+                accountManager.addOnAccountsUpdatedListener(accountsListener, null, true);
+                return;
+            }
+        } catch (Exception ignored) { }
         refresh();
+    }
+
+    @Override protected void onPrepareForRemoval() {
+        if (accountManager != null && accountsListener != null) {
+            try { accountManager.removeOnAccountsUpdatedListener(accountsListener); } catch (Exception ignored) { }
+            accountsListener = null;
+        }
+        super.onPrepareForRemoval();
     }
 
     public void refresh() {
         Context context = getContext();
         removeAll();
-        Account[] accounts;
-        try { accounts = AccountManager.get(context).getAccountsByType(context.getPackageName()); }
-        catch (Exception e) { accounts = new Account[0]; }
-        if (accounts.length == 0) return;
+        List<Account> accounts = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        AccountManager manager;
+        try {
+            manager = AccountManager.get(context);
+        } catch (Exception e) {
+            return;
+        }
+        List<String> accountTypes = new ArrayList<>();
+        accountTypes.add("app.rixhu");
+        accountTypes.add("app.revanced");
+        accountTypes.add(context.getPackageName());
+        for (String accountType : accountTypes) {
+            try {
+                Account[] found = manager.getAccountsByType(accountType);
+                if (found.length == 0) continue;
+                for (Account account : found) {
+                    if (seen.add(account.name + "\u0000" + account.type)) accounts.add(account);
+                }
+                break;
+            } catch (Exception ignored) { }
+        }
         for (Account account : accounts) addPreference(new MicroGAccountPreference(context, account, this));
     }
 
@@ -41,7 +84,6 @@ public class MicroGAccountsCategory extends PreferenceCategory {
             setPersistent(false);
             setKey("account:" + account.name);
             setTitle(account.name);
-            setSummary(account.name);
         }
 
         @Override protected void onClick() {

@@ -39,10 +39,7 @@ public class MicroGPushAppsCategory extends PreferenceCategory {
         }
         for (Object app : apps) {
             String packageName = readString(app, "packageName");
-            if (packageName == null || packageName.isEmpty()) continue;
-            if (packageName.equals(context.getPackageName())
-                    || packageName.equals(context.getPackageName() + ".android.gms")
-                    || packageName.equals("com.google.android.gms")) continue;
+            if (isHiddenPackage(context, packageName)) continue;
             ApplicationInfo applicationInfo;
             try { applicationInfo = packageManager.getApplicationInfo(packageName, 0); }
             catch (Exception e) { continue; }
@@ -181,6 +178,13 @@ public class MicroGPushAppsCategory extends PreferenceCategory {
     }
 
     private static void close(Object database) { if (database != null) try { database.getClass().getMethod("close").invoke(database); } catch (Exception ignored) { } }
+    private static boolean isHiddenPackage(Context context, String packageName) {
+        if (packageName == null || packageName.isEmpty()) return true;
+        // Mirrors PushNotificationFragment: never list the GMS package that owns the push service.
+        return packageName.equals("app.rixhu.android.gms")
+                || packageName.equals("app.revanced.android.gms")
+                || packageName.equals("com.google.android.gms");
+    }
     private static String resource(Context context, String name, String fallback) { int id = context.getResources().getIdentifier(name, "string", context.getPackageName()); if (id == 0) return fallback; try { return context.getString(id); } catch (Exception e) { return fallback; } }
     private static String readString(Object target, String fieldName) { try { Object value = target.getClass().getField(fieldName).get(target); return value == null ? "" : value.toString(); } catch (Exception e) { return ""; } }
     private static boolean readBoolean(Object target, String fieldName, boolean defaultValue) { try { return target.getClass().getField(fieldName).getBoolean(target); } catch (Exception e) { return defaultValue; } }

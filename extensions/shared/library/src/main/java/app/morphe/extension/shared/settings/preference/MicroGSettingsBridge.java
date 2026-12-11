@@ -76,6 +76,35 @@ public final class MicroGSettingsBridge {
         return defaultValue;
     }
 
+    /** Reads a raw column from a SettingsContract section such as "check-in" or "gcm". */
+    public static long getLongValue(Context context, String section, String column, long defaultValue) {
+        Cursor cursor = null;
+        try {
+            cursor = context.getContentResolver().query(uri(context, section), new String[]{column}, null, null, null);
+            if (cursor != null && cursor.moveToFirst()) {
+                int index = cursor.getColumnIndex(column);
+                if (index >= 0) return cursor.getLong(index);
+            }
+        } catch (Exception ignored) { } finally { if (cursor != null) cursor.close(); }
+        return defaultValue;
+    }
+
+    /** Reads a raw column from a SettingsContract section such as "profile". */
+    public static String getStringValue(Context context, String section, String column, String defaultValue) {
+        Cursor cursor = null;
+        try {
+            cursor = context.getContentResolver().query(uri(context, section), new String[]{column}, null, null, null);
+            if (cursor != null && cursor.moveToFirst()) {
+                int index = cursor.getColumnIndex(column);
+                if (index >= 0) {
+                    String value = cursor.getString(index);
+                    return value == null ? defaultValue : value;
+                }
+            }
+        } catch (Exception ignored) { } finally { if (cursor != null) cursor.close(); }
+        return defaultValue;
+    }
+
     public static void setBoolean(Context context, String key, boolean value) {
         if ("pref_checkin_enabled".equals(key)) {
             setCheckinEnabled(context, value);
@@ -115,7 +144,7 @@ public final class MicroGSettingsBridge {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
         try {
             AccountManager accountManager = AccountManager.get(context);
-            Account[] accounts = accountManager.getAccountsByType(context.getPackageName());
+            Account[] accounts = accountManager.getAccountsByType("app.rixhu");
             for (Account account : accounts) {
                 accountManager.setAccountVisibility(
                         account,
@@ -195,7 +224,6 @@ public final class MicroGSettingsBridge {
                 context.startActivity(intent);
             } else if ("pref_manage_history".equals(key)) openAccountSettings(context, 563);
             else if ("pref_your_data".equals(key)) openAccountSettings(context, 562);
-            else if ("pref_remove_all_registers".equals(key)) confirmRemoveRegisters(context);
         } catch (Exception ignored) { }
     }
 
@@ -206,35 +234,5 @@ public final class MicroGSettingsBridge {
         intent.putExtra("extra.screenId", screenId);
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         context.startActivity(intent);
-    }
-
-    private static void confirmRemoveRegisters(Context context) {
-        try {
-            android.app.AlertDialog.Builder builder = new android.app.AlertDialog.Builder(context);
-            builder.setTitle("Remove registrations");
-            builder.setMessage("Remove all push registrations?");
-            builder.setPositiveButton(android.R.string.ok, (dialog, which) -> removeRegisters(context));
-            builder.setNegativeButton(android.R.string.cancel, null);
-            builder.show();
-        } catch (Exception ignored) { }
-    }
-
-    private static void removeRegisters(Context context) {
-        try {
-            Class<?> lastCheckin = Class.forName("org.microg.gms.checkin.LastCheckinInfo");
-            lastCheckin.getMethod("clear", Context.class).invoke(null, context);
-        } catch (Exception ignored) {
-            try {
-                Class<?> lastCheckin = Class.forName("org.microg.gms.checkin.LastCheckinInfo");
-                Object instance = lastCheckin.getField("INSTANCE").get(null);
-                lastCheckin.getMethod("clear", Context.class).invoke(instance, context);
-            } catch (Exception ignoredAgain) { }
-        }
-        try {
-            Class<?> database = Class.forName("org.microg.gms.gcm.GcmDatabase");
-            Object instance = database.getConstructor(Context.class).newInstance(context.getApplicationContext());
-            database.getMethod("resetDatabase").invoke(instance);
-            database.getMethod("close").invoke(instance);
-        } catch (Exception ignored) { }
     }
 }

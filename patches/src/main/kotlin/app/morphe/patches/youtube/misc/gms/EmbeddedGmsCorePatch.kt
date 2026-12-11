@@ -52,22 +52,33 @@ import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.Opcodes
 import com.android.tools.smali.dexlib2.ReferenceType
+import com.android.tools.smali.dexlib2.builder.instruction.BuilderArrayPayload
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction11x
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction35c
 import com.android.tools.smali.dexlib2.builder.MutableMethodImplementation
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction31c
+import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction31i
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction21c
 import com.android.tools.smali.dexlib2.dexbacked.DexBackedDexFile
+import com.android.tools.smali.dexlib2.iface.Field
 import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.Instruction
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.RegisterRangeInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.formats.ArrayPayload
+import com.android.tools.smali.dexlib2.iface.instruction.formats.Instruction31i
 import com.android.tools.smali.dexlib2.iface.reference.FieldReference
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 import com.android.tools.smali.dexlib2.iface.reference.StringReference
+import com.android.tools.smali.dexlib2.iface.value.ArrayEncodedValue
+import com.android.tools.smali.dexlib2.iface.value.EncodedValue
+import com.android.tools.smali.dexlib2.iface.value.IntEncodedValue
+import com.android.tools.smali.dexlib2.immutable.ImmutableField
 import com.android.tools.smali.dexlib2.immutable.reference.ImmutableMethodReference
 import com.android.tools.smali.dexlib2.immutable.reference.ImmutableStringReference
+import com.android.tools.smali.dexlib2.immutable.value.ImmutableArrayEncodedValue
+import com.android.tools.smali.dexlib2.immutable.value.ImmutableIntEncodedValue
 import com.android.tools.smali.dexlib2.rewriter.DexRewriter
 import com.android.tools.smali.dexlib2.rewriter.Rewriter
 import com.android.tools.smali.dexlib2.rewriter.RewriterModule
@@ -243,7 +254,7 @@ private fun mergeEmbeddedActivities(application: XmlElement) {
         var normalized = value
             .replace("\${basePackageName}", MICROG_BASE_PACKAGE_NAME)
             // Match the standard MicroG build flavor, which keeps the launcher alias enabled.
-            .replace("\${launcherIconEnabled}", "true")
+            .replace("\${launcherIconEnabled}", "false")
         if (name == "android:name" || name == "android:targetActivity") {
             normalized = when {
                 normalized.startsWith(".") -> "com.google.android.gms$normalized"
@@ -296,6 +307,28 @@ private fun mergeEmbeddedActivities(application: XmlElement) {
     }
 }
 
+/**
+ * The bundled MicroG DEX was assembled against a resource table that stored `id` resources at
+ * `0x7f80xxxx`; the merged table stores the same entries at `0x8009xxxx`. Without translating
+ * those values, `findViewById()` lookups return null and AppCompat/Material widgets abort while
+ * inflating MicroG screens. Only 32-bit `const` literals are translated: `const/high16` values
+ * such as `0x7f800000` are float infinities, not resource ids.
+ */
+private fun remapEmbeddedResourceId(value: Int): Int =
+    if ((value ushr 16) == 0x7f80) (0x80 shl 24) or (0x09 shl 16) or (value and 0xffff) else value
+
+private fun remapEmbeddedResourceValue(value: EncodedValue): EncodedValue = when (value) {
+    is IntEncodedValue -> {
+        val remapped = remapEmbeddedResourceId(value.value)
+        if (remapped == value.value) value else ImmutableIntEncodedValue(remapped)
+    }
+    is ArrayEncodedValue -> {
+        val remapped = value.value.map(::remapEmbeddedResourceValue)
+        if (remapped == value.value) value else ImmutableArrayEncodedValue(remapped)
+    }
+    else -> value
+}
+
 private fun relocateEmbeddedDex(bytes: ByteArray, output: File): ByteArray {
     val input = DexBackedDexFile.fromInputStream(Opcodes.getDefault(), ByteArrayInputStream(bytes))
     val rewriter = DexRewriter(object : RewriterModule() {
@@ -314,15 +347,49 @@ private fun relocateEmbeddedDex(bytes: ByteArray, output: File): ByteArray {
                     "com.google" -> MICROG_BASE_PACKAGE_NAME
                     else -> null
                 }
-                if (newString != null && instruction is OneRegisterInstruction) {
-                    // Preserve the original instruction width so branch and try offsets remain valid.
-                    val newName = ImmutableStringReference(newString)
-                    if (instruction.opcode == Opcode.CONST_STRING_JUMBO) {
-                        BuilderInstruction31c(Opcode.CONST_STRING_JUMBO, instruction.registerA, newName)
-                    } else {
-                        BuilderInstruction21c(Opcode.CONST_STRING, instruction.registerA, newName)
+                when {
+                    newString != null && instruction is OneRegisterInstruction -> {
+                        // Preserve the original instruction width so branch and try offsets remain valid.
+                        val newName = ImmutableStringReference(newString)
+                        if (instruction.opcode == Opcode.CONST_STRING_JUMBO) {
+                            BuilderInstruction31c(Opcode.CONST_STRING_JUMBO, instruction.registerA, newName)
+                        } else {
+                            BuilderInstruction21c(Opcode.CONST_STRING, instruction.registerA, newName)
+                        }
                     }
-                } else defaultRewriter.rewrite(instruction)
+                    instruction is Instruction31i -> {
+                        val remapped = remapEmbeddedResourceId(instruction.narrowLiteral)
+                        if (remapped == instruction.narrowLiteral) defaultRewriter.rewrite(instruction)
+                        else BuilderInstruction31i(instruction.opcode, instruction.registerA, remapped)
+                    }
+                    instruction is ArrayPayload && instruction.elementWidth == 4 -> {
+                        val elements = instruction.arrayElements
+                        val remapped = elements.map { remapEmbeddedResourceId(it.toInt()) as Number }
+                        val changed = elements.indices.any { remapped[it].toInt() != elements[it].toInt() }
+                        if (changed) BuilderArrayPayload(instruction.elementWidth, remapped)
+                        else defaultRewriter.rewrite(instruction)
+                    }
+                    else -> defaultRewriter.rewrite(instruction)
+                }
+            }
+        }
+
+        override fun getFieldRewriter(rewriters: Rewriters): Rewriter<Field> {
+            val defaultRewriter = super.getFieldRewriter(rewriters)
+            return Rewriter { field ->
+                val rewritten = defaultRewriter.rewrite(field)
+                val initialValue = rewritten.initialValue
+                val remapped = if (initialValue == null) null else remapEmbeddedResourceValue(initialValue)
+                if (remapped === initialValue) rewritten
+                else ImmutableField(
+                    rewritten.definingClass,
+                    rewritten.name,
+                    rewritten.type,
+                    rewritten.accessFlags,
+                    remapped,
+                    rewritten.annotations,
+                    rewritten.hiddenApiRestrictions,
+                )
             }
         }
 
@@ -1517,8 +1584,6 @@ private fun microGGcmScreen() = MicroGScreenPreference(
                 MicroGListPreference("gcm_network_mobile", "network_type_mobile", "gcm_network_config_names", "gcm_network_config_values"),
                 MicroGListPreference("gcm_network_roaming", "network_type_roaming", "gcm_network_config_names", "gcm_network_config_values"),
                 MicroGListPreference("gcm_network_other", "network_type_other", "gcm_network_config_names", "gcm_network_config_values"),
-                MicroGCategory("prefcat_advanced", "prefcat_advanced"),
-                MicroGActionPreference("pref_remove_all_registers", "pref_gcm_remove_registers", "pref_gcm_remove_registers_summary"),
             ),
         ),
     ),
