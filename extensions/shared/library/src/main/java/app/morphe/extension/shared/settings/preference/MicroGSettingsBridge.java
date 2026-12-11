@@ -227,6 +227,15 @@ public final class MicroGSettingsBridge {
         } catch (Exception ignored) { }
     }
 
+    public static void showLoginWebView(Object activity) {
+        try {
+            java.lang.reflect.Method m = activity.getClass().getDeclaredMethod("setWebViewVisible", boolean.class);
+            m.setAccessible(true);
+            m.invoke(activity, true);
+        } catch (Throwable ignored) {
+        }
+    }
+
     private static void openAccountSettings(Context context, int screenId) {
         Intent intent = new Intent();
         intent.setComponent(new ComponentName(context.getPackageName(), "org.microg.gms.accountsettings.ui.LoaderActivity"));

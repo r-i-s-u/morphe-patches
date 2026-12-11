@@ -1846,6 +1846,22 @@ val embeddedGmsCorePatch = bytecodePatch(
             "invoke-static { p0 }, Lapp/morphe/extension/shared/patches/CrashLogPatch;->setUncaughtExceptionHandler(Landroid/app/Activity;)V",
         )
 
+        // Show the login webview immediately instead of waiting on the intermediate progress screen.
+        val loginActivityClass = mutableClassDefBy("Lorg/microg/gms/auth/login/LoginActivity;")
+        val loadLoginPage = loginActivityClass.methods.firstOrNull { method ->
+            method.name == "loadLoginPage" && method.parameters.isEmpty()
+        } ?: throw PatchException("MicroG LoginActivity.loadLoginPage was not found")
+        val loadLoginPageImpl = loadLoginPage.implementation
+            ?: throw PatchException("MicroG LoginActivity.loadLoginPage has no implementation")
+        val loadLoginPageReturnIndex = loadLoginPageImpl.instructions.indexOfLast { it.opcode.name == "return-void" }
+        if (loadLoginPageReturnIndex < 0) {
+            throw PatchException("MicroG LoginActivity.loadLoginPage return was not found")
+        }
+        loadLoginPage.addInstruction(
+            loadLoginPageReturnIndex,
+            "invoke-static { p0 }, Lapp/morphe/extension/shared/settings/preference/MicroGSettingsBridge;->showLoginWebView(Ljava/lang/Object;)V",
+        )
+
         rewriteEmbeddedMicroGPackageTargets(appPackage)
         relocateEmbeddedMicroGPreferencesToMicroGCategory()
         trimEmbeddedAccountsMoreOptions()
