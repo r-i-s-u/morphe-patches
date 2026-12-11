@@ -1,10 +1,10 @@
 package app.morphe.extension.shared.settings.preference;
 
 import android.content.Context;
-import android.preference.ListPreference;
 import android.util.AttributeSet;
 
-public class MicroGListPreference extends ListPreference {
+@SuppressWarnings("deprecation")
+public class MicroGListPreference extends CustomDialogListPreference {
     public MicroGListPreference(Context context) { super(context); init(context); }
     public MicroGListPreference(Context context, AttributeSet attrs) { super(context, attrs); init(context); }
     public MicroGListPreference(Context context, AttributeSet attrs, int defStyleAttr) { super(context, attrs, defStyleAttr); init(context); }
@@ -18,13 +18,20 @@ public class MicroGListPreference extends ListPreference {
         });
     }
 
-    @Override protected void onAttachedToActivity() {
+    @Override
+    public boolean tracksNewEntries() {
+        return false;
+    }
+
+    @Override
+    protected void onAttachedToActivity() {
         super.onAttachedToActivity();
         String key = getKey();
         if ("pref_device_profile".equals(key)) {
             MicroGSettingsBridge.populateDeviceProfile(this);
         } else {
-            setValue(MicroGSettingsBridge.getString(getContext(), key, getValue() == null ? "" : getValue()));
+            String current = getValue();
+            setValue(MicroGSettingsBridge.getString(getContext(), key, current == null ? "" : current));
         }
     }
 }
