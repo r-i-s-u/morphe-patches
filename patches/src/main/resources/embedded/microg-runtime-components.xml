@@ -11,22 +11,22 @@
             <category android:name="android.intent.category.DEFAULT" />
         </intent-filter>
     </activity>
-    <activity android:name="org.microg.tools.AccountPickerActivity" android:excludeFromRecents="true" android:exported="true" android:process=":ui" android:theme="@style/Theme.App.DayNight.Dialog.Alert.NoActionBar">
+    <activity android:name="org.microg.tools.AccountPickerActivity" android:excludeFromRecents="true" android:exported="true" android:process=":ui" android:theme="@style/Theme.AppCompat.DayNight.Dialog.Alert">
         <intent-filter>
             <action android:name="${basePackageName}.android.gms.common.account.CHOOSE_ACCOUNT" />
             <action android:name="${basePackageName}.android.gms.common.account.CHOOSE_ACCOUNT_USERTILE" />
             <category android:name="android.intent.category.DEFAULT" />
         </intent-filter>
     </activity>
-    <activity android:name="org.microg.gms.auth.login.LoginActivity" android:configChanges="uiMode|orientation|keyboardHidden|keyboard|screenSize" android:exported="true" android:label="@string/auth_add_account" android:launchMode="singleTask" android:process=":ui" android:theme="@style/Theme.App.Login" android:windowSoftInputMode="adjustResize">
+    <activity android:name="org.microg.gms.auth.login.LoginActivity" android:configChanges="uiMode|orientation|keyboardHidden|keyboard|screenSize" android:exported="true" android:label="@string/auth_add_account" android:launchMode="singleTask" android:process=":ui" android:theme="@style/Theme.AppCompat.DayNight.NoActionBar" android:windowSoftInputMode="adjustResize">
         <intent-filter>
             <action android:name="${basePackageName}.android.gms.auth.login.LOGIN" />
             <category android:name="android.intent.category.DEFAULT" />
         </intent-filter>
     </activity>
     <activity android:name="org.microg.gms.auth.AskPermissionActivity" android:excludeFromRecents="true" android:exported="false" android:process=":ui" android:theme="@style/Theme.AppCompat.DayNight.Dialog" />
-    <activity android:name="org.microg.gms.auth.AskPackageOverrideActivity" android:excludeFromRecents="true" android:exported="false" android:process=":ui" android:theme="@style/Theme.App.Translucent" />
-    <activity android:name="org.microg.gms.ui.UnpackingRedirectActivity" android:excludeFromRecents="true" android:exported="true" android:process=":ui" android:theme="@style/Theme.App.Translucent">
+    <activity android:name="org.microg.gms.auth.AskPackageOverrideActivity" android:excludeFromRecents="true" android:exported="false" android:process=":ui" android:theme="@style/Theme.AppCompat.DayNight.NoActionBar" />
+    <activity android:name="org.microg.gms.ui.UnpackingRedirectActivity" android:excludeFromRecents="true" android:exported="true" android:process=":ui" android:theme="@style/Theme.AppCompat.DayNight.NoActionBar">
         <intent-filter>
             <action android:name="com.google.android.gms.ui.UNPACKING_REDIRECT" />
             <category android:name="android.intent.category.DEFAULT" />
@@ -39,32 +39,32 @@
             <category android:name="android.intent.category.DEFAULT" />
         </intent-filter>
     </activity>
-    <activity android:name="org.microg.gms.auth.signin.AuthSignInActivity" android:theme="@style/Theme.App.DayNight.Dialog.Alert.NoActionBar" android:process=":ui" android:configChanges="keyboardHidden|keyboard|orientation|screenSize" android:exported="true">
+    <activity android:name="org.microg.gms.auth.signin.AuthSignInActivity" android:theme="@style/Theme.AppCompat.DayNight.Dialog.Alert" android:process=":ui" android:configChanges="keyboardHidden|keyboard|orientation|screenSize" android:exported="true">
         <intent-filter>
             <action android:name="${basePackageName}.android.gms.auth.GOOGLE_SIGN_IN" />
             <category android:name="android.intent.category.DEFAULT" />
         </intent-filter>
     </activity>
     <activity android:name="org.microg.gms.auth.folsom.ui.GenericActivity" android:exported="false" android:process=":ui" />
-    <activity android:name="org.microg.gms.auth.credentials.identity.IdentityFidoProxyActivity" android:exported="false" android:process=":ui" android:theme="@style/Theme.App.Translucent" android:excludeFromRecents="true" />
-    <activity android:name="org.microg.gms.auth.credentials.identity.IdentityCredentialChooserActivity" android:exported="false" android:process=":ui" android:theme="@style/Theme.App.Translucent" android:excludeFromRecents="true" />
-    <activity android:theme="@style/Theme.App" android:name="org.microg.gms.auth.signin.AssistedSignInActivity" android:enabled="true" android:exported="true" android:process=":ui" android:configChanges="keyboardHidden|keyboard|orientation|screenSize|smallestScreenSize|layoutDirection" android:launchMode="singleTask" android:excludeFromRecents="false">
+    <activity android:name="org.microg.gms.auth.credentials.identity.IdentityFidoProxyActivity" android:exported="false" android:process=":ui" android:theme="@style/Theme.AppCompat.DayNight.NoActionBar" android:excludeFromRecents="true" />
+    <activity android:name="org.microg.gms.auth.credentials.identity.IdentityCredentialChooserActivity" android:exported="false" android:process=":ui" android:theme="@style/Theme.AppCompat.DayNight.NoActionBar" android:excludeFromRecents="true" />
+    <activity android:theme="@style/Theme.AppCompat.DayNight.NoActionBar" android:name="org.microg.gms.auth.signin.AssistedSignInActivity" android:enabled="true" android:exported="true" android:process=":ui" android:configChanges="keyboardHidden|keyboard|orientation|screenSize|smallestScreenSize|layoutDirection" android:launchMode="singleTask" android:excludeFromRecents="false">
         <intent-filter>
             <action android:name="${basePackageName}.android.gms.auth.api.credentials.ASSISTED_SIGNIN" />
             <category android:name="android.intent.category.DEFAULT" />
         </intent-filter>
     </activity>
     <activity android:name="org.microg.gms.auth.consent.ConsentSignInActivity" android:process=":ui" android:exported="false" android:excludeFromRecents="true" android:configChanges="keyboardHidden|keyboard|orientation|screenSize" android:theme="@style/Theme.AppCompat.DayNight.Dialog" />
-    <activity android:name="org.microg.gms.accountaction.AccountActionActivity" android:exported="true" android:theme="@style/Theme.App" tools:targetApi="21" />
-    <activity android:name="org.microg.gms.auth.credentials.provider.PublicKeyProxyActivity" android:exported="false" android:process=":ui" android:theme="@style/Theme.App.Translucent" android:excludeFromRecents="true" tools:targetApi="34" />
-    <activity android:name="org.microg.gms.auth.credentials.provider.SignInProxyActivity" android:exported="false" android:process=":ui" android:theme="@style/Theme.App.Translucent" android:excludeFromRecents="true" tools:targetApi="34">
+    <activity android:name="org.microg.gms.accountaction.AccountActionActivity" android:exported="true" android:theme="@style/Theme.AppCompat.DayNight.NoActionBar" tools:targetApi="21" />
+    <activity android:name="org.microg.gms.auth.credentials.provider.PublicKeyProxyActivity" android:exported="false" android:process=":ui" android:theme="@style/Theme.AppCompat.DayNight.NoActionBar" android:excludeFromRecents="true" tools:targetApi="34" />
+    <activity android:name="org.microg.gms.auth.credentials.provider.SignInProxyActivity" android:exported="false" android:process=":ui" android:theme="@style/Theme.AppCompat.DayNight.NoActionBar" android:excludeFromRecents="true" tools:targetApi="34">
         <intent-filter>
             <action android:name="${basePackageName}.gms.auth.credentials.GOOGLE_ID_PROXY_INTENT" />
             <category android:name="android.intent.category.DEFAULT" />
         </intent-filter>
     </activity>
-    <activity android:name="org.microg.gms.games.ui.GamePlayDataActivity" android:process=":ui" android:exported="false" android:theme="@style/Theme.App" />
-    <activity android:name="org.microg.gms.games.ui.InGameUiActivity" android:process=":ui" android:configChanges="keyboardHidden|keyboard|orientation|screenSize|smallestScreenSize|layoutDirection" android:excludeFromRecents="false" android:exported="true" android:launchMode="singleTask" android:theme="@style/Theme.App">
+    <activity android:name="org.microg.gms.games.ui.GamePlayDataActivity" android:process=":ui" android:exported="false" android:theme="@style/Theme.AppCompat.DayNight.NoActionBar" />
+    <activity android:name="org.microg.gms.games.ui.InGameUiActivity" android:process=":ui" android:configChanges="keyboardHidden|keyboard|orientation|screenSize|smallestScreenSize|layoutDirection" android:excludeFromRecents="false" android:exported="true" android:launchMode="singleTask" android:theme="@style/Theme.AppCompat.DayNight.NoActionBar">
         <intent-filter>
             <action android:name="${basePackageName}.android.gms.games.SHOW_SELECT_SNAPSHOT" />
             <action android:name="${basePackageName}.android.gms.games.VIEW_ACHIEVEMENTS" />
@@ -73,7 +73,7 @@
             <category android:name="android.intent.category.DEFAULT" />
         </intent-filter>
     </activity>
-    <activity android:name="org.microg.gms.games.GamesSignInActivity" android:enabled="true" android:exported="false" android:process=":ui" android:configChanges="keyboardHidden|keyboard|orientation|screenSize" android:theme="@style/Theme.App.Translucent" />
+    <activity android:name="org.microg.gms.games.GamesSignInActivity" android:enabled="true" android:exported="false" android:process=":ui" android:configChanges="keyboardHidden|keyboard|orientation|screenSize" android:theme="@style/Theme.AppCompat.DayNight.NoActionBar" />
     <activity android:name="org.microg.gms.games.UpgradeActivity" android:exported="true" android:process=":ui" android:theme="@style/Theme.AppCompat.DayNight.Dialog">
         <intent-filter>
             <action android:name="${basePackageName}.android.gms.games.PLAY_GAMES_UPGRADE" />
@@ -81,7 +81,7 @@
         </intent-filter>
     </activity>
 <activity android:name="org.microg.gms.ui.SettingsDashboardActivity" android:icon="@mipmap/ic_launcher" android:label="Legacy microG Settings" android:process=":ui" android:roundIcon="@mipmap/ic_launcher_round" android:taskAffinity="org.microg.gms.settings" />
-    <activity android:name="org.microg.gms.ui.AskPushPermission" android:configChanges="orientation|screenSize|keyboard|keyboardHidden" android:excludeFromRecents="true" android:noHistory="true" android:process=":ui" android:theme="@style/Theme.App.Translucent" />
+    <activity android:name="org.microg.gms.ui.AskPushPermission" android:configChanges="orientation|screenSize|keyboard|keyboardHidden" android:excludeFromRecents="true" android:noHistory="true" android:process=":ui" android:theme="@style/Theme.AppCompat.DayNight.NoActionBar" />
     <activity android:name="org.microg.gms.ui.GoogleMoreFragment$AsActivity" android:label="@string/gms_settings_name" android:process=":ui" android:taskAffinity="org.microg.gms.settings" />
     <activity android:name="org.microg.gms.ui.SelfCheckFragment$AsActivity" android:label="@string/self_check_title" android:process=":ui" android:taskAffinity="org.microg.gms.settings" />
     <activity android:name="org.microg.gms.accountsettings.ui.MainActivity" android:process=":ui" android:exported="false" android:taskAffinity="org.microg.gms.settings" android:theme="@style/Theme.AppCompat.DayNight.NoActionBar">
@@ -97,7 +97,7 @@
             <category android:name="android.intent.category.DEFAULT" />
         </intent-filter>
     </activity>
-    <activity android:name="org.microg.gms.accountsettings.ui.LoaderActivity" android:process=":ui" android:exported="true" android:excludeFromRecents="true" android:theme="@style/Theme.App.DayNight.Dialog.Alert.NoActionBar">
+    <activity android:name="org.microg.gms.accountsettings.ui.LoaderActivity" android:process=":ui" android:exported="true" android:excludeFromRecents="true" android:theme="@style/Theme.AppCompat.DayNight.Dialog.Alert">
         <intent-filter>
             <action android:name="com.google.android.gms.accountsettings.action.VIEW_SETTINGS" />
             <action android:name="${basePackageName}.android.gms.accountsettings.action.VIEW_SETTINGS" />
@@ -110,7 +110,7 @@
             <category android:name="android.intent.category.BROWSABLE" />
         </intent-filter>
     </activity>
-    <activity android:name="org.microg.gms.googlehelp.ui.GoogleHelpRedirectActivity" android:theme="@style/Theme.App.Translucent" android:exported="true">
+    <activity android:name="org.microg.gms.googlehelp.ui.GoogleHelpRedirectActivity" android:theme="@style/Theme.AppCompat.DayNight.NoActionBar" android:exported="true">
         <intent-filter>
             <action android:name="${basePackageName}.android.gms.googlehelp.HELP" />
             <category android:name="android.intent.category.DEFAULT" />
@@ -149,6 +149,6 @@
             <category android:name="android.intent.category.DEFAULT" />
         </intent-filter>
     </activity>
-    <activity android:name="com.google.android.gms.feedback.FeedbackActivity" android:exported="true" android:excludeFromRecents="true" android:theme="@style/Theme.App.Translucent" />
-    <activity android:name="com.google.android.gms.credential.manager.PasswordManagerActivity" android:exported="true" android:process=":ui" android:excludeFromRecents="true" android:theme="@style/Theme.Translucent" />
+    <activity android:name="com.google.android.gms.feedback.FeedbackActivity" android:exported="true" android:excludeFromRecents="true" android:theme="@style/Theme.AppCompat.DayNight.NoActionBar" />
+    <activity android:name="com.google.android.gms.credential.manager.PasswordManagerActivity" android:exported="true" android:process=":ui" android:excludeFromRecents="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 </application>
