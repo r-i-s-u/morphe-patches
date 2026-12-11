@@ -317,14 +317,11 @@ public class GmsCoreSupportPatch {
                 Logger.printDebug(() -> "Device is Android Automotive");
             } else if (batteryOptimizationsEnabled(context)) {
                 Logger.printInfo(() -> "GmsCore is not whitelisted from battery optimizations");
-
-                if (SharedSettings.GMS_CORE_BATTERY_OPTIMIZATION_DIALOG.get()) {
-                    showBatteryOptimizationDialog(context,
-                            "gms_core_dialog_not_whitelisted_using_battery_optimizations_message",
-                            "morphe_settings_continue",
-                            (dialog, id) -> openGmsCoreDisableBatteryOptimizationsIntent(context));
-                    return;
-                }
+                showBatteryOptimizationDialog(context,
+                        "gms_core_dialog_not_whitelisted_using_battery_optimizations_message",
+                        "morphe_settings_continue",
+                        (dialog, id) -> openGmsCoreDisableBatteryOptimizationsIntent(context));
+                return;
             }
 
             // Check if GmsCore is currently running in the background.
@@ -821,7 +818,7 @@ public class GmsCoreSupportPatch {
     @SuppressLint("BatteryLife") // Permission is part of GmsCore
     private static void openGmsCoreDisableBatteryOptimizationsIntent(Activity activity) {
         Intent intent = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
-        intent.setData(Uri.fromParts("package", GMS_CORE_PACKAGE_NAME, null));
+        intent.setData(Uri.fromParts("package", getBatteryOptimizationPackageName(activity), null));
         activity.startActivityForResult(intent, 0);
     }
 
@@ -868,11 +865,21 @@ public class GmsCoreSupportPatch {
     }
 
     /**
-     * @return If GmsCore is not whitelisted from battery optimizations.
+     * @return If battery optimizations are not disabled for the package that runs GmsCore.
      */
     private static boolean batteryOptimizationsEnabled(Context context) {
         var powerManager = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
-        return !powerManager.isIgnoringBatteryOptimizations(GMS_CORE_PACKAGE_NAME);
+        return !powerManager.isIgnoringBatteryOptimizations(getBatteryOptimizationPackageName(context));
+    }
+
+    private static String getBatteryOptimizationPackageName(Context context) {
+        try {
+            context.getPackageManager().getPackageInfo(GMS_CORE_PACKAGE_NAME, 0);
+            return GMS_CORE_PACKAGE_NAME;
+        } catch (PackageManager.NameNotFoundException ignored) {
+            // Embedded GmsCore runs inside the host app.
+            return context.getPackageName();
+        }
     }
 
     private static String getGmsCoreDownload() {

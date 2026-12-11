@@ -1694,13 +1694,12 @@ private fun relocateEmbeddedMicroGPreferencesToMicroGCategory() {
             microGPrivacyScreen(),
         ),
     )
-    val movedPreferences = listOf(microGSettings) + preferencesToMove.filter { it.key != "microg_settings" }
     val microGCategory = PreferenceCategory(
         key = "microg",
         titleKey = "microg_settings_title",
         sorting = PreferenceScreenPreference.Sorting.UNSORTED,
         tag = "PreferenceCategory",
-        preferences = movedPreferences.toSet(),
+        preferences = setOf(microGSettings),
     )
     PreferenceScreen.commit(microGCategory)
 }
