@@ -240,20 +240,34 @@ public final class MicroGSettingsBridge {
         try {
             if (!(activityObj instanceof android.app.Activity)) return;
             android.app.Activity activity = (android.app.Activity) activityObj;
+            android.view.Window window = activity.getWindow();
+            if (window != null) {
+                window.getDecorView().setFitsSystemWindows(true);
+            }
             android.view.View root = activity.findViewById(android.R.id.content);
             if (root instanceof android.view.ViewGroup) {
                 hideToolbars((android.view.ViewGroup) root);
             }
             if (root != null) {
+                final int pl = root.getPaddingLeft();
+                final int pt = root.getPaddingTop();
+                final int pr = root.getPaddingRight();
+                final int pb = root.getPaddingBottom();
                 root.setOnApplyWindowInsetsListener((v, insets) -> {
-                    int left = insets.getSystemWindowInsetLeft();
                     int top = insets.getSystemWindowInsetTop();
-                    int right = insets.getSystemWindowInsetRight();
-                    int bottom = insets.getSystemWindowInsetBottom();
-                    v.setPadding(left, top, right, bottom);
-                    return insets.consumeSystemWindowInsets();
+                    v.setPadding(pl, pt + top, pr, pb);
+                    return insets;
                 });
                 root.requestApplyInsets();
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    public static void hideView(Object viewObj) {
+        try {
+            if (viewObj instanceof android.view.View) {
+                ((android.view.View) viewObj).setVisibility(android.view.View.GONE);
             }
         } catch (Throwable ignored) {
         }

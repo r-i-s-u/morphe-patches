@@ -1776,7 +1776,26 @@ val embeddedGmsCorePatch = bytecodePatch(
         } ?: throw PatchException("MicroG account settings MainActivity.onCreate was not found")
         val accountSettingsOnCreateImpl = accountSettingsOnCreate.implementation
             ?: throw PatchException("MicroG account settings MainActivity.onCreate has no implementation")
-        val accountSettingsReturnIndex = accountSettingsOnCreateImpl.instructions.indexOfLast { it.opcode.name == "return-void" }
+        val toolbarHides = mutableListOf<Pair<Int, Int>>()
+        accountSettingsOnCreateImpl.instructions.forEachIndexed { i, insn ->
+            if (insn is com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction &&
+                insn is com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
+            ) {
+                val ref = insn.reference as? com.android.tools.smali.dexlib2.iface.reference.MethodReference ?: return@forEachIndexed
+                if (ref.name == "setNavigationOnClickListener" && ref.definingClass.endsWith("/Toolbar;")) {
+                    toolbarHides += i to insn.registerC
+                }
+            }
+        }
+        toolbarHides.asReversed().forEach { (index, reg) ->
+            accountSettingsOnCreate.addInstruction(
+                index + 1,
+                "invoke-static { v$reg }, Lapp/morphe/extension/shared/settings/preference/MicroGSettingsBridge;->hideView(Ljava/lang/Object;)V",
+            )
+        }
+        val refreshedImpl = accountSettingsOnCreate.implementation
+            ?: throw PatchException("MicroG account settings MainActivity.onCreate has no implementation")
+        val accountSettingsReturnIndex = refreshedImpl.instructions.indexOfLast { it.opcode.name == "return-void" }
         if (accountSettingsReturnIndex < 0) {
             throw PatchException("MicroG account settings MainActivity.onCreate return was not found")
         }
