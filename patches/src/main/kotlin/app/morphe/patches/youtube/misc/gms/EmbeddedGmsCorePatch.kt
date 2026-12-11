@@ -996,6 +996,7 @@ private object GmsCorePresenceCheckFingerprint : Fingerprint(
  * YouTube's own changed resources.
  */
 private fun addMicroGResourcesToHostPackageTable() {
+    val appPackage = setOrGetFallbackPackageName(MORPHE_YOUTUBE_PACKAGE_NAME)
     val resourceArchive = inputStreamFromBundledResource("embedded", "microg-resources.zip")
         ?: throw PatchException("Embedded MicroG resource payload is missing from this patch bundle")
 
@@ -1036,7 +1037,6 @@ private fun addMicroGResourcesToHostPackageTable() {
         }
         val microGPackage = findArsclibPackage(tableBlock, GMS_PREFIX)
         // Merge embedded MicroG resources into the host package; resource references stay local.
-        val appPackage = setOrGetFallbackPackageName(MORPHE_YOUTUBE_PACKAGE_NAME)
         invokeArsclib(microGPackage, "setName", appPackage)
         // CoordinatorLayout reflectively loads this behavior name from a string resource.
         // Relocate it with the DEX classes or the unshaded Material behavior is not a subclass
@@ -1108,7 +1108,7 @@ private fun addMicroGResourcesToHostPackageTable() {
             ?.groupValues?.get(1)?.toIntOrNull(16)
         val packageName = Regex("\\bpackage\\s*=\\s*\"([^\"]+)\"").find(publicXml)
             ?.groupValues?.get(1)
-        if (packageId != 0x80 || packageName != GMS_PREFIX) {
+        if (packageId != 0x80 || packageName != appPackage) {
             throw PatchException("Unexpected MicroG resource package: $packageName (0x${packageId?.toString(16) ?: "?"})")
         }
         microGAssetsDirectory = decodedRoot.resolve("root/assets")
@@ -1147,7 +1147,10 @@ private fun addMicroGResourcesToHostPackageTable() {
         }
         invokeArsclib(inputTableBlock, "merge", microGTableBlock, false)
         invokeArsclib(inputTableBlock, "refresh")
-        findArsclibPackage(inputTableBlock, GMS_PREFIX)
+        val mergedMicroGPackage = findArsclibPackage(inputTableBlock, appPackage)
+        if (invokeArsclib(mergedMicroGPackage, "getResource", "xml", "preferences_accounts") == null) {
+            throw PatchException("Embedded MicroG resource xml/preferences_accounts was not merged into $appPackage")
+        }
     }
 
     // The merged table already points to these unique paths. Add the compiled files directly to
