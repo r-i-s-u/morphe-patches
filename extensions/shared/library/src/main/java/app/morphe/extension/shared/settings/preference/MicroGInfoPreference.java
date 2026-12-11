@@ -103,10 +103,42 @@ public class MicroGInfoPreference extends Preference {
 
         try {
             Class<?> mcsService = Class.forName("org.microg.gms.gcm.McsService");
-            boolean connected = (Boolean) mcsService.getMethod("isConnected", Context.class).invoke(null, context);
-            if (!connected) return resource(context, "gcm_network_state_disconnected", "Disconnected");
+            boolean connected = false;
+            try {
+                connected = (Boolean) mcsService.getMethod("isConnected", Context.class).invoke(null, context);
+            } catch (Throwable ignored) {
+            }
 
-            long startTimestamp = (Long) mcsService.getMethod("getStartTimestamp").invoke(null);
+            if (!connected) {
+                // Fallback for cases where heartbeat bookkeeping is stale but the socket is alive.
+                try {
+                    java.lang.reflect.Field inField = mcsService.getDeclaredField("inputStream");
+                    java.lang.reflect.Field outField = mcsService.getDeclaredField("outputStream");
+                    inField.setAccessible(true);
+                    outField.setAccessible(true);
+                    Object inputStream = inField.get(null);
+                    Object outputStream = outField.get(null);
+                    connected = inputStream != null && outputStream != null;
+                } catch (Throwable ignored) {
+                }
+            }
+
+            if (!connected) {
+                try {
+                    long startTimestamp = (Long) mcsService.getMethod("getStartTimestamp").invoke(null);
+                    if (startTimestamp > 0L) {
+                        return resource(context, "gcm_network_state_connected", "Connected");
+                    }
+                } catch (Throwable ignored) {
+                }
+                return resource(context, "gcm_network_state_disconnected", "Disconnected");
+            }
+
+            long startTimestamp = 0L;
+            try {
+                startTimestamp = (Long) mcsService.getMethod("getStartTimestamp").invoke(null);
+            } catch (Throwable ignored) {
+            }
             if (startTimestamp > 0L) {
                 CharSequence relative = DateUtils.getRelativeTimeSpanString(
                         startTimestamp, System.currentTimeMillis(), 0L);
@@ -114,7 +146,7 @@ public class MicroGInfoPreference extends Preference {
                         "Connected since " + relative, relative);
             }
             return resource(context, "gcm_network_state_connected", "Connected");
-        } catch (Exception ignored) {
+        } catch (Throwable ignored) {
             return resource(context, "gcm_network_state_disconnected", "Disconnected");
         }
     }
