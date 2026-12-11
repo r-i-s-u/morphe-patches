@@ -20,8 +20,6 @@ import app.morphe.patcher.patch.resourceXml
 import app.morphe.patcher.xml.XmlElement
 import app.morphe.patcher.string
 import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
-import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
-import app.morphe.patcher.extensions.InstructionExtensions.removeInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.removeInstruction
 import app.morphe.patcher.util.addMethod
 import app.morphe.patcher.util.matchAllMethodIndicesForEach
@@ -1266,20 +1264,30 @@ private fun relocateEmbeddedMicroGPreferencesToMicroGCategory(appPackage: String
 }
 
 private fun trimEmbeddedAccountsMoreOptions() {
+    // Remove only the Game/Passkey additions; retain MicroG's original shaded invoke-super unchanged.
     val accountsFragment = mutableClassDefBy("Lorg/microg/gms/ui/AccountsFragment;")
     val onCreateOptionsMenu = accountsFragment.methods.first { method ->
         method.name == "onCreateOptionsMenu" &&
             method.parameterTypes == listOf("Landroid/view/Menu;", "Landroid/view/MenuInflater;")
     }
-    val instructionCount = onCreateOptionsMenu.implementation?.instructions?.count() ?: return
-    onCreateOptionsMenu.removeInstructions(0, instructionCount)
-    onCreateOptionsMenu.addInstructions(
-        0,
-        """
-            invoke-super {p0, p1, p2}, Landroidx/fragment/app/h0;->onCreateOptionsMenu(Landroid/view/Menu;Landroid/view/MenuInflater;)V
-            return-void
-        """,
-    )
+    val instructions = onCreateOptionsMenu.implementation?.instructions.orEmpty().toList()
+    if (instructions.isEmpty()) return
+
+    val removableMenuTitles = setOf("menu_game_managed", "pref_passkey_manager_title")
+    val removableIndices = instructions.indices.filter { index ->
+        val reference = (instructions[index] as? ReferenceInstruction)?.reference
+        val isMenuAdd = reference is MethodReference &&
+            reference.definingClass == "Landroid/view/Menu;" && reference.name == "add"
+        val isRemovableMenuTitle = reference is FieldReference && reference.name in removableMenuTitles
+        isMenuAdd || isRemovableMenuTitle
+    }.flatMap { index ->
+        buildList {
+            add(index)
+            if (instructions.getOrNull(index + 1)?.opcode == Opcode.MOVE_RESULT_OBJECT) add(index + 1)
+        }
+    }
+
+    removableIndices.distinct().sortedDescending().forEach { index -> onCreateOptionsMenu.removeInstruction(index) }
 }
 
 /** Start CheckinService's foreground notification immediately, without optional MicroG notification resources. */
