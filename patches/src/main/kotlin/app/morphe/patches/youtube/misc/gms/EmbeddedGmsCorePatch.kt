@@ -1725,6 +1725,12 @@ private fun enableEmbeddedCloudMessaging() {
     gcmPrefs.methods.filter { method ->
         method.name == "isEnabledFor" && method.returnType == "Z"
     }.forEach { it.returnEarly(true) }
+
+    val checkinPrefs = mutableClassDefBy("Lorg/microg/gms/checkin/CheckinPreferences;")
+    val checkinEnabled = checkinPrefs.methods.firstOrNull { method ->
+        method.name == "isEnabled" && method.parameterTypes == listOf("Landroid/content/Context;") && method.returnType == "Z"
+    } ?: throw PatchException("MicroG CheckinPreferences.isEnabled was not found")
+    checkinEnabled.returnEarly(true)
 }
 
 @Suppress("unused")
