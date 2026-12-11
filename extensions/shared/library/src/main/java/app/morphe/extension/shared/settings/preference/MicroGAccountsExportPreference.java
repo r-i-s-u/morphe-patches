@@ -1,10 +1,11 @@
 package app.morphe.extension.shared.settings.preference;
 
-import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
 import android.preference.Preference;
 import android.util.AttributeSet;
+
+import app.morphe.extension.shared.ui.CustomDialog;
 
 public class MicroGAccountsExportPreference extends Preference {
     public static final int REQUEST_CODE = 49;
@@ -17,11 +18,11 @@ public class MicroGAccountsExportPreference extends Preference {
     private void init() { setPersistent(false); }
 
     @Override protected void onClick() {
-        new AlertDialog.Builder(getContext())
+        new CustomDialog.Builder(getContext())
                 .setTitle("Back up accounts")
                 .setMessage("Exported account data may contain sensitive authentication information.")
-                .setPositiveButton(android.R.string.ok, (dialog, which) -> startExport())
-                .setNegativeButton(android.R.string.cancel, null)
+                .setOkButton(getContext().getString(android.R.string.ok), this::startExport)
+                .setCancelButton()
                 .show();
     }
 

@@ -3,12 +3,13 @@ package app.morphe.extension.shared.settings.preference;
 import android.accounts.Account;
 import android.accounts.AccountManager;
 import android.accounts.OnAccountsUpdateListener;
-import android.app.AlertDialog;
 import android.content.Context;
 import android.os.Build;
 import android.preference.Preference;
 import android.preference.PreferenceCategory;
 import android.util.AttributeSet;
+
+import app.morphe.extension.shared.ui.CustomDialog;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -88,17 +89,17 @@ public class MicroGAccountsCategory extends PreferenceCategory {
 
         @Override protected void onClick() {
             Context context = getContext();
-            new AlertDialog.Builder(context)
+            new CustomDialog.Builder(context)
                     .setTitle("Remove account")
                     .setMessage(account.name)
-                    .setPositiveButton(android.R.string.ok, (dialog, which) -> {
+                    .setOkButton(context.getString(android.R.string.ok), () -> {
                         try {
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP_MR1) AccountManager.get(context).removeAccountExplicitly(account);
                             else AccountManager.get(context).removeAccount(account, null, null);
                         } catch (Exception ignored) { }
                         owner.refresh();
                     })
-                    .setNegativeButton(android.R.string.cancel, null)
+                    .setCancelButton()
                     .show();
         }
     }

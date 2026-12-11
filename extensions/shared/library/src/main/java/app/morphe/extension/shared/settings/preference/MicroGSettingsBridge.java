@@ -197,17 +197,71 @@ public final class MicroGSettingsBridge {
 
     public static void populateDeviceProfile(android.preference.ListPreference preference) {
         Context context = preference.getContext();
-        java.util.ArrayList<String> profiles = new java.util.ArrayList<>();
-        profiles.add("auto");
-        profiles.add("native");
-        profiles.add("real");
-        profiles.add("system");
-        profiles.add("user");
-        String[] labels = new String[]{"Auto", "Native", "Real", "System", "User"};
-        preference.setEntryValues(profiles.toArray(new String[0]));
-        preference.setEntries(labels);
+        java.util.ArrayList<String> values = new java.util.ArrayList<>();
+        java.util.ArrayList<String> entries = new java.util.ArrayList<>();
+
+        String autoName = "";
+        try {
+            Class<?> profileManager = Class.forName("org.microg.gms.profile.ProfileManager");
+            Object instance = profileManager.getField("INSTANCE").get(null);
+            String profile = (String) profileManager.getMethod("getProfile", Context.class).invoke(instance, context);
+            if (profile != null && !profile.isEmpty()) {
+                autoName = profile;
+                try {
+                    // Try to resolve a nicer display name from profile xml.
+                    java.lang.reflect.Method getXml = profileManager.getMethod("getProfileXml", Context.class, String.class);
+                    Object parser = getXml.invoke(instance, context, profile);
+                    if (parser instanceof android.content.res.XmlResourceParser) {
+                        android.content.res.XmlResourceParser xml = (android.content.res.XmlResourceParser) parser;
+                        try {
+                            int event = xml.getEventType();
+                            while (event != org.xmlpull.v1.XmlPullParser.END_DOCUMENT) {
+                                if (event == org.xmlpull.v1.XmlPullParser.START_TAG && "profile".equals(xml.getName())) {
+                                    String n = xml.getAttributeValue(null, "name");
+                                    if (n != null && !n.isEmpty()) { autoName = n; break; }
+                                }
+                                event = xml.next();
+                            }
+                        } finally {
+                            xml.close();
+                        }
+                    }
+                } catch (Throwable ignored) { }
+            }
+        } catch (Throwable ignored) { }
+
+        values.add("auto");
+        entries.add(autoName.isEmpty() ? "Auto" : "Auto \u2022 " + autoName);
+
+        // Common built-ins.
+        addProfileOption(context, values, entries, "native", "Native");
+        addProfileOption(context, values, entries, "real", "Real");
+
+        // Include current/custom selection if missing.
         String current = getString(context, "pref_device_profile", "auto");
+        if (current == null || current.isEmpty()) current = "auto";
+        if (!values.contains(current)) {
+            values.add(current);
+            entries.add(current);
+        }
+
+        preference.setEntryValues(values.toArray(new String[0]));
+        preference.setEntries(entries.toArray(new CharSequence[0]));
         preference.setValue(current);
+    }
+
+    private static void addProfileOption(Context context, java.util.List<String> values, java.util.List<String> entries, String value, String fallback) {
+        try {
+            Class<?> profileManager = Class.forName("org.microg.gms.profile.ProfileManager");
+            Object instance = profileManager.getField("INSTANCE").get(null);
+            java.lang.reflect.Method getResId = profileManager.getMethod("getProfileResId", Context.class, String.class);
+            Object resId = getResId.invoke(instance, context, value);
+            if (resId instanceof Integer && ((Integer) resId) == 0 && !"native".equals(value) && !"real".equals(value)) return;
+        } catch (Throwable ignored) {
+            // keep option
+        }
+        values.add(value);
+        entries.add(fallback);
     }
 
     public static void performClick(Context context, String key) {

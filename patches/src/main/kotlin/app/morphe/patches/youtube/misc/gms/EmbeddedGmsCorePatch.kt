@@ -1485,7 +1485,7 @@ private class MicroGCustomPreference(
 private class MicroGCategory(
     key: String,
     titleKey: String,
-    tag: String = "PreferenceCategory",
+    tag: String = "app.morphe.extension.youtube.settings.preference.YouTubeSettingsGroupCategory",
 ) : BasePreference(key = key, titleKey = titleKey, summaryKey = null, tag = tag) {
     override fun serialize(
         parent: XmlElement,
