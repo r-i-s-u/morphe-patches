@@ -1769,6 +1769,22 @@ val embeddedGmsCorePatch = bytecodePatch(
             "invoke-static { p0 }, Lapp/morphe/extension/shared/settings/preference/MicroGSettingsBridge;->showLoginWebView(Ljava/lang/Object;)V",
         )
 
+        // Remove toolbar and apply insets for the embedded account settings web activity.
+        val accountSettingsMain = mutableClassDefBy("Lorg/microg/gms/accountsettings/ui/MainActivity;")
+        val accountSettingsOnCreate = accountSettingsMain.methods.firstOrNull { method ->
+            method.name == "onCreate" && method.parameterTypes == listOf("Landroid/os/Bundle;")
+        } ?: throw PatchException("MicroG account settings MainActivity.onCreate was not found")
+        val accountSettingsOnCreateImpl = accountSettingsOnCreate.implementation
+            ?: throw PatchException("MicroG account settings MainActivity.onCreate has no implementation")
+        val accountSettingsReturnIndex = accountSettingsOnCreateImpl.instructions.indexOfLast { it.opcode.name == "return-void" }
+        if (accountSettingsReturnIndex < 0) {
+            throw PatchException("MicroG account settings MainActivity.onCreate return was not found")
+        }
+        accountSettingsOnCreate.addInstruction(
+            accountSettingsReturnIndex,
+            "invoke-static { p0 }, Lapp/morphe/extension/shared/settings/preference/MicroGSettingsBridge;->fixAccountSettingsActivity(Ljava/lang/Object;)V",
+        )
+
         rewriteEmbeddedMicroGPackageTargets(appPackage)
         relocateEmbeddedMicroGPreferencesToMicroGCategory()
         trimEmbeddedAccountsMoreOptions()

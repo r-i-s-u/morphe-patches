@@ -236,6 +236,41 @@ public final class MicroGSettingsBridge {
         }
     }
 
+    public static void fixAccountSettingsActivity(Object activityObj) {
+        try {
+            if (!(activityObj instanceof android.app.Activity)) return;
+            android.app.Activity activity = (android.app.Activity) activityObj;
+            android.view.View root = activity.findViewById(android.R.id.content);
+            if (root instanceof android.view.ViewGroup) {
+                hideToolbars((android.view.ViewGroup) root);
+            }
+            if (root != null) {
+                root.setOnApplyWindowInsetsListener((v, insets) -> {
+                    int left = insets.getSystemWindowInsetLeft();
+                    int top = insets.getSystemWindowInsetTop();
+                    int right = insets.getSystemWindowInsetRight();
+                    int bottom = insets.getSystemWindowInsetBottom();
+                    v.setPadding(left, top, right, bottom);
+                    return insets.consumeSystemWindowInsets();
+                });
+                root.requestApplyInsets();
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void hideToolbars(android.view.ViewGroup group) {
+        for (int i = 0; i < group.getChildCount(); i++) {
+            android.view.View child = group.getChildAt(i);
+            if (child instanceof android.widget.Toolbar
+                    || child.getClass().getName().endsWith(".Toolbar")) {
+                child.setVisibility(android.view.View.GONE);
+            } else if (child instanceof android.view.ViewGroup) {
+                hideToolbars((android.view.ViewGroup) child);
+            }
+        }
+    }
+
     private static void openAccountSettings(Context context, int screenId) {
         Intent intent = new Intent();
         intent.setComponent(new ComponentName(context.getPackageName(), "org.microg.gms.accountsettings.ui.LoaderActivity"));
