@@ -1269,39 +1269,44 @@ private fun addMicroGResourcesToHostPackageTable() {
 
 
 private fun ensureEmbeddedAppCompatThemeAttrs(microGPackage: Any) {
-    val windowActionBar = arsclibResourceId(microGPackage, "attr", "windowActionBar") ?: return
-    val windowNoTitle = arsclibResourceId(microGPackage, "attr", "windowNoTitle") ?: return
+    try {
+        val windowActionBar = arsclibResourceId(microGPackage, "attr", "windowActionBar") ?: return
+        val windowNoTitle = arsclibResourceId(microGPackage, "attr", "windowNoTitle") ?: return
 
-    val dataTypeClass = Class.forName("com.reandroid.arsc.value.DataType")
-    val boolType = dataTypeClass.getField("BOOLEAN").get(null)!!
-    val itemClass = Class.forName("com.reandroid.arsc.value.style.StyleBagItem")
-    val createItem = itemClass.getMethod("create", dataTypeClass, Int::class.javaPrimitiveType)
-    val styleBagClass = Class.forName("com.reandroid.arsc.value.style.StyleBag")
-    val createBag = styleBagClass.getMethod("create", Class.forName("com.reandroid.arsc.value.Entry"))
-    val mapBagClass = Class.forName("com.reandroid.arsc.value.bag.MapBag")
-    val put = mapBagClass.getMethod("put", Any::class.java, Any::class.java)
+        val dataTypeClass = Class.forName("com.reandroid.arsc.value.DataType")
+        val boolType = dataTypeClass.getField("BOOLEAN").get(null)!!
+        val itemClass = runCatching { Class.forName("com.reandroid.arsc.value.style.StyleBagItem") }
+            .getOrElse { Class.forName("com.reandroid.arsc.value.StyleBagItem") }
+        val createItem = itemClass.getMethod("create", dataTypeClass, Int::class.javaPrimitiveType)
+        val styleBagClass = Class.forName("com.reandroid.arsc.value.style.StyleBag")
+        val createBag = styleBagClass.getMethod("create", Class.forName("com.reandroid.arsc.value.Entry"))
+        val mapBagClass = Class.forName("com.reandroid.arsc.value.bag.MapBag")
+        val put = mapBagClass.getMethod("put", Any::class.java, Any::class.java)
 
-    fun ensure(styleName: String, forceNoTitle: Boolean = true) {
-        val entry = invokeArsclib(microGPackage, "getResource", "style", styleName) ?: return
-        val bag = createBag.invoke(null, entry) ?: return
-        val existing = bag as java.util.Map<*, *>
-        if (!existing.containsKey(windowActionBar)) {
-            put.invoke(bag, windowActionBar, createItem.invoke(null, boolType, 0))
+        fun ensure(styleName: String, forceNoTitle: Boolean = true) {
+            val entry = invokeArsclib(microGPackage, "getResource", "style", styleName) ?: return
+            val bag = createBag.invoke(null, entry) ?: return
+            val existing = bag as java.util.Map<*, *>
+            if (!existing.containsKey(windowActionBar)) {
+                put.invoke(bag, windowActionBar, createItem.invoke(null, boolType, 0))
+            }
+            if (forceNoTitle && !existing.containsKey(windowNoTitle)) {
+                put.invoke(bag, windowNoTitle, createItem.invoke(null, boolType, -1))
+            }
         }
-        if (forceNoTitle && !existing.containsKey(windowNoTitle)) {
-            put.invoke(bag, windowNoTitle, createItem.invoke(null, boolType, -1))
-        }
+
+        // Activity themes used by embedded MicroG components. AppCompat throws if windowActionBar is
+        // missing from the applied theme; adding it directly makes the check robust even when a merged
+        // multi-package resource table makes parent traversal ambiguous at runtime.
+        ensure("Theme.App")
+        ensure("Theme.App.Login")
+        ensure("Theme.App.Translucent")
+        ensure("Theme.App.DayNight.Dialog.Alert.NoActionBar")
+        ensure("Theme.AppCompat.DayNight.Dialog", forceNoTitle = false)
+        ensure("Theme.AppCompat.DayNight.Dialog.Alert", forceNoTitle = false)
+    } catch (_: Throwable) {
+        // Best-effort hardening only; the package-name fix above is the primary mitigation.
     }
-
-    // Activity themes used by embedded MicroG components. AppCompat throws if windowActionBar is
-    // missing from the applied theme; adding it directly makes the check robust even when a merged
-    // multi-package resource table makes parent traversal ambiguous at runtime.
-    ensure("Theme.App")
-    ensure("Theme.App.Login")
-    ensure("Theme.App.Translucent")
-    ensure("Theme.App.DayNight.Dialog.Alert.NoActionBar")
-    ensure("Theme.AppCompat.DayNight.Dialog", forceNoTitle = false)
-    ensure("Theme.AppCompat.DayNight.Dialog.Alert", forceNoTitle = false)
 }
 
 private fun arsclibResourceId(packageBlock: Any, type: String, name: String): Int? {
