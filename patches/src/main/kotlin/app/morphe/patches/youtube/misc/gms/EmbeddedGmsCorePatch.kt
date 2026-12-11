@@ -1035,6 +1035,9 @@ private fun addMicroGResourcesToHostPackageTable() {
             }
         }
         val microGPackage = findArsclibPackage(tableBlock, GMS_PREFIX)
+        // Merge embedded MicroG resources into the host package; resource references stay local.
+        val appPackage = setOrGetFallbackPackageName(MORPHE_YOUTUBE_PACKAGE_NAME)
+        invokeArsclib(microGPackage, "setName", appPackage)
         // CoordinatorLayout reflectively loads this behavior name from a string resource.
         // Relocate it with the DEX classes or the unshaded Material behavior is not a subclass
         // of MicroG's shaded CoordinatorLayout.Behavior and settings inflation crashes.
@@ -1191,9 +1194,31 @@ private fun addMicroGResourcesToHostPackageTable() {
     }
 }
 
+
+/** Avoid ARSCLib failing to re-emit nested generated frames for this Setup Wizard progress animation. */
+private fun simplifySudFourColorProgressBar() {
+    val source = resourceFile("res/drawable/13l.xml")
+    if (!source.isFile) return
+    source.writeText(
+        """
+        <vector xmlns:android="http://schemas.android.com/apk/res/android"
+            android:height="24dp"
+            android:width="24dp"
+            android:viewportWidth="24"
+            android:viewportHeight="24">
+            <path android:fillColor="#4285F4" android:pathData="M0,0h4v24H0z" />
+            <path android:fillColor="#EA4335" android:pathData="M8,0h4v24H8z" />
+            <path android:fillColor="#FBBC04" android:pathData="M12,0h4v24H12z" />
+            <path android:fillColor="#34A853" android:pathData="M20,0h4v24H20z" />
+        </vector>
+        """.trimIndent(),
+    )
+}
+
 private val embeddedGmsCoreResourcePatch = resourcePatch {
     execute {
         addMicroGResourcesToHostPackageTable()
+        simplifySudFourColorProgressBar()
 
         val appPackage = setOrGetFallbackPackageName(MORPHE_YOUTUBE_PACKAGE_NAME)
         // Keep the embedded account provider inside the host APK.
@@ -1239,8 +1264,8 @@ private fun rewriteEmbeddedMicroGPackageTargets(appPackage: String) {
 }
 
 private const val MICROG_EXTENSION_PREFERENCES = "app.morphe.extension.shared.settings.preference"
-private val microGStringPrefix = "@$GMS_PREFIX:string"
-private val microGArrayPrefix = "@$GMS_PREFIX:array"
+private val microGStringPrefix = "@string"
+private val microGArrayPrefix = "@array"
 
 private fun microGString(name: String) = "$microGStringPrefix/$name"
 
@@ -1417,11 +1442,11 @@ private fun microGAccountsScreen() = MicroGScreenPreference(
     preferences = linkedSetOf(
         MicroGCategory(
             key = "prefcat_current_accounts",
-            titleKey = "prefcat_current_accounts",
+            titleKey = "prefcat_accounts_login_accounts_title",
             tag = "$MICROG_EXTENSION_PREFERENCES.MicroGAccountsCategory",
         ),
         MicroGActionPreference("pref_accounts_add", "auth_add_account"),
-        MicroGCategory("prefcat_account_settings", "prefcat_account_settings"),
+        MicroGCategory("prefcat_account_settings", "prefcat_accounts_options_title"),
         MicroGActionPreference("pref_manage_accounts", "pref_accounts_manage_accounts_title", "pref_accounts_manage_accounts_summary"),
         MicroGCategory("prefcat_account_backup", "prefcat_accounts_backup_title"),
         MicroGCustomPreference(
