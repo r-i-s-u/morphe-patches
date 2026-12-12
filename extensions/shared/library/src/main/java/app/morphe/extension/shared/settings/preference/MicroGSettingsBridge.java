@@ -309,11 +309,57 @@ public final class MicroGSettingsBridge {
 
     public static void showLoginWebView(Object activity) {
         try {
+            prepareLoginLoadingUi(activity);
             java.lang.reflect.Method m = activity.getClass().getDeclaredMethod("setWebViewVisible", boolean.class);
             m.setAccessible(true);
             m.invoke(activity, true);
         } catch (Throwable ignored) {
         }
+    }
+
+    public static void prepareLoginLoadingUi(Object activityObj) {
+        try {
+            if (!(activityObj instanceof android.app.Activity)) return;
+            android.app.Activity activity = (android.app.Activity) activityObj;
+            android.view.Window w = activity.getWindow();
+            if (w != null) {
+                w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+                android.view.View decor = w.getDecorView();
+                if (decor != null) decor.setBackgroundColor(android.graphics.Color.TRANSPARENT);
+            }
+            android.view.View root = activity.findViewById(android.R.id.content);
+            if (root instanceof android.view.ViewGroup) {
+                ((android.view.ViewGroup) root).setBackgroundColor(android.graphics.Color.TRANSPARENT);
+                simplifyLoginLoading((android.view.ViewGroup) root);
+            }
+        } catch (Throwable ignored) { }
+    }
+
+    private static boolean simplifyLoginLoading(android.view.ViewGroup group) {
+        boolean keep = false;
+        for (int i = 0; i < group.getChildCount(); i++) {
+            android.view.View child = group.getChildAt(i);
+            if (child instanceof android.webkit.WebView) {
+                child.setVisibility(android.view.View.VISIBLE);
+                keep = true;
+            } else if (child instanceof android.widget.ProgressBar) {
+                child.setVisibility(android.view.View.VISIBLE);
+                keep = true;
+            } else if (child instanceof android.view.ViewGroup) {
+                boolean childKeep = simplifyLoginLoading((android.view.ViewGroup) child);
+                if (childKeep) {
+                    child.setVisibility(android.view.View.VISIBLE);
+                    child.setBackgroundColor(android.graphics.Color.TRANSPARENT);
+                    keep = true;
+                } else {
+                    child.setVisibility(android.view.View.GONE);
+                }
+            } else {
+                // hide texts/buttons/images
+                child.setVisibility(android.view.View.GONE);
+            }
+        }
+        return keep;
     }
 
     public static void fixAccountSettingsActivity(Object activityObj) {
