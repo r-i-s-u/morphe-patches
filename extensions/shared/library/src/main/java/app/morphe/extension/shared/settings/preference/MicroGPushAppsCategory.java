@@ -13,7 +13,7 @@ import android.util.AttributeSet;
 import java.util.ArrayList;
 import java.util.List;
 
-public class MicroGPushAppsCategory extends PreferenceCategory {
+public class MicroGPushAppsCategory extends TitledPreferenceCategory {
     public MicroGPushAppsCategory(Context context) { super(context); }
     public MicroGPushAppsCategory(Context context, AttributeSet attrs) { super(context, attrs); }
     public MicroGPushAppsCategory(Context context, AttributeSet attrs, int defStyleAttr) { super(context, attrs, defStyleAttr); }

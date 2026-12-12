@@ -16,7 +16,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
-public class MicroGAccountsCategory extends PreferenceCategory {
+public class MicroGAccountsCategory extends TitledPreferenceCategory {
     private AccountManager accountManager;
     private OnAccountsUpdateListener accountsListener;
 

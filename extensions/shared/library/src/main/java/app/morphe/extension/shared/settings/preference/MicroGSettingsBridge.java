@@ -208,7 +208,6 @@ public final class MicroGSettingsBridge {
             if (profile != null && !profile.isEmpty()) {
                 autoName = profile;
                 try {
-                    // Try to resolve a nicer display name from profile xml.
                     java.lang.reflect.Method getXml = profileManager.getMethod("getProfileXml", Context.class, String.class);
                     Object parser = getXml.invoke(instance, context, profile);
                     if (parser instanceof android.content.res.XmlResourceParser) {
@@ -229,6 +228,9 @@ public final class MicroGSettingsBridge {
                 } catch (Throwable ignored) { }
             }
         } catch (Throwable ignored) { }
+        if (autoName.isEmpty()) {
+            autoName = getString(context, "device_profile", "");
+        }
 
         values.add("auto");
         entries.add(autoName.isEmpty() ? "Auto" : "Auto \u2022 " + autoName);
