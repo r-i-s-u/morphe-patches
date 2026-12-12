@@ -1547,7 +1547,6 @@ private fun microGCheckinScreen() = MicroGScreenPreference(
             entriesName = "gcm_network_config_names",
             entryValuesName = "gcm_network_config_values",
         ),
-        MicroGInfoPreference("pref_device_profile_active", rawTitle = "Current profile"),
         MicroGProfileImportPreference(
             key = "pref_device_profile_import",
             titleKey = "pref_device_registration_import_custom_profile_title",
@@ -1566,11 +1565,6 @@ private fun microGGcmScreen() = MicroGScreenPreference(
     key = "pref_gcm",
     titleKey = "service_name_mcs",
     preferences = linkedSetOf(
-        MicroGCategory(
-            key = "prefcat_push_apps",
-            titleKey = "prefcat_push_apps_title",
-            tag = "$MICROG_EXTENSION_PREFERENCES.MicroGPushAppsCategory",
-        ),
         MicroGCategory("prefcat_push_status", "prefcat_details"),
         MicroGInfoPreference("pref_push_status", "pref_info_status"),
         MicroGCategory("prefcat_networks", "prefcat_push_networks_title"),

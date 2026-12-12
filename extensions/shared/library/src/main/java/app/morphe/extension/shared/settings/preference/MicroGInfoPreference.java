@@ -60,8 +60,10 @@ public class MicroGInfoPreference extends Preference {
                 if (lastCheckin > 0L) {
                     CharSequence relative = DateUtils.getRelativeTimeSpanString(
                             lastCheckin, System.currentTimeMillis(), 0L);
-                    setSummaryIfChanged(resource(context, "checkin_last_registration",
-                            "Last registration: " + relative, relative));
+                    String status = resource(context, "checkin_last_registration",
+                            "Last registration • " + relative, relative);
+                    status = status.replace(": ", " • ");
+                    setSummaryIfChanged(status);
                 } else {
                     setSummaryIfChanged(resource(context, "checkin_not_registered", "Not registered"));
                 }
