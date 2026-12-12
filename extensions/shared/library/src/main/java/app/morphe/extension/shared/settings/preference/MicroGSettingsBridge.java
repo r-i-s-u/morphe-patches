@@ -384,20 +384,29 @@ public final class MicroGSettingsBridge {
         try {
             if (!(activityObj instanceof android.app.Activity)) return;
             android.app.Activity activity = (android.app.Activity) activityObj;
+            android.view.Window window = activity.getWindow();
+            if (window != null) {
+                android.view.View decor = window.getDecorView();
+                if (decor != null) decor.setFitsSystemWindows(true);
+            }
             final android.view.View content = activity.findViewById(android.R.id.content);
             if (content instanceof android.view.ViewGroup) {
                 hideToolbars((android.view.ViewGroup) content);
             }
-            final android.view.View target = (content instanceof android.view.ViewGroup && ((android.view.ViewGroup) content).getChildCount() > 0)
-                    ? ((android.view.ViewGroup) content).getChildAt(0)
-                    : content;
+            android.view.View target = content;
+            if (content instanceof android.view.ViewGroup && ((android.view.ViewGroup) content).getChildCount() > 0) {
+                target = ((android.view.ViewGroup) content).getChildAt(0);
+            }
+            android.view.View web = findWebView(content);
+            if (web != null) target = web;
             if (target != null) {
                 target.setFitsSystemWindows(true);
-                final int pl = target.getPaddingLeft();
-                final int pt = target.getPaddingTop();
-                final int pr = target.getPaddingRight();
-                final int pb = target.getPaddingBottom();
-                target.setOnApplyWindowInsetsListener((v, insets) -> {
+                final android.view.View finalTarget = target;
+                final int pl = finalTarget.getPaddingLeft();
+                final int pt = finalTarget.getPaddingTop();
+                final int pr = finalTarget.getPaddingRight();
+                final int pb = finalTarget.getPaddingBottom();
+                finalTarget.setOnApplyWindowInsetsListener((v, insets) -> {
                     int top = insets.getSystemWindowInsetTop();
                     int bottom = insets.getSystemWindowInsetBottom();
                     int left = insets.getSystemWindowInsetLeft();
@@ -409,10 +418,21 @@ public final class MicroGSettingsBridge {
                     v.setPadding(pl + left, pt + top, pr + right, pb + bottom);
                     return insets;
                 });
-                target.post(target::requestApplyInsets);
+                finalTarget.post(finalTarget::requestApplyInsets);
             }
         } catch (Throwable ignored) {
         }
+    }
+
+    private static android.view.View findWebView(android.view.View view) {
+        if (view instanceof android.webkit.WebView) return view;
+        if (!(view instanceof android.view.ViewGroup)) return null;
+        android.view.ViewGroup group = (android.view.ViewGroup) view;
+        for (int i = 0; i < group.getChildCount(); i++) {
+            android.view.View found = findWebView(group.getChildAt(i));
+            if (found != null) return found;
+        }
+        return null;
     }
 
     public static void hideView(Object viewObj) {

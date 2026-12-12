@@ -857,7 +857,7 @@ private fun addEmbeddedRuntimeManifest(
             "com.google.android.gms.accountsettings.ACCOUNT_PREFERENCES_SETTINGS",
             "com.google.android.gms.accountsettings.PRIVACY_SETTINGS",
             "com.google.android.gms.accountsettings.SECURITY_SETTINGS",
-            exported = false, theme = "@style/Theme.App", process = ":ui",
+            exported = false, theme = "@style/Theme.AppCompat.DayNight.NoActionBar", process = ":ui",
         )
         addActivity(
             "org.microg.gms.accountsettings.ui.LoaderActivity",
