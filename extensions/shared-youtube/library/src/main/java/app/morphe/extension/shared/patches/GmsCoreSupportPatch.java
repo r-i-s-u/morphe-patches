@@ -873,7 +873,13 @@ public class GmsCoreSupportPatch {
             Class.forName("org.microg.gms.auth.login.LoginActivity");
             return true;
         } catch (ClassNotFoundException ignored) {
-            return false;
+            // Fallback marker.
+            try {
+                Class.forName("org.microg.gms.gcm.McsService");
+                return true;
+            } catch (ClassNotFoundException ignored2) {
+                return false;
+            }
         }
     }
 
