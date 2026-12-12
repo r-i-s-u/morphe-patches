@@ -51,6 +51,9 @@ public class MicroGPushAppsCategory extends TitledPreferenceCategory {
             appScreen.setKey("pref_push_app_" + packageName);
             appScreen.setTitle(displayName);
             appScreen.setSummary(packageName);
+            if ("com.google.android.gms".equals(packageName) || "Google Play services".equals(String.valueOf(displayName))) {
+                appScreen.setSelectable(false);
+            }
 
             Preference heading = new Preference(context);
             heading.setPersistent(false);

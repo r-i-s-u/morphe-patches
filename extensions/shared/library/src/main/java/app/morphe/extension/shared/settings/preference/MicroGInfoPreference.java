@@ -67,6 +67,8 @@ public class MicroGInfoPreference extends Preference {
                 }
             } else if ("pref_push_status".equals(key)) {
                 setSummaryIfChanged(pushStatus(context));
+            } else if ("pref_device_profile_active".equals(key)) {
+                setSummaryIfChanged(activeProfile(context));
             }
         } catch (Exception ex) {
             Log.w(TAG, "Could not update embedded MicroG info preference " + key, ex);
@@ -94,6 +96,43 @@ public class MicroGInfoPreference extends Preference {
         } catch (Exception ignored) { }
 
         return resource(context, "checkin_not_registered", "Not registered");
+    }
+
+    private static String activeProfile(Context context) {
+        String selected = MicroGSettingsBridge.getString(context, "pref_device_profile", "auto");
+        String detected = "";
+        try {
+            Class<?> profileManager = Class.forName("org.microg.gms.profile.ProfileManager");
+            Object instance = profileManager.getField("INSTANCE").get(null);
+            String profile = (String) profileManager.getMethod("getProfile", Context.class).invoke(instance, context);
+            if (profile != null && !profile.isEmpty()) {
+                detected = profile;
+                try {
+                    java.lang.reflect.Method getXml = profileManager.getMethod("getProfileXml", Context.class, String.class);
+                    Object parser = getXml.invoke(instance, context, profile);
+                    if (parser instanceof android.content.res.XmlResourceParser) {
+                        android.content.res.XmlResourceParser xml = (android.content.res.XmlResourceParser) parser;
+                        try {
+                            int event = xml.getEventType();
+                            while (event != org.xmlpull.v1.XmlPullParser.END_DOCUMENT) {
+                                if (event == org.xmlpull.v1.XmlPullParser.START_TAG && "profile".equals(xml.getName())) {
+                                    String n = xml.getAttributeValue(null, "name");
+                                    if (n != null && !n.isEmpty()) { detected = n; break; }
+                                }
+                                event = xml.next();
+                            }
+                        } finally {
+                            xml.close();
+                        }
+                    }
+                } catch (Throwable ignored) { }
+            }
+        } catch (Throwable ignored) { }
+        if (selected == null || selected.isEmpty()) selected = "auto";
+        if ("auto".equals(selected)) {
+            return detected.isEmpty() ? "Auto" : "Auto • " + detected;
+        }
+        return selected;
     }
 
     private static String pushStatus(Context context) {

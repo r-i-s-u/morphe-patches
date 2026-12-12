@@ -1550,6 +1550,7 @@ private fun microGCheckinScreen() = MicroGScreenPreference(
             entriesName = "gcm_network_config_names",
             entryValuesName = "gcm_network_config_values",
         ),
+        MicroGInfoPreference("pref_device_profile_active", rawTitle = "Current profile"),
         MicroGProfileImportPreference(
             key = "pref_device_profile_import",
             titleKey = "pref_device_registration_import_custom_profile_title",
@@ -1568,11 +1569,6 @@ private fun microGGcmScreen() = MicroGScreenPreference(
     key = "pref_gcm",
     titleKey = "service_name_mcs",
     preferences = linkedSetOf(
-        MicroGCategory("prefcat_gcm_info", "prefcat_details", rawTitle = "Info"),
-        MicroGInfoPreference(
-            "pref_gcm_info_text",
-            rawSummary = "Cloud Messaging is a push notification provider used by apps like YouTube. To use it, device registration must be enabled.",
-        ),
         MicroGCategory(
             key = "prefcat_push_apps",
             titleKey = "prefcat_push_apps_title",
@@ -1585,6 +1581,11 @@ private fun microGGcmScreen() = MicroGScreenPreference(
         MicroGListPreference("gcm_network_mobile", "network_type_mobile", "gcm_network_config_names", "gcm_network_config_values"),
         MicroGListPreference("gcm_network_roaming", "network_type_roaming", "gcm_network_config_names", "gcm_network_config_values"),
         MicroGListPreference("gcm_network_other", "network_type_other", "gcm_network_config_names", "gcm_network_config_values"),
+        MicroGCategory("prefcat_gcm_info", "prefcat_details", rawTitle = "Info"),
+        MicroGInfoPreference(
+            "pref_gcm_info_text",
+            rawSummary = "Cloud Messaging is a push notification provider used by apps like YouTube. To use it, device registration must be enabled.",
+        ),
     ),
 )
 
