@@ -842,7 +842,7 @@ private fun addEmbeddedRuntimeManifest(
         }
         addActivity(
             "org.microg.gms.auth.login.LoginActivity", "$GMS_PREFIX.auth.login.LOGIN", "com.google.android.gms.auth.login.LOGIN",
-            theme = "@style/Theme.AppCompat.DayNight.NoActionBar", launchMode = "singleTask",
+            theme = "@style/Theme.App.Login", launchMode = "singleTask",
             configChanges = "uiMode|orientation|keyboardHidden|keyboard|screenSize",
             windowSoftInputMode = "adjustResize",
             process = ":ui",
