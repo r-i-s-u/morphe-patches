@@ -38,7 +38,15 @@ final class MicroGAccountsBackupSupport {
                 }
                 showToast(appContext, "Accounts backup saved");
             } catch (Throwable t) {
-                showToast(appContext, "Backup failed: " + t.getClass().getSimpleName());
+                Throwable cause = t;
+                if (t instanceof java.lang.reflect.InvocationTargetException && t.getCause() != null) {
+                    cause = t.getCause();
+                }
+                String msg = cause.getClass().getSimpleName();
+                String detail = cause.getMessage();
+                if (detail != null && !detail.isEmpty()) msg += ": " + detail;
+                android.util.Log.w("MicroGAccountsBackup", "Backup failed", cause);
+                showToast(appContext, "Backup failed: " + msg);
             }
         }, "microg-accounts-export").start();
     }
@@ -60,9 +68,20 @@ final class MicroGAccountsBackupSupport {
                 Class<?> backup = Class.forName("org.microg.gms.backup.AccountBackup");
                 Object result = backup.getMethod("restoreAccounts", Context.class, String.class)
                         .invoke(accountBackup(), appContext, new String(bytes, StandardCharsets.UTF_8));
-                showToast(appContext, "Accounts restored");
+                String suffix = result == null ? "" : " (" + result + ")";
+                showToast(appContext, "Accounts restored" + suffix);
             } catch (Throwable t) {
-                showToast(appContext, "Restore failed: " + t.getClass().getSimpleName());
+                Throwable cause = t;
+                if (t instanceof java.lang.reflect.InvocationTargetException && t.getCause() != null) {
+                    cause = t.getCause();
+                }
+                String msg = cause.getClass().getSimpleName();
+                String detail = cause.getMessage();
+                if (detail != null && !detail.isEmpty()) {
+                    msg += ": " + detail;
+                }
+                android.util.Log.w("MicroGAccountsBackup", "Restore failed", cause);
+                showToast(appContext, "Restore failed: " + msg);
             }
         }, "microg-accounts-import").start();
     }
