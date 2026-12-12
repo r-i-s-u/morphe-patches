@@ -857,7 +857,7 @@ private fun addEmbeddedRuntimeManifest(
             "com.google.android.gms.accountsettings.ACCOUNT_PREFERENCES_SETTINGS",
             "com.google.android.gms.accountsettings.PRIVACY_SETTINGS",
             "com.google.android.gms.accountsettings.SECURITY_SETTINGS",
-            exported = false, theme = "@style/Theme.AppCompat.DayNight.NoActionBar", process = ":ui",
+            exported = false, theme = "@style/Theme.App", process = ":ui",
         )
         addActivity(
             "org.microg.gms.accountsettings.ui.LoaderActivity",
@@ -1504,7 +1504,7 @@ private class MicroGCategory(
 
 private fun microGAccountsScreen() = MicroGScreenPreference(
     key = "pref_accounts",
-    titleKey = "pref_accounts_title",
+    titleKey = "app_name",
     summaryKey = "pref_accounts_summary",
     preferences = linkedSetOf(
         MicroGCategory(
