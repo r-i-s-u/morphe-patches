@@ -1738,6 +1738,41 @@ private fun enableEmbeddedCloudMessaging() {
         method.name == "isEnabled" && method.parameterTypes == listOf("Landroid/content/Context;") && method.returnType == "Z"
     } ?: throw PatchException("MicroG CheckinPreferences.isEnabled was not found")
     checkinEnabled.returnEarly(true)
+
+    patchEmbeddedPushStatus()
+}
+
+private fun patchEmbeddedPushStatus() {
+    val mcs = mutableClassDefBy("Lorg/microg/gms/gcm/McsService;")
+
+    val login = mcs.methods.firstOrNull { it.name == "handleLoginResponse" && it.parameterTypes.size == 1 }
+        ?: throw PatchException("MicroG McsService.handleLoginResponse was not found")
+    val loginImpl = login.implementation ?: throw PatchException("MicroG McsService.handleLoginResponse has no implementation")
+    val notifyIdx = loginImpl.instructions.indexOfFirst {
+        it is com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction &&
+            (it.reference as? com.android.tools.smali.dexlib2.iface.reference.MethodReference)?.name == "notifyGcmConnected"
+    }
+    if (notifyIdx < 0) throw PatchException("MicroG McsService.notifyGcmConnected call not found")
+    login.addInstruction(notifyIdx, "invoke-static { p0 }, Lapp/morphe/extension/shared/settings/preference/MicroGPushStatus;->markConnected(Landroid/content/Context;)V")
+
+    val heartbeat = mcs.methods.firstOrNull { it.name == "handleHeartbeatAck" && it.parameterTypes.size == 1 }
+        ?: throw PatchException("MicroG McsService.handleHeartbeatAck was not found")
+    val heartbeatImpl = heartbeat.implementation ?: throw PatchException("MicroG McsService.handleHeartbeatAck has no implementation")
+    val heartbeatRet = heartbeatImpl.instructions.indexOfLast { it.opcode.name == "return-void" }
+    if (heartbeatRet < 0) throw PatchException("MicroG McsService.handleHeartbeatAck return not found")
+    heartbeat.addInstruction(heartbeatRet, "invoke-static { p0 }, Lapp/morphe/extension/shared/settings/preference/MicroGPushStatus;->markHeartbeat(Landroid/content/Context;)V")
+
+    val onDestroy = mcs.methods.firstOrNull { it.name == "onDestroy" && it.parameterTypes.isEmpty() }
+        ?: throw PatchException("MicroG McsService.onDestroy was not found")
+    val onDestroyImpl = onDestroy.implementation ?: throw PatchException("MicroG McsService.onDestroy has no implementation")
+    val closeAllIdx = onDestroyImpl.instructions.indexOfFirst {
+        it is com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction &&
+            (it.reference as? com.android.tools.smali.dexlib2.iface.reference.MethodReference)?.let { r ->
+                r.definingClass == "Lorg/microg/gms/gcm/McsService;" && r.name == "closeAll"
+            } == true
+    }
+    if (closeAllIdx < 0) throw PatchException("MicroG McsService.closeAll call not found in onDestroy")
+    onDestroy.addInstruction(closeAllIdx, "invoke-static { p0 }, Lapp/morphe/extension/shared/settings/preference/MicroGPushStatus;->markDisconnected(Landroid/content/Context;)V")
 }
 
 @Suppress("unused")

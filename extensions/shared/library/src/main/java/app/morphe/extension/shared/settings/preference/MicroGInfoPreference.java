@@ -101,6 +101,21 @@ public class MicroGInfoPreference extends Preference {
         boolean enabled = MicroGSettingsBridge.getBoolean(context, "gcm_enable_mcs_service", true);
         if (!enabled) return resource(context, "gcm_network_state_disconnected", "Disconnected");
 
+        // Cross-process persisted status (McsService runs in :persistent).
+        try {
+            if (MicroGPushStatus.isConnected(context)) {
+                long startTimestamp = MicroGPushStatus.getStartTimestamp(context);
+                if (startTimestamp > 0L) {
+                    CharSequence relative = DateUtils.getRelativeTimeSpanString(
+                            startTimestamp, System.currentTimeMillis(), 0L);
+                    return resource(context, "gcm_network_state_connected",
+                            "Connected since " + relative, relative);
+                }
+                return resource(context, "gcm_network_state_connected", "Connected");
+            }
+        } catch (Throwable ignored) {
+        }
+
         try {
             Class<?> mcsService = Class.forName("org.microg.gms.gcm.McsService");
             boolean connected = false;
@@ -110,7 +125,6 @@ public class MicroGInfoPreference extends Preference {
             }
 
             if (!connected) {
-                // Fallback for cases where heartbeat bookkeeping is stale but the socket is alive.
                 try {
                     java.lang.reflect.Field inField = mcsService.getDeclaredField("inputStream");
                     java.lang.reflect.Field outField = mcsService.getDeclaredField("outputStream");
@@ -124,13 +138,6 @@ public class MicroGInfoPreference extends Preference {
             }
 
             if (!connected) {
-                try {
-                    long startTimestamp = (Long) mcsService.getMethod("getStartTimestamp").invoke(null);
-                    if (startTimestamp > 0L) {
-                        return resource(context, "gcm_network_state_connected", "Connected");
-                    }
-                } catch (Throwable ignored) {
-                }
                 return resource(context, "gcm_network_state_disconnected", "Disconnected");
             }
 
