@@ -1485,14 +1485,18 @@ private class MicroGCustomPreference(
 private class MicroGCategory(
     key: String,
     titleKey: String,
-    tag: String = "app.morphe.extension.youtube.settings.preference.YouTubeSettingsGroupCategory",
-) : BasePreference(key = key, titleKey = titleKey, summaryKey = null, tag = tag) {
+    private val summaryKeyRes: String? = null,
+    private val rawSummary: String? = null,
+    tag: String = "app.morphe.extension.shared.settings.preference.TitledPreferenceCategory",
+) : BasePreference(key = key, titleKey = titleKey, summaryKey = summaryKeyRes, tag = tag) {
     override fun serialize(
         parent: XmlElement,
         index: Int,
         resourceCallback: (app.morphe.patches.util.resource.BaseResource) -> Unit,
     ) = super.serialize(parent, index, resourceCallback).apply {
         setAttribute("android:title", microGString(titleKey.orEmpty()))
+        summaryKeyRes?.let { setAttribute("android:summary", microGString(it)) }
+        rawSummary?.let { setAttribute("android:summary", it) }
     }
 }
 
@@ -1525,7 +1529,7 @@ private fun microGAccountsScreen() = MicroGScreenPreference(
         MicroGCategory("prefcat_youtube_activity", "prefcat_youtube_activity"),
         MicroGActionPreference("pref_manage_history", "pref_manage_all_history"),
         MicroGActionPreference("pref_your_data", "pref_data_in_youtube"),
-        MicroGInfoPreference("pref_accounts_login_accounts_summary", "pref_accounts_login_accounts_summary"),
+        MicroGCategory("prefcat_accounts_info", "prefcat_details", summaryKeyRes = "pref_accounts_login_accounts_summary"),
     ),
 )
 
@@ -1549,7 +1553,7 @@ private fun microGCheckinScreen() = MicroGScreenPreference(
         MicroGInfoPreference("pref_device_serial", "pref_device_registration_serial_title"),
         MicroGInfoPreference("pref_device_registration_android_id", "pref_device_registration_android_id"),
         MicroGInfoPreference("pref_device_registration_status", "pref_info_status"),
-        MicroGInfoPreference("pref_checkin_enable_summary", "pref_checkin_enable_summary"),
+        MicroGCategory("prefcat_checkin_info", "prefcat_details", summaryKeyRes = "pref_checkin_enable_summary"),
     ),
 )
 
@@ -1557,6 +1561,11 @@ private fun microGGcmScreen() = MicroGScreenPreference(
     key = "pref_gcm",
     titleKey = "service_name_mcs",
     preferences = linkedSetOf(
+        MicroGCategory(
+            "prefcat_gcm_info",
+            "prefcat_details",
+            rawSummary = "Cloud Messaging is a push notification provider used by apps like YouTube. To use it, device registration must be enabled.",
+        ),
         MicroGCategory(
             key = "prefcat_push_apps",
             titleKey = "prefcat_push_apps_title",
