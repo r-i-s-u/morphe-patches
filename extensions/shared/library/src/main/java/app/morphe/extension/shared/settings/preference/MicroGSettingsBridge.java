@@ -335,6 +335,24 @@ public final class MicroGSettingsBridge {
         } catch (Throwable ignored) { }
     }
 
+    public static void prepareLoginLoadingUiAndCheckNetwork(Object activityObj) {
+        prepareLoginLoadingUi(activityObj);
+        try {
+            if (!(activityObj instanceof android.app.Activity)) return;
+            android.app.Activity activity = (android.app.Activity) activityObj;
+            android.net.ConnectivityManager cm = (android.net.ConnectivityManager) activity.getSystemService(Context.CONNECTIVITY_SERVICE);
+            boolean connected = false;
+            if (cm != null) {
+                android.net.NetworkInfo ni = cm.getActiveNetworkInfo();
+                connected = ni != null && ni.isConnected();
+            }
+            if (!connected) {
+                android.widget.Toast.makeText(activity, "No internet connection", android.widget.Toast.LENGTH_SHORT).show();
+                activity.finish();
+            }
+        } catch (Throwable ignored) { }
+    }
+
     private static boolean simplifyLoginLoading(android.view.ViewGroup group) {
         boolean keep = false;
         for (int i = 0; i < group.getChildCount(); i++) {

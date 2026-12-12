@@ -1810,7 +1810,7 @@ val embeddedGmsCorePatch = bytecodePatch(
         if (loginInitReturn < 0) throw PatchException("MicroG LoginActivity.init return was not found")
         loginInit.addInstruction(
             loginInitReturn,
-            "invoke-static { p0 }, Lapp/morphe/extension/shared/settings/preference/MicroGSettingsBridge;->prepareLoginLoadingUi(Ljava/lang/Object;)V",
+            "invoke-static { p0 }, Lapp/morphe/extension/shared/settings/preference/MicroGSettingsBridge;->prepareLoginLoadingUiAndCheckNetwork(Ljava/lang/Object;)V",
         )
 
         val loadLoginPage = loginActivityClass.methods.firstOrNull { method ->
