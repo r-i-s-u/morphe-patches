@@ -13,7 +13,9 @@ public class MicroGListPreference extends CustomDialogListPreference {
     private void init(Context context) {
         setPersistent(false);
         setOnPreferenceChangeListener((preference, newValue) -> {
-            MicroGSettingsBridge.setString(context, preference.getKey(), newValue == null ? "" : newValue.toString());
+            String value = newValue == null ? "" : newValue.toString();
+            MicroGSettingsBridge.setString(context, preference.getKey(), value);
+            updateSummaryForValue(value);
             return true;
         });
     }
@@ -33,5 +35,21 @@ public class MicroGListPreference extends CustomDialogListPreference {
             String current = getValue();
             setValue(MicroGSettingsBridge.getString(getContext(), key, current == null ? "" : current));
         }
+        updateSummaryForValue(getValue());
+    }
+
+    private void updateSummaryForValue(String value) {
+        if (value == null) value = "";
+        CharSequence[] entries = getEntries();
+        CharSequence[] values = getEntryValues();
+        if (entries != null && values != null) {
+            for (int i = 0; i < values.length && i < entries.length; i++) {
+                if (value.equals(String.valueOf(values[i]))) {
+                    setSummary(entries[i]);
+                    return;
+                }
+            }
+        }
+        if (!value.isEmpty()) setSummary(value);
     }
 }

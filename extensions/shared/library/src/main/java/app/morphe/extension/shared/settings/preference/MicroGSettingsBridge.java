@@ -233,21 +233,45 @@ public final class MicroGSettingsBridge {
         values.add("auto");
         entries.add(autoName.isEmpty() ? "Auto" : "Auto \u2022 " + autoName);
 
-        // Common built-ins.
+        // Common built-ins / useful options.
         addProfileOption(context, values, entries, "native", "Native");
         addProfileOption(context, values, entries, "real", "Real");
+        addProfileOption(context, values, entries, "system", "System");
 
         // Include current/custom selection if missing.
         String current = getString(context, "pref_device_profile", "auto");
         if (current == null || current.isEmpty()) current = "auto";
         if (!values.contains(current)) {
             values.add(current);
-            entries.add(current);
+            String label = current;
+            try {
+                Class<?> profileManager = Class.forName("org.microg.gms.profile.ProfileManager");
+                Object instance = profileManager.getField("INSTANCE").get(null);
+                java.lang.reflect.Method getXml = profileManager.getMethod("getProfileXml", Context.class, String.class);
+                Object parser = getXml.invoke(instance, context, current);
+                if (parser instanceof android.content.res.XmlResourceParser) {
+                    android.content.res.XmlResourceParser xml = (android.content.res.XmlResourceParser) parser;
+                    try {
+                        int event = xml.getEventType();
+                        while (event != org.xmlpull.v1.XmlPullParser.END_DOCUMENT) {
+                            if (event == org.xmlpull.v1.XmlPullParser.START_TAG && "profile".equals(xml.getName())) {
+                                String n = xml.getAttributeValue(null, "name");
+                                if (n != null && !n.isEmpty()) { label = n; break; }
+                            }
+                            event = xml.next();
+                        }
+                    } finally {
+                        xml.close();
+                    }
+                }
+            } catch (Throwable ignored) { }
+            entries.add(label);
         }
 
         preference.setEntryValues(values.toArray(new String[0]));
         preference.setEntries(entries.toArray(new CharSequence[0]));
         preference.setValue(current);
+        preference.setSummary(entries.get(values.indexOf(current)));
     }
 
     private static void addProfileOption(Context context, java.util.List<String> values, java.util.List<String> entries, String value, String fallback) {
