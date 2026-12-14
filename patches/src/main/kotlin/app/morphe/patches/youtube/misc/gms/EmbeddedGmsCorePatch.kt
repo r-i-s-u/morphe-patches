@@ -1336,7 +1336,47 @@ private val embeddedGmsCoreResourcePatch = resourcePatch {
             accountsAuthority = accountsAuthority,
             exportAccountsProvider = false,
         )
+        qualifyEmbeddedManifestResourceRefs(resourceContext)
     }
+}
+
+private fun qualifyEmbeddedManifestResourceRefs(resourceContext: Any) {
+    val resourceContextClass = resourceContext.javaClass
+    val coder = resourceContextClass.getDeclaredField("resourceCoder").apply { isAccessible = true }.get(resourceContext)
+    val workingDir = getResourceCoderField(coder, "workingDir") as? File ?: return
+    val manifest = workingDir.resolve("AndroidManifest.xml")
+    if (!manifest.isFile) return
+
+    val inputModule = invokeResourceCoder(coder, "inputModule") ?: return
+    val inputTableBlock = invokeArsclib(inputModule, "getTableBlock") ?: return
+    val microGPackage = try {
+        findArsclibPackage(inputTableBlock, GMS_PREFIX)
+    } catch (_: Throwable) {
+        return
+    }
+
+    fun resolveNumericRef(value: String): String? {
+        if (!value.startsWith("@") || value.startsWith("@0x") || value.startsWith("@android:")) return null
+        val ref = value.removePrefix("@")
+        val (pkgName, rest) = if (ref.contains(':')) {
+            val pkg = ref.substringBefore(':')
+            pkg to ref.substringAfter(':')
+        } else {
+            null to ref
+        }
+        if (pkgName != null && pkgName != GMS_PREFIX) return null
+        val type = rest.substringBefore('/', "")
+        val name = rest.substringAfter('/', "")
+        if (type.isEmpty() || name.isEmpty()) return null
+        val entry = invokeArsclib(microGPackage, "getResource", type, name) ?: return null
+        val id = (invokeArsclib(entry, "getResourceId") as? Number)?.toInt() ?: return null
+        return "@0x" + Integer.toHexString(id)
+    }
+
+    val text = manifest.readText()
+    val updated = Regex("""@(?:([A-Za-z0-9_.]+):)?([A-Za-z0-9_]+)/([A-Za-z0-9_.-]+)""")
+        .replace(text) { m -> resolveNumericRef(m.value) ?: m.value }
+    if (updated != text) manifest.writeText(updated)
 }
 
 private fun rewriteEmbeddedMicroGPackageTargets(appPackage: String) {
