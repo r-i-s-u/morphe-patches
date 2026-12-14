@@ -144,13 +144,15 @@ public final class MicroGSettingsBridge {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
         try {
             AccountManager accountManager = AccountManager.get(context);
-            Account[] accounts = accountManager.getAccountsByType("app.music");
-            for (Account account : accounts) {
-                accountManager.setAccountVisibility(
-                        account,
-                        AccountManager.PACKAGE_NAME_KEY_LEGACY_NOT_VISIBLE,
-                        value ? AccountManager.VISIBILITY_VISIBLE : AccountManager.VISIBILITY_NOT_VISIBLE
-                );
+            String[] types = {"app.music", "app.rixhu", "app.youtube"};
+            for (String type : types) {
+                for (Account account : accountManager.getAccountsByType(type)) {
+                    accountManager.setAccountVisibility(
+                            account,
+                            AccountManager.PACKAGE_NAME_KEY_LEGACY_NOT_VISIBLE,
+                            value ? AccountManager.VISIBILITY_VISIBLE : AccountManager.VISIBILITY_NOT_VISIBLE
+                    );
+                }
             }
         } catch (Exception ignored) { }
     }

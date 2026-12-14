@@ -18,6 +18,7 @@ import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.Dialog;
 import android.app.SearchManager;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
@@ -257,6 +258,10 @@ public class GmsCoreSupportPatch {
                 } else {
                     conflicts.add(variant);
                 }
+            }
+
+            if (officialGmsCoreInstalled) {
+                ensureEmbeddedCheckinRegistered(context);
             }
 
             // A conflicting install (MicroG-RE signed by a different key, or another MicroG
@@ -817,6 +822,22 @@ public class GmsCoreSupportPatch {
             }
         }
         return parsed;
+    }
+
+    private static void ensureEmbeddedCheckinRegistered(Context context) {
+        if (!getBatteryOptimizationPackageName(context).equals(context.getPackageName())) return;
+        Utils.runOnBackgroundThread(() -> {
+            try {
+                // After data clear, checkin/GCM registration may be lost. Nudge checkin.
+                Intent intent = new Intent();
+                intent.setComponent(new ComponentName(context.getPackageName(), "org.microg.gms.checkin.TriggerReceiver"));
+                intent.setAction("android.server.checkin.CHECKIN");
+                context.sendBroadcast(intent);
+                Logger.printInfo(() -> "Sent embedded MicroG checkin nudge");
+            } catch (Exception ex) {
+                Logger.printInfo(() -> "Could not send embedded MicroG checkin nudge", ex);
+            }
+        });
     }
 
     @SuppressLint("BatteryLife") // Permission is part of GmsCore
