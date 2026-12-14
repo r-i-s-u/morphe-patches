@@ -963,7 +963,7 @@ private fun remapEmbeddedZip(input: InputStream, targetVendor: String): ByteArra
 }
 
 private fun embeddedMicroGDexStreams(): Iterable<Supplier<InputStream>> {
-    val dexArchive = inputStreamFromBundledResource("embedded", "microg-runtime-dex.zip")
+    val dexArchive = inputStreamFromBundledResource("embedded", "microg-runtime-dex-ytube.zip")
         ?: throw PatchException("Embedded MicroG DEX payload is missing from this patch bundle")
     val remappedDexArchive = ByteArrayInputStream(remapEmbeddedZip(dexArchive, MICROG_BASE_PACKAGE_NAME))
 
@@ -1064,7 +1064,7 @@ private object GmsCorePresenceCheckFingerprint : Fingerprint(
  */
 private fun addMicroGResourcesToHostPackageTable() {
     val appPackage = setOrGetFallbackPackageName(MORPHE_YOUTUBE_PACKAGE_NAME)
-    val resourceArchive = inputStreamFromBundledResource("embedded", "microg-resources.zip")
+    val resourceArchive = inputStreamFromBundledResource("embedded", "microg-resources-ytube.zip")
         ?: throw PatchException("Embedded MicroG resource payload is missing from this patch bundle")
 
     val tempRoot = fileWorkspace.resolve("embedded-microg-resource-merge")
