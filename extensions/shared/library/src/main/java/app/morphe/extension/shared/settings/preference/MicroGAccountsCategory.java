@@ -58,7 +58,7 @@ public class MicroGAccountsCategory extends TitledPreferenceCategory {
             return;
         }
         List<String> accountTypes = new ArrayList<>();
-        accountTypes.add("app.rixhu");
+        accountTypes.add("app.music");
         accountTypes.add("app.revanced");
         accountTypes.add(context.getPackageName());
         for (String accountType : accountTypes) {

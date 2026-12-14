@@ -27,7 +27,7 @@ final class MicroGAccountsBackupSupport {
             try {
                 AccountManager am = AccountManager.get(appContext);
                 JSONArray arr = new JSONArray();
-                for (String type : new String[]{"app.rixhu", "app.revanced", appContext.getPackageName()}) {
+                for (String type : new String[]{"app.music", "app.revanced", appContext.getPackageName()}) {
                     Account[] accounts;
                     try { accounts = am.getAccountsByType(type); } catch (Throwable t) { continue; }
                     if (accounts == null) continue;

@@ -144,7 +144,7 @@ public final class MicroGSettingsBridge {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
         try {
             AccountManager accountManager = AccountManager.get(context);
-            Account[] accounts = accountManager.getAccountsByType("app.rixhu");
+            Account[] accounts = accountManager.getAccountsByType("app.music");
             for (Account account : accounts) {
                 accountManager.setAccountVisibility(
                         account,
@@ -460,7 +460,7 @@ public final class MicroGSettingsBridge {
         Intent intent = new Intent();
         intent.setComponent(new ComponentName(context.getPackageName(), "org.microg.gms.accountsettings.ui.LoaderActivity"));
         // LoaderActivity checks this action literally.
-        intent.setAction("app.rixhu.android.gms.accountsettings.action.BROWSE_SETTINGS");
+        intent.setAction("app.music.android.gms.accountsettings.action.BROWSE_SETTINGS");
         intent.putExtra("extra.screenId", screenId);
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         context.startActivity(intent);

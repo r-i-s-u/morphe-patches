@@ -184,7 +184,7 @@ public class MicroGPushAppsCategory extends TitledPreferenceCategory {
     private static boolean isHiddenPackage(Context context, String packageName) {
         if (packageName == null || packageName.isEmpty()) return true;
         // Mirrors PushNotificationFragment: never list the GMS package that owns the push service.
-        return packageName.equals("app.rixhu.android.gms")
+        return packageName.equals("app.music.android.gms")
                 || packageName.equals("app.revanced.android.gms")
                 || packageName.equals("com.google.android.gms");
     }

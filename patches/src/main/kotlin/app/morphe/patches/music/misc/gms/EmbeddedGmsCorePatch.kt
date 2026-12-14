@@ -224,7 +224,7 @@ private fun shouldRelocateEmbeddedClass(className: String): Boolean {
         !name.startsWith("org.xmlpull.") && !name.startsWith("org.xml.sax.") &&
         !name.startsWith("org.w3c.") && !name.startsWith("org.chromium.support_lib_boundary.") &&
         !name.startsWith("org.json.") &&
-        !name.startsWith("org.microg.") && !name.startsWith("app.rixhu.") &&
+        !name.startsWith("org.microg.") && !name.startsWith("app.music.") &&
         // YouTube ships classes under this namespace too. Leaving MicroG's SafeParcelable
         // models here makes its GetServiceRequest CREATOR resolve YouTube's Scope.CREATOR,
         // whose type is incompatible with MicroG's SafeParcelableCreatorAndWriter contract.
@@ -1999,14 +1999,14 @@ val embeddedGmsCorePatch = bytecodePatch(
         }
 
         // Rewrite remaining embedded MicroG namespace strings to Music's namespace.
-        for (needle in listOf("app.rixhu.android.gms", "app.rixhu")) {
+        for (needle in listOf("app.music.android.gms", "app.music")) {
             string(needle).matchAllMethodIndicesForEach(requireMatches = false) { index ->
                 val instr = getInstruction<com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction>(index)
                 val ref = (getInstruction<com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction>(index).reference as com.android.tools.smali.dexlib2.iface.reference.StringReference).string
                 val newValue = when {
-                    ref == "app.rixhu.android.gms" -> GMS_PREFIX
-                    ref == "app.rixhu" -> MICROG_BASE_PACKAGE_NAME
-                    ref.startsWith("app.rixhu.") -> MICROG_BASE_PACKAGE_NAME + ref.removePrefix("app.rixhu")
+                    ref == "app.music.android.gms" -> GMS_PREFIX
+                    ref == "app.music" -> MICROG_BASE_PACKAGE_NAME
+                    ref.startsWith("app.music.") -> MICROG_BASE_PACKAGE_NAME + ref.removePrefix("app.music")
                     else -> ref
                 }
                 if (newValue != ref) {

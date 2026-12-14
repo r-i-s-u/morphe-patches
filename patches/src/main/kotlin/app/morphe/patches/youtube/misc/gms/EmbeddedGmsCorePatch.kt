@@ -85,9 +85,9 @@ import com.android.tools.smali.dexlib2.rewriter.RewriterModule
 import com.android.tools.smali.dexlib2.rewriter.Rewriters
 import com.android.tools.smali.dexlib2.writer.pool.DexPool
 
-private const val C2DM_PREFIX = "app.rixhu.android.c2dm"
-private const val MICROG_BASE_PACKAGE_NAME = "app.rixhu"
-private const val GMS_PREFIX = "app.rixhu.android.gms"
+private const val C2DM_PREFIX = "app.music.android.c2dm"
+private const val MICROG_BASE_PACKAGE_NAME = "app.music"
+private const val GMS_PREFIX = "app.music.android.gms"
 
 private fun invokeArsclib(target: Any, name: String, vararg arguments: Any?): Any? {
     fun accepts(parameter: Class<*>, argument: Any?): Boolean {
@@ -223,7 +223,7 @@ private fun shouldRelocateEmbeddedClass(className: String): Boolean {
         !name.startsWith("org.xmlpull.") && !name.startsWith("org.xml.sax.") &&
         !name.startsWith("org.w3c.") && !name.startsWith("org.chromium.support_lib_boundary.") &&
         !name.startsWith("org.json.") &&
-        !name.startsWith("org.microg.") && !name.startsWith("app.rixhu.") &&
+        !name.startsWith("org.microg.") && !name.startsWith("app.music.") &&
         // YouTube ships classes under this namespace too. Leaving MicroG's SafeParcelable
         // models here makes its GetServiceRequest CREATOR resolve YouTube's Scope.CREATOR,
         // whose type is incompatible with MicroG's SafeParcelableCreatorAndWriter contract.
@@ -370,7 +370,7 @@ private fun relocateEmbeddedDex(bytes: ByteArray, output: File): ByteArray {
                     // WorkManager otherwise opens the host YouTube database, which may use a
                     // different schema version. Keep MicroG's scheduler state in its own DB.
                     "androidx.work.workdb" -> "androidx.work.workdc"
-                    // GmsCoreSupportPatch rewrites the host's account type to app.rixhu. Keep
+                    // GmsCoreSupportPatch rewrites the host's account type to app.music. Keep
                     // MicroG's inlined AuthConstants.DEFAULT_ACCOUNT_TYPE in sync with it.
                     "com.google" -> MICROG_BASE_PACKAGE_NAME
                     else -> null
@@ -672,13 +672,13 @@ private fun addEmbeddedRuntimeManifest(
                 }
             }
         }
-        addReceiver("org.microg.gms.auth.gcm.GcmReceiver", false, ":persistent", "app.rixhu.gms.gcm.MESSAGE_RECEIVE", "app.rixhu.gms.gcm.NOTIFY_COMPLETE")
+        addReceiver("org.microg.gms.auth.gcm.GcmReceiver", false, ":persistent", "app.music.gms.gcm.MESSAGE_RECEIVE", "app.music.gms.gcm.NOTIFY_COMPLETE")
         addService("org.microg.gms.auth.gcm.GcmReceiverService", false, ":persistent")
 
         if (application.elements("provider").none { it.attribute("android:name") == "org.microg.gms.gservices.GServicesProvider" }) {
             application.appendChild("provider") {
                 setAttribute("android:name", "org.microg.gms.gservices.GServicesProvider")
-                setAttribute("android:authorities", "app.rixhu.android.gsf.gservices")
+                setAttribute("android:authorities", "app.music.android.gsf.gservices")
                 setAttribute("android:exported", "true")
             }
         }
@@ -707,10 +707,10 @@ private fun addEmbeddedRuntimeManifest(
                 process?.let { setAttribute("android:process", it) }
             }
         }
-        addProvider("org.microg.gms.feeds.SubscribedFeedsProvider", "app.rixhu.android.gsf.subscribedfeeds", true)
-        addProvider("org.microg.gms.phenotype.ConfigurationProvider", "app.rixhu.android.gms.phenotype", true)
-        addProvider("org.microg.gms.settings.GmsFileProvider", "app.rixhu.android.gms.fileprovider", false, grantUriPermissions = true)
-        addProvider("org.microg.gms.chimera.ServiceProvider", "app.rixhu.android.gms.chimera", true)
+        addProvider("org.microg.gms.feeds.SubscribedFeedsProvider", "app.music.android.gsf.subscribedfeeds", true)
+        addProvider("org.microg.gms.phenotype.ConfigurationProvider", "app.music.android.gms.phenotype", true)
+        addProvider("org.microg.gms.settings.GmsFileProvider", "app.music.android.gms.fileprovider", false, grantUriPermissions = true)
+        addProvider("org.microg.gms.chimera.ServiceProvider", "app.music.android.gms.chimera", true)
         application.elements("provider").first { it.attribute("android:name") == "org.microg.gms.settings.GmsFileProvider" }
             .appendChild("meta-data") {
                 setAttribute("android:name", "android.support.FILE_PROVIDER_PATHS")
@@ -881,7 +881,7 @@ private fun addEmbeddedRuntimeManifest(
 
     val authenticator = resourceFile("res/xml/morphe_embedded_authenticator.xml", false)
     authenticator.parentFile.mkdirs()
-    // GmsCoreSupportPatch rewrites the host's com.google account type to app.rixhu.
+    // GmsCoreSupportPatch rewrites the host's com.google account type to app.music.
     // The embedded authenticator must advertise the same type so AccountManager.addAccount
     // can resolve it from the patched host.
     authenticator.writeText("""<?xml version="1.0" encoding="utf-8"?>
@@ -1381,7 +1381,7 @@ private fun qualifyEmbeddedManifestResourceRefs(resourceContext: Any) {
 
 private fun rewriteEmbeddedMicroGPackageTargets(appPackage: String) {
     // With MicroG embedded in this app, package targets for MicroG services and broadcasts
-    // must not route to a separate app.rixhu.android.gms package. Only rewrite calls
+    // must not route to a separate app.music.android.gms package. Only rewrite calls
     // currently targeting logical MicroG; leave Google auth identity and all other intents alone.
     methodCall(
         smali = "Landroid/content/Intent;->setPackage(Ljava/lang/String;)Landroid/content/Intent;",

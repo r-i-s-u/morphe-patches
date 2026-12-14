@@ -13,7 +13,7 @@ import java.util.Map;
 
 /** Makes the embedded MicroG account visible to its YouTube host package only. */
 public final class EmbeddedMicroGAccountVisibility {
-    private static final String EMBEDDED_ACCOUNT_TYPE = "app.rixhu";
+    private static final String EMBEDDED_ACCOUNT_TYPE = "app.music";
 
     private EmbeddedMicroGAccountVisibility() {
     }
