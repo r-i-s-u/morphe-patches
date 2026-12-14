@@ -1999,15 +1999,26 @@ val embeddedGmsCorePatch = bytecodePatch(
         }
 
         // Rewrite remaining embedded MicroG namespace strings to Music's namespace.
-        replaceStrings(
-            string("app.rixhu.android.gms"),
-            string("app.rixhu"),
-        ) { _, _, value ->
-            when {
-                value == "app.rixhu.android.gms" -> GMS_PREFIX
-                value == "app.rixhu" -> MICROG_BASE_PACKAGE_NAME
-                value.startsWith("app.rixhu.") -> MICROG_BASE_PACKAGE_NAME + value.removePrefix("app.rixhu")
-                else -> value
+        for (needle in listOf("app.rixhu.android.gms", "app.rixhu")) {
+            string(needle).matchAllMethodIndicesForEach(requireMatches = false) { index ->
+                val instr = getInstruction<com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction>(index)
+                val ref = (getInstruction<com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction>(index).reference as com.android.tools.smali.dexlib2.iface.reference.StringReference).string
+                val newValue = when {
+                    ref == "app.rixhu.android.gms" -> GMS_PREFIX
+                    ref == "app.rixhu" -> MICROG_BASE_PACKAGE_NAME
+                    ref.startsWith("app.rixhu.") -> MICROG_BASE_PACKAGE_NAME + ref.removePrefix("app.rixhu")
+                    else -> ref
+                }
+                if (newValue != ref) {
+                    replaceInstruction(
+                        index,
+                        BuilderInstruction21c(
+                            Opcode.CONST_STRING,
+                            instr.registerA,
+                            ImmutableStringReference(newValue),
+                        )
+                    )
+                }
             }
         }
 
