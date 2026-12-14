@@ -1312,17 +1312,19 @@ private fun copyDirectory(source: File, target: File) {
 }
 
 private fun retainMergedTableUntilEncoding(coder: Any) {
-    val field = generateSequence<Class<*>>(coder.javaClass) { it.superclass }
+    val fields = generateSequence<Class<*>>(coder.javaClass) { it.superclass }
         .flatMap { cls -> cls.declaredFields.asSequence() }
-        .firstOrNull { field ->
+        .filter { field ->
             val name = field.name.lowercase()
-            name == "holdinputmodule" || name == "holdinputtable" || name == "holdmergedtable" || name == "holdtableblock"
-        } ?: generateSequence<Class<*>>(coder.javaClass) { it.superclass }
-        .firstNotNullOfOrNull { runCatching { it.getDeclaredField("holdInputModule") }.getOrNull() }
-        ?: return
-    field.isAccessible = true
-    if (field.type == Boolean::class.javaPrimitiveType || field.type == java.lang.Boolean::class.java) {
-        field.setBoolean(coder, true)
+            (name.contains("hold") || name.contains("keep")) &&
+                (field.type == Boolean::class.javaPrimitiveType || field.type == java.lang.Boolean::class.java)
+        }
+        .toList()
+    for (field in fields) {
+        runCatching {
+            field.isAccessible = true
+            field.setBoolean(coder, true)
+        }
     }
 }
 
