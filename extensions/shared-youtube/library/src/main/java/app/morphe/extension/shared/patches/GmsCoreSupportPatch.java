@@ -260,7 +260,7 @@ public class GmsCoreSupportPatch {
                 }
             }
 
-            if (officialGmsCoreInstalled) {
+            if (officialGmsCoreInstalled || isEmbeddedGmsCore()) {
                 ensureEmbeddedCheckinRegistered(context);
             }
 
