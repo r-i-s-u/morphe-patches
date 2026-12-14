@@ -1989,8 +1989,6 @@ val embeddedGmsCorePatch = bytecodePatch(
             "invoke-static { }, Lapp/morphe/extension/shared/EmbeddedMicroGAccountVisibility;->logSaveAccountCalled()V",
         )
 
-        // The GmsCore support patch's external-install dialog does not apply to the embedded runtime.
-        GmsCorePresenceCheckFingerprint.method.returnEarly()
 
         // Redirect explicit package-scoped GMS intents in embedded MicroG DEX to the host.
         repairEmbeddedAccounts(appPackage, MICROG_BASE_PACKAGE_NAME)
