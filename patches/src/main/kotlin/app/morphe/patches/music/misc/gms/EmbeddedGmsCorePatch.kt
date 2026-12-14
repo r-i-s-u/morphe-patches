@@ -1997,6 +1997,19 @@ val embeddedGmsCorePatch = bytecodePatch(
             )
         }
 
+        // Rewrite remaining embedded MicroG namespace strings to Music's namespace.
+        replaceStrings(
+            string("app.rixhu.android.gms"),
+            string("app.rixhu"),
+        ) { _, _, value ->
+            when {
+                value == "app.rixhu.android.gms" -> GMS_PREFIX
+                value == "app.rixhu" -> MICROG_BASE_PACKAGE_NAME
+                value.startsWith("app.rixhu.") -> MICROG_BASE_PACKAGE_NAME + value.removePrefix("app.rixhu")
+                else -> value
+            }
+        }
+
 
 
         // MicroG filters hidden accounts before returning the account list. Restore
