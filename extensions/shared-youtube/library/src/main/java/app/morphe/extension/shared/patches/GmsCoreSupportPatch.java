@@ -471,7 +471,7 @@ public class GmsCoreSupportPatch {
     /**
      * @return Every package name that can hold a MicroG install, without duplicates.
      */
-    private static String[] getMicroGPackageNames() {
+    public static String[] getMicroGPackageNames() {
         List<String> packageNames = new ArrayList<>();
         addPackageName(packageNames, GMS_CORE_PACKAGE_NAME);
         for (String packageName : CONFLICTING_GMS_PACKAGE_NAMES) {
@@ -1096,6 +1096,10 @@ public class GmsCoreSupportPatch {
             case "app.revanced" -> "https://morphe.software/microg";
             default -> getGmsCoreVendorGroupId() + ".android.gms";
         };
+    }
+
+    public static String getMicroGAccountType() {
+        return getGmsCoreVendorGroupId();
     }
 
     @SuppressWarnings("SameReturnValue")
