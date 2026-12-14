@@ -64,24 +64,27 @@ internal fun repairEmbeddedAccounts(appPackage: String, accountType: String) {
 
     // Keep the normal fallback in the two synchronous callers. The embedded runtime
     // provides GetToken, but does not register the companion app's AANG service.
-    listOf(
+    val callers = listOf(
         listOf(CONTEXT, ACCOUNT, STRING, "Landroid/os/Bundle;") to TOKEN_DATA,
         listOf(CONTEXT, ACCOUNT, STRING) to STRING,
-    ).forEach { (parameters, returnType) ->
-        val caller = authClient.methods.singleOrNull { method ->
+    ).mapNotNull { (parameters, returnType) ->
+        authClient.methods.singleOrNull { method ->
             method.parameterTypes.map { it.toString() } == parameters && method.returnType == returnType
-        } ?: throw PatchException("Could not find the embedded auth client's $returnType request")
+        }
+    }
+    if (callers.isEmpty()) {
+        throw PatchException("Could not find any embedded auth client token request")
+    }
+    callers.forEach { caller ->
         val instructions = caller.implementation!!.instructions
         val index = instructions.indices.singleOrNull { index ->
             val instruction = instructions[index]
             val reference = (instruction as? ReferenceInstruction)?.reference as? MethodReference
             (instruction.opcode == Opcode.INVOKE_STATIC || instruction.opcode == Opcode.INVOKE_STATIC_RANGE) &&
                 reference != null && reference.toString() == availability.toString()
-        } ?: throw PatchException("Could not find the AANG check in the embedded auth request")
+        } ?: return@forEach
         val result = instructions.getOrNull(index + 1)
-        if (result?.opcode != Opcode.MOVE_RESULT) {
-            throw PatchException("Expected a boolean result from the AANG check")
-        }
+        if (result?.opcode != Opcode.MOVE_RESULT) return@forEach
 
         caller.replaceInstruction(index, "nop")
         caller.replaceInstruction(index + 1, "const/16 v${(result as OneRegisterInstruction).registerA}, 0x0")
