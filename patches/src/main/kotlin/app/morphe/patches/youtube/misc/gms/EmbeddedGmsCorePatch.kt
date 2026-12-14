@@ -36,6 +36,7 @@ import app.morphe.patches.youtube.misc.settings.PreferenceScreen
 import app.morphe.patches.youtube.shared.Constants.COMPATIBILITY_YOUTUBE
 import app.morphe.util.inputStreamFromBundledResource
 import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
 import java.nio.file.Files
@@ -85,9 +86,9 @@ import com.android.tools.smali.dexlib2.rewriter.RewriterModule
 import com.android.tools.smali.dexlib2.rewriter.Rewriters
 import com.android.tools.smali.dexlib2.writer.pool.DexPool
 
-private const val C2DM_PREFIX = "app.music.android.c2dm"
-private const val MICROG_BASE_PACKAGE_NAME = "app.music"
-private const val GMS_PREFIX = "app.music.android.gms"
+private const val C2DM_PREFIX = "app.ytube.android.c2dm"
+private const val MICROG_BASE_PACKAGE_NAME = "app.ytube"
+private const val GMS_PREFIX = "app.ytube.android.gms"
 
 private fun invokeArsclib(target: Any, name: String, vararg arguments: Any?): Any? {
     fun accepts(parameter: Class<*>, argument: Any?): Boolean {
@@ -223,7 +224,7 @@ private fun shouldRelocateEmbeddedClass(className: String): Boolean {
         !name.startsWith("org.xmlpull.") && !name.startsWith("org.xml.sax.") &&
         !name.startsWith("org.w3c.") && !name.startsWith("org.chromium.support_lib_boundary.") &&
         !name.startsWith("org.json.") &&
-        !name.startsWith("org.microg.") && !name.startsWith("app.music.") &&
+        !name.startsWith("org.microg.") && !name.startsWith("$MICROG_BASE_PACKAGE_NAME.") &&
         // YouTube ships classes under this namespace too. Leaving MicroG's SafeParcelable
         // models here makes its GetServiceRequest CREATOR resolve YouTube's Scope.CREATOR,
         // whose type is incompatible with MicroG's SafeParcelableCreatorAndWriter contract.
@@ -672,13 +673,13 @@ private fun addEmbeddedRuntimeManifest(
                 }
             }
         }
-        addReceiver("org.microg.gms.auth.gcm.GcmReceiver", false, ":persistent", "app.music.gms.gcm.MESSAGE_RECEIVE", "app.music.gms.gcm.NOTIFY_COMPLETE")
+        addReceiver("org.microg.gms.auth.gcm.GcmReceiver", false, ":persistent", "$MICROG_BASE_PACKAGE_NAME.gms.gcm.MESSAGE_RECEIVE", "$MICROG_BASE_PACKAGE_NAME.gms.gcm.NOTIFY_COMPLETE")
         addService("org.microg.gms.auth.gcm.GcmReceiverService", false, ":persistent")
 
         if (application.elements("provider").none { it.attribute("android:name") == "org.microg.gms.gservices.GServicesProvider" }) {
             application.appendChild("provider") {
                 setAttribute("android:name", "org.microg.gms.gservices.GServicesProvider")
-                setAttribute("android:authorities", "app.music.android.gsf.gservices")
+                setAttribute("android:authorities", "$MICROG_BASE_PACKAGE_NAME.android.gsf.gservices")
                 setAttribute("android:exported", "true")
             }
         }
@@ -707,10 +708,10 @@ private fun addEmbeddedRuntimeManifest(
                 process?.let { setAttribute("android:process", it) }
             }
         }
-        addProvider("org.microg.gms.feeds.SubscribedFeedsProvider", "app.music.android.gsf.subscribedfeeds", true)
-        addProvider("org.microg.gms.phenotype.ConfigurationProvider", "app.music.android.gms.phenotype", true)
-        addProvider("org.microg.gms.settings.GmsFileProvider", "app.music.android.gms.fileprovider", false, grantUriPermissions = true)
-        addProvider("org.microg.gms.chimera.ServiceProvider", "app.music.android.gms.chimera", true)
+        addProvider("org.microg.gms.feeds.SubscribedFeedsProvider", "$MICROG_BASE_PACKAGE_NAME.android.gsf.subscribedfeeds", true)
+        addProvider("org.microg.gms.phenotype.ConfigurationProvider", "$GMS_PREFIX.phenotype", true)
+        addProvider("org.microg.gms.settings.GmsFileProvider", "$GMS_PREFIX.fileprovider", false, grantUriPermissions = true)
+        addProvider("org.microg.gms.chimera.ServiceProvider", "$GMS_PREFIX.chimera", true)
         application.elements("provider").first { it.attribute("android:name") == "org.microg.gms.settings.GmsFileProvider" }
             .appendChild("meta-data") {
                 setAttribute("android:name", "android.support.FILE_PROVIDER_PATHS")
@@ -900,12 +901,74 @@ private fun addEmbeddedRuntimeManifest(
     }
 }
 
+private fun replaceBytesSameLength(input: ByteArray, replacements: List<Pair<ByteArray, ByteArray>>): ByteArray {
+    val out = input.copyOf()
+    for ((oldBytes, newBytes) in replacements) {
+        if (oldBytes.isEmpty() || oldBytes.size != newBytes.size) continue
+        var i = 0
+        while (i <= out.size - oldBytes.size) {
+            var match = true
+            var j = 0
+            while (j < oldBytes.size) {
+                if (out[i + j] != oldBytes[j]) { match = false; break }
+                j++
+            }
+            if (match) {
+                System.arraycopy(newBytes, 0, out, i, newBytes.size)
+                i += newBytes.size
+            } else {
+                i++
+            }
+        }
+    }
+    return out
+}
+
+private fun remapEmbeddedNamespace(bytes: ByteArray, targetVendor: String): ByteArray {
+    val targetGms = "$targetVendor.android.gms"
+    val replacements = listOf(
+        "app.rixhu.android.gms" to targetGms,
+        "app.rixhu" to targetVendor,
+    )
+    val bytePairs = mutableListOf<Pair<ByteArray, ByteArray>>()
+    for ((oldValue, newValue) in replacements) {
+        val oldUtf8 = oldValue.toByteArray(Charsets.UTF_8)
+        val newUtf8 = newValue.toByteArray(Charsets.UTF_8)
+        if (oldUtf8.size == newUtf8.size) bytePairs += oldUtf8 to newUtf8
+        val oldUtf16 = oldValue.toByteArray(Charsets.UTF_16LE)
+        val newUtf16 = newValue.toByteArray(Charsets.UTF_16LE)
+        if (oldUtf16.size == newUtf16.size) bytePairs += oldUtf16 to newUtf16
+    }
+    return replaceBytesSameLength(bytes, bytePairs)
+}
+
+private fun remapEmbeddedZip(input: InputStream, targetVendor: String): ByteArray {
+    val output = ByteArrayOutputStream()
+    ZipOutputStream(output).use { zos ->
+        ZipInputStream(input).use { zis ->
+            while (true) {
+                val entry = zis.nextEntry ?: break
+                val bytes = zis.readBytes()
+                val remapped = if (entry.isDirectory) bytes else remapEmbeddedNamespace(bytes, targetVendor)
+                val newEntry = ZipEntry(entry.name)
+                newEntry.time = entry.time
+                zos.putNextEntry(newEntry)
+                zos.write(remapped)
+                zos.closeEntry()
+                zis.closeEntry()
+            }
+        }
+    }
+    return output.toByteArray()
+}
+
 private fun embeddedMicroGDexStreams(): Iterable<Supplier<InputStream>> {
     val dexArchive = inputStreamFromBundledResource("embedded", "microg-runtime-dex.zip")
         ?: throw PatchException("Embedded MicroG DEX payload is missing from this patch bundle")
+    val remappedDexArchive = ByteArrayInputStream(remapEmbeddedZip(dexArchive, MICROG_BASE_PACKAGE_NAME))
 
     val dexFiles = mutableListOf<Pair<Int, ByteArray>>()
-    ZipInputStream(dexArchive).use { zip ->
+    ZipInputStream(remappedDexArchive).use { zip ->
         while (true) {
             val entry = zip.nextEntry ?: break
             val index = when {
@@ -1008,7 +1071,8 @@ private fun addMicroGResourcesToHostPackageTable() {
     tempRoot.deleteRecursively()
     if (!tempRoot.mkdirs()) throw PatchException("Could not create MicroG resource merge workspace")
     val resourceApk = tempRoot.resolve("microg-resources.apk")
-    resourceArchive.use { input -> resourceApk.outputStream().use { output -> input.copyTo(output) } }
+    val remappedResourceBytes = remapEmbeddedZip(resourceArchive, MICROG_BASE_PACKAGE_NAME)
+    resourceApk.writeBytes(remappedResourceBytes)
 
     // Give MicroG's file-backed resources unique APK paths. They are copied directly into the
     // host archive below, so their Android resource names remain solely in the merged table.
@@ -1993,7 +2057,7 @@ val embeddedGmsCorePatch = bytecodePatch(
         repairEmbeddedAccounts(appPackage, MICROG_BASE_PACKAGE_NAME)
 
         // Redirect explicit package-scoped GMS intents to the host package that contains the runtime.
-        val gmsCorePackage = "$GMS_CORE_VENDOR_GROUP_ID.android.gms"
+        val gmsCorePackage = GMS_PREFIX
         string(gmsCorePackage).matchAllMethodIndicesForEach(requireMatches = false) { index ->
             val register = getInstruction<OneRegisterInstruction>(index).registerA
             replaceInstruction(

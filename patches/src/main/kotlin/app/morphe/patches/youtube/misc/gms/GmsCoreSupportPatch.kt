@@ -33,11 +33,14 @@ import app.morphe.patches.youtube.shared.Constants.COMPATIBILITY_YOUTUBE
 import app.morphe.patches.youtube.shared.YouTubeActivityOnCreateFingerprint
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 
+private const val YOUTUBE_GMS_CORE_VENDOR_GROUP_ID = "app.ytube"
+
 @Suppress("unused")
 val gmsCoreSupportPatch = gmsCoreSupportPatch(
     fromPackageName = YOUTUBE_PACKAGE_NAME,
     toPackageNameDefault = MORPHE_YOUTUBE_PACKAGE_NAME,
     spoofedPackageSignature = YOUTUBE_PACKAGE_SIGNATURE,
+    gmsCoreVendorGroupId = YOUTUBE_GMS_CORE_VENDOR_GROUP_ID,
     primeMethodFingerprint = PrimeMethodFingerprint,
     mainActivityOnCreateFingerprint = YouTubeActivityOnCreateFingerprint,
     extensionPatch = sharedExtensionPatch,
@@ -97,6 +100,7 @@ private fun gmsCoreSupportResourcePatch() = gmsCoreSupportResourcePatch(
     fromPackageName = YOUTUBE_PACKAGE_NAME,
     toPackageNameDefault = MORPHE_YOUTUBE_PACKAGE_NAME,
     spoofedPackageSignature = YOUTUBE_PACKAGE_SIGNATURE,
+    gmsCoreVendorGroupId = YOUTUBE_GMS_CORE_VENDOR_GROUP_ID,
     screen = PreferenceScreen.MISC,
     linkHandlingScreen = PreferenceScreen.PRIVACY,
     block = {
