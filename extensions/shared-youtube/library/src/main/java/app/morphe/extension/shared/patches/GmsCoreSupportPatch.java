@@ -326,10 +326,7 @@ public class GmsCoreSupportPatch {
                 Logger.printDebug(() -> "Device is Android Automotive");
             } else if (batteryOptimizationsEnabled(context)) {
                 Logger.printInfo(() -> "GmsCore is not whitelisted from battery optimizations");
-                showBatteryOptimizationDialog(context,
-                        "gms_core_dialog_not_whitelisted_using_battery_optimizations_message",
-                        "morphe_settings_continue",
-                        (dialog, id) -> openGmsCoreDisableBatteryOptimizationsIntent(context));
+                openGmsCoreDisableBatteryOptimizationsIntent(context);
                 return;
             }
 
