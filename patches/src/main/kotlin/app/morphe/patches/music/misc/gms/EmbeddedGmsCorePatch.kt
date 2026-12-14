@@ -1001,7 +1001,7 @@ private object GmsCorePresenceCheckFingerprint : Fingerprint(
  */
 private fun addMicroGResourcesToHostPackageTable() {
     val appPackage = setOrGetFallbackPackageName(MORPHE_MUSIC_PACKAGE_NAME)
-    val resourceArchive = inputStreamFromBundledResource("embedded", "microg-resources.zip")
+    val resourceArchive = inputStreamFromBundledResource("embedded", "microg-resources-music.zip")
         ?: throw PatchException("Embedded MicroG resource payload is missing from this patch bundle")
 
     val tempRoot = fileWorkspace.resolve("embedded-microg-resource-merge")
@@ -1039,7 +1039,7 @@ private fun addMicroGResourcesToHostPackageTable() {
                 invokeArsclib(invokeArsclib(packageBlock, "getSpecStringPool")!!, "setKeepStringOrder", true)
             }
         }
-        val microGPackage = findArsclibPackage(tableBlock, "app.music.android.gms")
+        val microGPackage = findArsclibPackage(tableBlock, GMS_PREFIX)
         // Keep the embedded package name distinct from the host app package. Both packages share
         // the same APK; giving them the same name makes resource-package resolution ambiguous on
         // Android, which can prevent 0x80 theme/style resources from being applied at runtime.
