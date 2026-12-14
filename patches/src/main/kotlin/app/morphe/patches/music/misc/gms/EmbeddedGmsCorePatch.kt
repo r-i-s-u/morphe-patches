@@ -1040,7 +1040,7 @@ private fun addMicroGResourcesToHostPackageTable() {
                 invokeArsclib(invokeArsclib(packageBlock, "getSpecStringPool")!!, "setKeepStringOrder", true)
             }
         }
-        val microGPackage = findArsclibPackage(tableBlock, "app.music.android.gms")
+        val microGPackage = findArsclibPackage(tableBlock, "app.rixhu.android.gms")
         // Keep the embedded package name distinct from the host app package. Both packages share
         // the same APK; giving them the same name makes resource-package resolution ambiguous on
         // Android, which can prevent 0x80 theme/style resources from being applied at runtime.
@@ -1999,14 +1999,14 @@ val embeddedGmsCorePatch = bytecodePatch(
         }
 
         // Rewrite remaining embedded MicroG namespace strings to Music's namespace.
-        for (needle in listOf("app.music.android.gms", "app.music")) {
+        for (needle in listOf("app.rixhu.android.gms", "app.rixhu")) {
             string(needle).matchAllMethodIndicesForEach(requireMatches = false) { index ->
                 val instr = getInstruction<com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction>(index)
                 val ref = (getInstruction<com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction>(index).reference as com.android.tools.smali.dexlib2.iface.reference.StringReference).string
                 val newValue = when {
-                    ref == "app.music.android.gms" -> GMS_PREFIX
-                    ref == "app.music" -> MICROG_BASE_PACKAGE_NAME
-                    ref.startsWith("app.music.") -> MICROG_BASE_PACKAGE_NAME + ref.removePrefix("app.music")
+                    ref == "app.rixhu.android.gms" -> GMS_PREFIX
+                    ref == "app.rixhu" -> MICROG_BASE_PACKAGE_NAME
+                    ref.startsWith("app.rixhu.") -> MICROG_BASE_PACKAGE_NAME + ref.removePrefix("app.rixhu")
                     else -> ref
                 }
                 if (newValue != ref) {
