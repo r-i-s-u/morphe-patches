@@ -1094,6 +1094,7 @@ public class GmsCoreSupportPatch {
         //noinspection SwitchStatementWithTooFewBranches
         return switch (getGmsCoreVendorGroupId()) {
             case "app.revanced" -> "https://morphe.software/microg";
+            case "app.music" -> "https://github.com/r-i-s-u/microG/releases";
             default -> getGmsCoreVendorGroupId() + ".android.gms";
         };
     }
@@ -1104,6 +1105,6 @@ public class GmsCoreSupportPatch {
 
     @SuppressWarnings("SameReturnValue")
     public static String getGmsCoreVendorGroupId() {
-        return "app.revanced"; // Modified during patching.
+        return "app.music"; // Modified during patching.
     }
 }
