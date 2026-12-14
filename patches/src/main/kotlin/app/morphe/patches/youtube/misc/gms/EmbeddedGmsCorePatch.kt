@@ -792,7 +792,6 @@ private fun addEmbeddedRuntimeManifest(
             "com.google.android.gms.common.account.CHOOSE_ACCOUNT_USERTILE",
             theme = "@style/Theme.App.DayNight.Dialog.Alert.NoActionBar",
             excludeFromRecents = true,
-            process = ":ui",
         )
         addActivity(
             "org.microg.gms.auth.AskPermissionActivity", exported = false,
@@ -856,7 +855,7 @@ private fun addEmbeddedRuntimeManifest(
             "com.google.android.gms.accountsettings.ACCOUNT_PREFERENCES_SETTINGS",
             "com.google.android.gms.accountsettings.PRIVACY_SETTINGS",
             "com.google.android.gms.accountsettings.SECURITY_SETTINGS",
-            exported = false, theme = "@style/Theme.App", process = ":ui",
+            exported = false, theme = "@style/Theme.App",
         )
         addActivity(
             "org.microg.gms.accountsettings.ui.LoaderActivity",
