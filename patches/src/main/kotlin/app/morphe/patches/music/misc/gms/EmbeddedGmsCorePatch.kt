@@ -15,6 +15,7 @@ import app.morphe.patcher.patch.fileWorkspace
 import app.morphe.patcher.patch.listApkEntries
 import app.morphe.patcher.patch.resourceFile
 import app.morphe.patcher.patch.resourceContext
+import app.morphe.patcher.patch.replaceStrings
 import app.morphe.patcher.patch.resourcePatch
 import app.morphe.patcher.patch.resourceXml
 import app.morphe.patcher.xml.XmlElement
