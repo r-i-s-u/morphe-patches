@@ -965,10 +965,9 @@ private fun remapEmbeddedZip(input: InputStream, targetVendor: String): ByteArra
 private fun embeddedMicroGDexStreams(): Iterable<Supplier<InputStream>> {
     val dexArchive = inputStreamFromBundledResource("embedded", "microg-runtime-dex-ytube.zip")
         ?: throw PatchException("Embedded MicroG DEX payload is missing from this patch bundle")
-    val remappedDexArchive = ByteArrayInputStream(remapEmbeddedZip(dexArchive, MICROG_BASE_PACKAGE_NAME))
 
     val dexFiles = mutableListOf<Pair<Int, ByteArray>>()
-    ZipInputStream(remappedDexArchive).use { zip ->
+    ZipInputStream(dexArchive).use { zip ->
         while (true) {
             val entry = zip.nextEntry ?: break
             val index = when {
@@ -1071,8 +1070,7 @@ private fun addMicroGResourcesToHostPackageTable() {
     tempRoot.deleteRecursively()
     if (!tempRoot.mkdirs()) throw PatchException("Could not create MicroG resource merge workspace")
     val resourceApk = tempRoot.resolve("microg-resources.apk")
-    val remappedResourceBytes = remapEmbeddedZip(resourceArchive, MICROG_BASE_PACKAGE_NAME)
-    resourceApk.writeBytes(remappedResourceBytes)
+    resourceArchive.use { input -> resourceApk.outputStream().use { output -> input.copyTo(output) } }
 
     // Give MicroG's file-backed resources unique APK paths. They are copied directly into the
     // host archive below, so their Android resource names remain solely in the merged table.
