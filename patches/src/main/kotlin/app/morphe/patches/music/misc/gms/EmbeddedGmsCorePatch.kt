@@ -902,7 +902,7 @@ private fun addEmbeddedRuntimeManifest(
 }
 
 private fun embeddedMicroGDexStreams(): Iterable<Supplier<InputStream>> {
-    val dexArchive = inputStreamFromBundledResource("embedded", "microg-runtime-dex.zip")
+    val dexArchive = inputStreamFromBundledResource("embedded", "microg-runtime-dex-music.zip")
         ?: throw PatchException("Embedded MicroG DEX payload is missing from this patch bundle")
 
     val dexFiles = mutableListOf<Pair<Int, ByteArray>>()
