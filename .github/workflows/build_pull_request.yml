@@ -5,9 +5,11 @@ on:
   push:
     branches:
       - youtube
+      - microg
   pull_request:
     branches:
       - youtube
+      - microg
 
 jobs:
   release:
