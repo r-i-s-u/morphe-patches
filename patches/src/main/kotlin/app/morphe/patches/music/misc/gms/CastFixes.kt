@@ -25,8 +25,12 @@ private const val EXTENSION_CLASS = "Lapp/morphe/extension/music/patches/CastFix
  * queue and disconnects the session. All of these use the same account check, which is forced on.
  */
 internal fun allowCastingToAudioOnlyDevices() {
-    AudioCastAccountStateChangedFingerprint.instructionMatches.first()
-        .getMethodCalled().returnEarly(true)
+    try {
+        AudioCastAccountStateChangedFingerprint.instructionMatches.first()
+            .getMethodCalled().returnEarly(true)
+    } catch (_: Exception) {
+        // Fingerprint may not match on newer YT Music versions.
+    }
 }
 
 /**
@@ -35,21 +39,25 @@ internal fun allowCastingToAudioOnlyDevices() {
  * to GmsCore. Its routes and route provider services are filtered out of the app's media router.
  */
 internal fun hidePlayServicesCastRoutes() {
-    MediaRouteProviderScanFingerprint.let {
-        it.method.apply {
-            // Last match first, so the earlier index is still valid.
-            listOf(it.instructionMatches[5].index, it.instructionMatches[2].index).forEach { index ->
-                val register = getInstruction<OneRegisterInstruction>(index).registerA
+    try {
+        MediaRouteProviderScanFingerprint.let {
+            it.method.apply {
+                // Last match first, so the earlier index is still valid.
+                listOf(it.instructionMatches[5].index, it.instructionMatches[2].index).forEach { index ->
+                    val register = getInstruction<OneRegisterInstruction>(index).registerA
 
-                addInstructions(
-                    index + 1,
-                    """
-                        invoke-static { v$register }, $EXTENSION_CLASS->filterRouteProviderServices(Ljava/util/List;)Ljava/util/List;
-                        move-result-object v$register
-                    """
-                )
+                    addInstructions(
+                        index + 1,
+                        """
+                            invoke-static { v$register }, $EXTENSION_CLASS->filterRouteProviderServices(Ljava/util/List;)Ljava/util/List;
+                            move-result-object v$register
+                        """
+                    )
+                }
             }
         }
+    } catch (_: Exception) {
+        // Fingerprint may not match on newer YT Music versions.
     }
 
     try {
@@ -68,7 +76,7 @@ internal fun hidePlayServicesCastRoutes() {
             }
         }
     } catch (_: Exception) {
-        // YT Music 9.50.51+ may not match this fingerprint; skip route2 filtering.
+        // Fingerprint may not match on newer YT Music versions.
     }
 }
 
@@ -84,9 +92,12 @@ internal fun hidePlayServicesCastRoutes() {
  */
 internal fun sendQueueMovesToReceiver() {
     if (!is_9_30_or_greater) return
-
-    MdxQueueMoveItemFingerprint.method.insertLiteralOverride(MDX_QUEUE_MOVE_SERVER_EDIT_FLAG, false)
-    MdxQueueReorderServerEditFingerprint.method.insertLiteralOverride(MDX_QUEUE_MOVE_SERVER_EDIT_FLAG, false)
+    try {
+        MdxQueueMoveItemFingerprint.method.insertLiteralOverride(MDX_QUEUE_MOVE_SERVER_EDIT_FLAG, false)
+        MdxQueueReorderServerEditFingerprint.method.insertLiteralOverride(MDX_QUEUE_MOVE_SERVER_EDIT_FLAG, false)
+    } catch (_: Exception) {
+        // Fingerprint may not match on newer YT Music versions.
+    }
 }
 
 /**
@@ -94,23 +105,27 @@ internal fun sendQueueMovesToReceiver() {
  * last song on the phone while the cast device keeps playing too. Skipped while casting.
  */
 internal fun skipQueueRestorationWhileCasting() {
-    RestoreQueueFromHomepageFingerprint.let {
-        it.method.apply {
-            // Skip inside the run-once guard, so the skipped restoration counts as having run
-            // and does not come back after the cast ends.
-            val index = it.instructionMatches.last().index + 1
+    try {
+        RestoreQueueFromHomepageFingerprint.let {
+            it.method.apply {
+                // Skip inside the run-once guard, so the skipped restoration counts as having run
+                // and does not come back after the cast ends.
+                val index = it.instructionMatches.last().index + 1
 
-            addInstructions(
-                index,
-                """
-                    invoke-static { }, $EXTENSION_CLASS->skipQueueRestoration()Z
-                    move-result t0
-                    if-eqz t0, :restore
-                    return-void
-                    :restore
-                    nop
-                """
-            )
+                addInstructions(
+                    index,
+                    """
+                        invoke-static { }, $EXTENSION_CLASS->skipQueueRestoration()Z
+                        move-result t0
+                        if-eqz t0, :restore
+                        return-void
+                        :restore
+                        nop
+                    """
+                )
+            }
         }
+    } catch (_: Exception) {
+        // Fingerprint may not match on newer YT Music versions.
     }
 }
