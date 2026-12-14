@@ -845,7 +845,6 @@ private fun addEmbeddedRuntimeManifest(
             theme = "@style/Theme.App.Login", launchMode = "singleTask",
             configChanges = "uiMode|orientation|keyboardHidden|keyboard|screenSize",
             windowSoftInputMode = "adjustResize",
-            process = ":ui",
         )
         addActivity(
             "org.microg.gms.accountsettings.ui.MainActivity",
