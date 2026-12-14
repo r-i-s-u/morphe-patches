@@ -52,19 +52,23 @@ internal fun hidePlayServicesCastRoutes() {
         }
     }
 
-    MediaRoute2ProviderRefreshRoutesFingerprint.let {
-        it.method.apply {
-            val index = it.instructionMatches.last().index
-            val register = getInstruction<OneRegisterInstruction>(index).registerA
+    try {
+        MediaRoute2ProviderRefreshRoutesFingerprint.let {
+            it.method.apply {
+                val index = it.instructionMatches.last().index
+                val register = getInstruction<OneRegisterInstruction>(index).registerA
 
-            addInstructions(
-                index + 1,
-                """
-                    invoke-static { v$register }, $EXTENSION_CLASS->filterRoutes(Ljava/util/List;)Ljava/util/List;
-                    move-result-object v$register
-                """
-            )
+                addInstructions(
+                    index + 1,
+                    """
+                        invoke-static { v$register }, $EXTENSION_CLASS->filterRoutes(Ljava/util/List;)Ljava/util/List;
+                        move-result-object v$register
+                    """
+                )
+            }
         }
+    } catch (_: Exception) {
+        // YT Music 9.50.51+ may not match this fingerprint; skip route2 filtering.
     }
 }
 
