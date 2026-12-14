@@ -17,6 +17,8 @@ import app.morphe.patches.music.shared.MusicActivityOnCreateFingerprint
 import app.morphe.patches.shared.PrimeMethodFingerprint
 import app.morphe.patches.shared.misc.gms.gmsCoreSupportPatch
 
+private const val MUSIC_GMS_CORE_VENDOR_GROUP_ID = "app.music"
+
 val gmsCoreSupportPatch = gmsCoreSupportPatch(
     fromPackageName = MUSIC_PACKAGE_NAME,
     toPackageNameDefault = MORPHE_MUSIC_PACKAGE_NAME,
@@ -28,6 +30,7 @@ val gmsCoreSupportPatch = gmsCoreSupportPatch(
     useLegacyGnpFingerprint = { !is_9_45_or_greater },
     // 9.34 - 9.39 have no GNP API key code.
     patchGnpApiKeyHeaders = { !is_9_34_or_greater || is_9_40_or_greater },
+    gmsCoreVendorGroupId = MUSIC_GMS_CORE_VENDOR_GROUP_ID,
     executeBlock = {
         allowCastingToAudioOnlyDevices()
         hidePlayServicesCastRoutes()
@@ -51,6 +54,7 @@ private fun gmsCoreSupportResourcePatch() =
         spoofedPackageSignature = MUSIC_PACKAGE_SIGNATURE,
         screen = PreferenceScreen.MISC,
         linkHandlingScreen = PreferenceScreen.PRIVACY,
+        gmsCoreVendorGroupId = MUSIC_GMS_CORE_VENDOR_GROUP_ID,
         block = {
             dependsOn(
                 settingsPatch,

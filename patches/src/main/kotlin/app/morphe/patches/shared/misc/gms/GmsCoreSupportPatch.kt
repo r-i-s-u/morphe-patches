@@ -78,6 +78,7 @@ fun gmsCoreSupportPatch(
     gmsCoreSupportResourcePatchFactory: () -> Patch,
     useLegacyGnpFingerprint: () -> Boolean,
     patchGnpApiKeyHeaders: () -> Boolean,
+    gmsCoreVendorGroupId: String = GMS_CORE_VENDOR_GROUP_ID,
     executeBlock: () -> Unit = {},
     block: PatchDefinition.() -> Unit = {},
 ) = patch(
@@ -107,14 +108,14 @@ fun gmsCoreSupportPatch(
         // Exact string replacements.
 
         val exactReplacements = listOf(
-            "com.google" to GMS_CORE_VENDOR_GROUP_ID,
-            "com.google.android.gms" to "$GMS_CORE_VENDOR_GROUP_ID.android.gms",
+            "com.google" to gmsCoreVendorGroupId,
+            "com.google.android.gms" to "$gmsCoreVendorGroupId.android.gms",
 
             // Package names.
             "$fromPackageName.SuggestionProvider" to "$toPackageName.SuggestionProvider",
             "$fromPackageName.fileprovider" to "$toPackageName.fileprovider"
         ) + (PERMISSIONS + ACTIONS + AUTHORITIES).map { fromString ->
-            fromString to fromString.replace("com.google", GMS_CORE_VENDOR_GROUP_ID)
+            fromString to fromString.replace("com.google", gmsCoreVendorGroupId)
         }
 
         replaceStrings(exactReplacements.map { (fromString, toString) -> string(fromString) to toString })
@@ -127,7 +128,7 @@ fun gmsCoreSupportPatch(
                 if (str.startsWith(uriPrefix)) {
                     return str.replace(
                         uriPrefix,
-                        "content://${authority.replace("com.google", GMS_CORE_VENDOR_GROUP_ID)}",
+                        "content://${authority.replace("com.google", gmsCoreVendorGroupId)}",
                     )
                 }
             }
@@ -173,7 +174,7 @@ fun gmsCoreSupportPatch(
 
         // Change the vendor of GmsCore in the extension.
         GmsCoreSupportFingerprint.method.returnEarly(
-            GMS_CORE_VENDOR_GROUP_ID
+            gmsCoreVendorGroupId
         )
 
         // GNP expects the original Google package even when the installed app is renamed.
@@ -511,6 +512,7 @@ fun gmsCoreSupportResourcePatch(
     spoofedPackageSignature: String,
     screen: BasePreferenceScreen.Screen,
     linkHandlingScreen: BasePreferenceScreen.Screen = screen,
+    gmsCoreVendorGroupId: String = GMS_CORE_VENDOR_GROUP_ID,
     executeBlock: () -> Unit = {},
     block: PatchDefinition.() -> Unit = {},
 ) = patch {
@@ -532,19 +534,19 @@ fun gmsCoreSupportResourcePatch(
 
                 // Spoof package name and signature.
                 application.appendChild("meta-data") {
-                    setAttribute("android:name", "$GMS_CORE_VENDOR_GROUP_ID.android.gms.SPOOFED_PACKAGE_NAME")
+                    setAttribute("android:name", "$gmsCoreVendorGroupId.android.gms.SPOOFED_PACKAGE_NAME")
                     setAttribute("android:value", fromPackageName)
                 }
 
                 application.appendChild("meta-data") {
-                    setAttribute("android:name", "$GMS_CORE_VENDOR_GROUP_ID.android.gms.SPOOFED_PACKAGE_SIGNATURE")
+                    setAttribute("android:name", "$gmsCoreVendorGroupId.android.gms.SPOOFED_PACKAGE_SIGNATURE")
                     setAttribute("android:value", spoofedPackageSignature)
                 }
 
                 // GmsCore presence detection in extension.
                 application.appendChild("meta-data") {
-                    setAttribute("android:name", "$GMS_CORE_VENDOR_GROUP_ID.MICROG_PACKAGE_NAME")
-                    setAttribute("android:value", "$GMS_CORE_VENDOR_GROUP_ID.android.gms")
+                    setAttribute("android:name", "$gmsCoreVendorGroupId.MICROG_PACKAGE_NAME")
+                    setAttribute("android:value", "$gmsCoreVendorGroupId.android.gms")
                 }
             }
         }
@@ -557,8 +559,8 @@ fun gmsCoreSupportResourcePatch(
             val transformations = mapOf(
                 "$fromPackageName.permission.C2D_MESSAGE" to "$toPackageName.permission.C2D_MESSAGE",
                 "$fromPackageName.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" to "$toPackageName.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
-                "com.google.android.c2dm" to "$GMS_CORE_VENDOR_GROUP_ID.android.c2dm",
-                "com.google.android.libraries.photos.api.mars" to "$GMS_CORE_VENDOR_GROUP_ID.android.apps.photos.api.mars",
+                "com.google.android.c2dm" to "$gmsCoreVendorGroupId.android.c2dm",
+                "com.google.android.libraries.photos.api.mars" to "$gmsCoreVendorGroupId.android.apps.photos.api.mars",
             )
 
             resourceXml("AndroidManifest.xml").use { manifest ->
@@ -597,7 +599,7 @@ fun gmsCoreSupportResourcePatch(
             IntentPreference(
                 "microg_settings",
                 intent = IntentPreference.Intent("", "org.microg.gms.ui.SettingsActivity") {
-                    "$GMS_CORE_VENDOR_GROUP_ID.android.gms"
+                    "$gmsCoreVendorGroupId.android.gms"
                 }
             ),
             SwitchPreference("morphe_gms_core_battery_optimization_dialog")
