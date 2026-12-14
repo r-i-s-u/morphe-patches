@@ -1313,9 +1313,17 @@ private fun copyDirectory(source: File, target: File) {
 
 private fun retainMergedTableUntilEncoding(coder: Any) {
     val field = generateSequence<Class<*>>(coder.javaClass) { it.superclass }
-        .firstNotNullOfOrNull { runCatching { it.getDeclaredField("holdInputModule") }.getOrNull() } ?: return
+        .flatMap { cls -> cls.declaredFields.asSequence() }
+        .firstOrNull { field ->
+            val name = field.name.lowercase()
+            name == "holdinputmodule" || name == "holdinputtable" || name == "holdmergedtable" || name == "holdtableblock"
+        } ?: generateSequence<Class<*>>(coder.javaClass) { it.superclass }
+        .firstNotNullOfOrNull { runCatching { it.getDeclaredField("holdInputModule") }.getOrNull() }
+        ?: return
     field.isAccessible = true
-    field.setBoolean(coder, true)
+    if (field.type == Boolean::class.javaPrimitiveType || field.type == java.lang.Boolean::class.java) {
+        field.setBoolean(coder, true)
+    }
 }
 
 private fun ensureEmbeddedAppCompatThemeAttrs(microGPackage: Any) {
