@@ -1039,7 +1039,7 @@ private fun addMicroGResourcesToHostPackageTable() {
                 invokeArsclib(invokeArsclib(packageBlock, "getSpecStringPool")!!, "setKeepStringOrder", true)
             }
         }
-        val microGPackage = findArsclibPackage(tableBlock, GMS_PREFIX)
+        val microGPackage = findArsclibPackage(tableBlock, "app.rixhu.android.gms")
         // Keep the embedded package name distinct from the host app package. Both packages share
         // the same APK; giving them the same name makes resource-package resolution ambiguous on
         // Android, which can prevent 0x80 theme/style resources from being applied at runtime.
