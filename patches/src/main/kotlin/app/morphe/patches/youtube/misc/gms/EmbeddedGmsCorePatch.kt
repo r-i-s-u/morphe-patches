@@ -1351,17 +1351,16 @@ private val embeddedGmsCoreResourcePatch = resourcePatch {
 private fun qualifyEmbeddedManifestResourceRefs(resourceContext: Any) {
     val resourceContextClass = resourceContext.javaClass
     val coder = resourceContextClass.getDeclaredField("resourceCoder").apply { isAccessible = true }.get(resourceContext)
-    val workingDir = getResourceCoderField(coder, "workingDir") as? File ?: return
+    val workingDir = getResourceCoderField(coder, "workingDir") as? File
+        ?: throw PatchException("Could not resolve patcher working directory for manifest qualification")
     val manifest = workingDir.resolve("AndroidManifest.xml")
-    if (!manifest.isFile) return
+    if (!manifest.isFile) throw PatchException("AndroidManifest.xml not found for manifest qualification")
 
-    val inputModule = invokeResourceCoder(coder, "inputModule") ?: return
-    val inputTableBlock = invokeArsclib(inputModule, "getTableBlock") ?: return
-    val microGPackage = try {
-        findArsclibPackage(inputTableBlock, GMS_PREFIX)
-    } catch (_: Throwable) {
-        return
-    }
+    val inputModule = invokeResourceCoder(coder, "inputModule")
+        ?: throw PatchException("Could not access input module for manifest qualification")
+    val inputTableBlock = invokeArsclib(inputModule, "getTableBlock")
+        ?: throw PatchException("Could not access input table for manifest qualification")
+    val microGPackage = findArsclibPackage(inputTableBlock, GMS_PREFIX)
 
     fun resolveNumericRef(value: String): String? {
         if (!value.startsWith("@") || value.startsWith("@0x") || value.startsWith("@android:")) return null
