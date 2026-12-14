@@ -1339,9 +1339,16 @@ private val embeddedGmsCoreResourcePatch = resourcePatch {
         qualifyEmbeddedManifestResourceRefs(resourceContext)
         resourceXml("AndroidManifest.xml").use { manifest ->
             val root = manifest.root
-            if (root.elements("uses-permission").none { it.attribute("android:name") == "android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" }) {
-                root.appendChild("uses-permission") {
-                    setAttribute("android:name", "android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS")
+            listOf(
+                "android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS",
+                "android.permission.RECEIVE_BOOT_COMPLETED",
+                "android.permission.FOREGROUND_SERVICE",
+                "android.permission.WAKE_LOCK",
+            ).forEach { perm ->
+                if (root.elements("uses-permission").none { it.attribute("android:name") == perm }) {
+                    root.appendChild("uses-permission") {
+                        setAttribute("android:name", perm)
+                    }
                 }
             }
         }

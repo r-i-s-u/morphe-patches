@@ -829,13 +829,32 @@ public class GmsCoreSupportPatch {
         Utils.runOnBackgroundThread(() -> {
             try {
                 // After data clear, checkin/GCM registration may be lost. Nudge checkin.
-                Intent intent = new Intent();
-                intent.setComponent(new ComponentName(context.getPackageName(), "org.microg.gms.checkin.TriggerReceiver"));
-                intent.setAction("android.server.checkin.CHECKIN");
-                context.sendBroadcast(intent);
+                Intent checkin = new Intent();
+                checkin.setComponent(new ComponentName(context.getPackageName(), "org.microg.gms.checkin.TriggerReceiver"));
+                checkin.setAction("android.server.checkin.CHECKIN");
+                context.sendBroadcast(checkin);
                 Logger.printInfo(() -> "Sent embedded MicroG checkin nudge");
             } catch (Exception ex) {
                 Logger.printInfo(() -> "Could not send embedded MicroG checkin nudge", ex);
+            }
+
+            try {
+                Intent mcs = new Intent();
+                mcs.setComponent(new ComponentName(context.getPackageName(), "org.microg.gms.gcm.TriggerReceiver"));
+                mcs.setAction("android.net.conn.CONNECTIVITY_CHANGE");
+                context.sendBroadcast(mcs);
+                Logger.printInfo(() -> "Sent embedded MicroG GCM reconnect nudge");
+            } catch (Exception ex) {
+                Logger.printInfo(() -> "Could not send embedded MicroG GCM reconnect nudge", ex);
+            }
+
+            try {
+                Intent mcsSvc = new Intent();
+                mcsSvc.setComponent(new ComponentName(context.getPackageName(), "org.microg.gms.gcm.McsService"));
+                context.startService(mcsSvc);
+                Logger.printInfo(() -> "Started embedded MicroG McsService");
+            } catch (Exception ex) {
+                Logger.printInfo(() -> "Could not start embedded MicroG McsService", ex);
             }
         });
     }
