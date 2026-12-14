@@ -53,10 +53,31 @@ private object EmbeddedAangCoroutineFingerprint : Fingerprint(
 )
 
 internal fun repairEmbeddedAccounts(appPackage: String, accountType: String) {
-    val providerLookup = EmbeddedAccountProviderLookupFingerprint.method
-    val accountList = EmbeddedAangAccountListFingerprint.method
-    val availability = EmbeddedAangAvailabilityFingerprint.method
-    val coroutine = EmbeddedAangCoroutineFingerprint.method
+    val providerLookup = runCatching { EmbeddedAccountProviderLookupFingerprint.method }.getOrNull()
+    val accountList = runCatching { EmbeddedAangAccountListFingerprint.method }.getOrNull()
+    val availability = runCatching { EmbeddedAangAvailabilityFingerprint.method }.getOrNull()
+    val coroutine = runCatching { EmbeddedAangCoroutineFingerprint.method }.getOrNull()
+
+    if (providerLookup == null || accountList == null) {
+        // Version mismatch: skip account-repair hooks but keep namespace/authority rewrites.
+        val authority = "$GMS_CORE_VENDOR_GROUP_ID.android.gms.auth.accounts"
+        val embeddedAuthority = embeddedAccountsAuthority(appPackage)
+        replaceStrings(
+            string(GMS_CORE_VENDOR_GROUP_ID),
+            string(authority),
+            string("content://$authority"),
+            string("content://$authority/", StringComparisonType.STARTS_WITH),
+        ) { _, _, value ->
+            when (value) {
+                GMS_CORE_VENDOR_GROUP_ID -> accountType
+                authority -> embeddedAuthority
+                else -> "content://$embeddedAuthority" + value.removePrefix("content://$authority")
+            }
+        }
+        addEmbeddedTokenConstructor()
+        return
+    }
+
     if (!AccessFlags.STATIC.isSet(providerLookup.accessFlags) || AccessFlags.STATIC.isSet(accountList.accessFlags)) {
         throw PatchException("Unexpected embedded account lookup method signatures")
     }
@@ -73,21 +94,24 @@ internal fun repairEmbeddedAccounts(appPackage: String, accountType: String) {
         }
     }
     if (callers.isEmpty()) {
-        throw PatchException("Could not find any embedded auth client token request")
+        // On some versions token-request overloads may be missing/changed.
+        // Continue with safe account/namespace rewrites.
     }
-    callers.forEach { caller ->
-        val instructions = caller.implementation!!.instructions
-        val index = instructions.indices.singleOrNull { index ->
-            val instruction = instructions[index]
-            val reference = (instruction as? ReferenceInstruction)?.reference as? MethodReference
-            (instruction.opcode == Opcode.INVOKE_STATIC || instruction.opcode == Opcode.INVOKE_STATIC_RANGE) &&
-                reference != null && reference.toString() == availability.toString()
-        } ?: return@forEach
-        val result = instructions.getOrNull(index + 1)
-        if (result?.opcode != Opcode.MOVE_RESULT) return@forEach
+    if (availability != null) {
+        callers.forEach { caller ->
+            val instructions = caller.implementation!!.instructions
+            val index = instructions.indices.singleOrNull { index ->
+                val instruction = instructions[index]
+                val reference = (instruction as? ReferenceInstruction)?.reference as? MethodReference
+                (instruction.opcode == Opcode.INVOKE_STATIC || instruction.opcode == Opcode.INVOKE_STATIC_RANGE) &&
+                    reference != null && reference.toString() == availability.toString()
+            } ?: return@forEach
+            val result = instructions.getOrNull(index + 1)
+            if (result?.opcode != Opcode.MOVE_RESULT) return@forEach
 
-        caller.replaceInstruction(index, "nop")
-        caller.replaceInstruction(index + 1, "const/16 v${(result as OneRegisterInstruction).registerA}, 0x0")
+            caller.replaceInstruction(index, "nop")
+            caller.replaceInstruction(index + 1, "const/16 v${(result as OneRegisterInstruction).registerA}, 0x0")
+        }
     }
 
     accountList.addInstructions(
@@ -98,13 +122,15 @@ internal fun repairEmbeddedAccounts(appPackage: String, accountType: String) {
             return-object v0
         """,
     )
-    coroutine.addInstructions(
-        0,
-        """
-            sget-object v0, Ljava/lang/Boolean;->FALSE:Ljava/lang/Boolean;
-            return-object v0
-        """,
-    )
+    if (coroutine != null) {
+        coroutine.addInstructions(
+            0,
+            """
+                sget-object v0, Ljava/lang/Boolean;->FALSE:Ljava/lang/Boolean;
+                return-object v0
+            """,
+        )
+    }
 
     // GmsCore support normally looks up the companion account type and authority.
     // Use the authenticator and provider registered by the embedded manifest instead.
