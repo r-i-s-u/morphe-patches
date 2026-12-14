@@ -936,6 +936,12 @@ public abstract class AbstractPreferenceFragment extends PreferenceFragment {
         } else if (requestCode == PICK_FOLDER_REQUEST_CODE && resultCode == Activity.RESULT_OK && data != null
                 && data.getData() != null && pendingFolderResult != null) {
             pendingFolderResult.accept(data.getData());
+        } else if (requestCode == MicroGProfileImportPreference.REQUEST_CODE && resultCode == Activity.RESULT_OK && data != null) {
+            MicroGProfileImportPreference.handleResult(getContext(), data.getData());
+        } else if (requestCode == MicroGAccountsExportPreference.REQUEST_CODE && resultCode == Activity.RESULT_OK && data != null) {
+            MicroGAccountsExportPreference.handleResult(getContext(), data.getData());
+        } else if (requestCode == MicroGAccountsImportPreference.REQUEST_CODE && resultCode == Activity.RESULT_OK && data != null) {
+            MicroGAccountsImportPreference.handleResult(getContext(), data.getData());
         }
     }
 

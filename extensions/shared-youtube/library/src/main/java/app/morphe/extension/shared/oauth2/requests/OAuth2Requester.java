@@ -208,7 +208,7 @@ public class OAuth2Requester {
 
                 if (responseCode == Requester.HTTP_STATUS_CODE_SUCCESS) {
                     ActivationCodeData fetchedActivationCodeData = new ActivationCodeData(Requester.parseJSONObjectAndDisconnect(connection));
-                    Logger.printDebug(() -> "deviceCode: " + fetchedActivationCodeData);
+                    Logger.printDebug(() -> "Activation code data received");
                     lastFetchedActivationCodeData = fetchedActivationCodeData;
                     return fetchedActivationCodeData;
                 }

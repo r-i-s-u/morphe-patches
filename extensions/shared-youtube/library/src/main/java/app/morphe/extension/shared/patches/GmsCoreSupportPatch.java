@@ -277,31 +277,35 @@ public class GmsCoreSupportPatch {
             // Verify MicroG-RE is installed. Conflicting installs that were ignored are
             // accepted as well, since they still provide GmsCore.
             if (!officialGmsCoreInstalled && !conflictsIgnored) {
-                Logger.printInfo(() -> "GmsCore was not found");
+                if (isEmbeddedGmsCore()) {
+                    Logger.printInfo(() -> "Embedded GmsCore detected");
+                } else {
+                    Logger.printInfo(() -> "GmsCore was not found");
 
-                // Ask to uninstall only MicroG packages that are installed for any user,
-                // so we don't trigger "App not found" warnings for uninstalled packages.
-                List<String> installedPackageNames = new ArrayList<>();
-                for (VariantPackage variant : variants) {
-                    if (!installedPackageNames.contains(variant.packageName)) {
-                        installedPackageNames.add(variant.packageName);
+                    // Ask to uninstall only MicroG packages that are installed for any user,
+                    // so we don't trigger "App not found" warnings for uninstalled packages.
+                    List<String> installedPackageNames = new ArrayList<>();
+                    for (VariantPackage variant : variants) {
+                        if (!installedPackageNames.contains(variant.packageName)) {
+                            installedPackageNames.add(variant.packageName);
+                        }
                     }
+
+                    for (int i = installedPackageNames.size() - 1; i >= 0; i--) {
+                        uninstallForAllUsers(context, installedPackageNames.get(i));
+                    }
+
+                    // Cannot show a dialog and must show a toast,
+                    // because on some installations the app crashes before a dialog can be displayed.
+                    Utils.showToastLong(str("gms_core_toast_not_installed_message"));
+
+                    // The download page is opened only after every confirmation dialog was sent to the
+                    // user. Opening it earlier would put the page in front of the dialogs and leave the
+                    // uninstallation requests unconfirmed.
+                    Utils.runOnMainThreadDelayed(() -> open(context, getGmsCoreDownload()),
+                            UNINSTALL_PROMPT_DELAY_MILLIS * (installedPackageNames.size() + 1));
+                    return;
                 }
-
-                for (int i = installedPackageNames.size() - 1; i >= 0; i--) {
-                    uninstallForAllUsers(context, installedPackageNames.get(i));
-                }
-
-                // Cannot show a dialog and must show a toast,
-                // because on some installations the app crashes before a dialog can be displayed.
-                Utils.showToastLong(str("gms_core_toast_not_installed_message"));
-
-                // The download page is opened only after every confirmation dialog was sent to the
-                // user. Opening it earlier would put the page in front of the dialogs and leave the
-                // uninstallation requests unconfirmed.
-                Utils.runOnMainThreadDelayed(() -> open(context, getGmsCoreDownload()),
-                        UNINSTALL_PROMPT_DELAY_MILLIS * (installedPackageNames.size() + 1));
-                return;
             }
 
             // Check if GmsCore is outdated. An installation signed by a different key cannot be
@@ -317,14 +321,11 @@ public class GmsCoreSupportPatch {
                 Logger.printDebug(() -> "Device is Android Automotive");
             } else if (batteryOptimizationsEnabled(context)) {
                 Logger.printInfo(() -> "GmsCore is not whitelisted from battery optimizations");
-
-                if (SharedSettings.GMS_CORE_BATTERY_OPTIMIZATION_DIALOG.get()) {
-                    showBatteryOptimizationDialog(context,
-                            "gms_core_dialog_not_whitelisted_using_battery_optimizations_message",
-                            "morphe_settings_continue",
-                            (dialog, id) -> openGmsCoreDisableBatteryOptimizationsIntent(context));
-                    return;
-                }
+                showBatteryOptimizationDialog(context,
+                        "gms_core_dialog_not_whitelisted_using_battery_optimizations_message",
+                        "morphe_settings_continue",
+                        (dialog, id) -> openGmsCoreDisableBatteryOptimizationsIntent(context));
+                return;
             }
 
             // Check if GmsCore is currently running in the background.
@@ -378,9 +379,16 @@ public class GmsCoreSupportPatch {
     }
 
     /**
+     * @return The Android account type of MicroG of this patched app.
+     */
+    public static String getMicroGAccountType() {
+        return getGmsCoreVendorGroupId();
+    }
+
+    /**
      * @return Every package name that can hold a MicroG install, without duplicates.
      */
-    private static String[] getMicroGPackageNames() {
+    public static String[] getMicroGPackageNames() {
         List<String> packageNames = new ArrayList<>();
         addPackageName(packageNames, GMS_CORE_PACKAGE_NAME);
         for (String packageName : CONFLICTING_GMS_PACKAGE_NAMES) {
@@ -814,7 +822,7 @@ public class GmsCoreSupportPatch {
     @SuppressLint("BatteryLife") // Permission is part of GmsCore
     private static void openGmsCoreDisableBatteryOptimizationsIntent(Activity activity) {
         Intent intent = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
-        intent.setData(Uri.fromParts("package", GMS_CORE_PACKAGE_NAME, null));
+        intent.setData(Uri.fromParts("package", getBatteryOptimizationPackageName(activity), null));
         activity.startActivityForResult(intent, 0);
     }
 
@@ -860,24 +868,50 @@ public class GmsCoreSupportPatch {
         open(activity, DONT_KILL_MY_APP_URL + manufacturerPageToOpen + DONT_KILL_MY_APP_NAME_PARAMETER);
     }
 
+    private static boolean isEmbeddedGmsCore() {
+        try {
+            Class.forName("org.microg.gms.auth.login.LoginActivity");
+            return true;
+        } catch (ClassNotFoundException ignored) {
+            // Fallback marker.
+            try {
+                Class.forName("org.microg.gms.gcm.McsService");
+                return true;
+            } catch (ClassNotFoundException ignored2) {
+                return false;
+            }
+        }
+    }
+
     /**
-     * @return If GmsCore is not whitelisted from battery optimizations.
+     * @return If battery optimizations are not disabled for the package that runs GmsCore.
      */
     private static boolean batteryOptimizationsEnabled(Context context) {
         var powerManager = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
-        return !powerManager.isIgnoringBatteryOptimizations(GMS_CORE_PACKAGE_NAME);
+        return !powerManager.isIgnoringBatteryOptimizations(getBatteryOptimizationPackageName(context));
+    }
+
+    private static String getBatteryOptimizationPackageName(Context context) {
+        try {
+            context.getPackageManager().getPackageInfo(GMS_CORE_PACKAGE_NAME, 0);
+            return GMS_CORE_PACKAGE_NAME;
+        } catch (PackageManager.NameNotFoundException ignored) {
+            // Embedded GmsCore runs inside the host app.
+            return context.getPackageName();
+        }
     }
 
     private static String getGmsCoreDownload() {
         //noinspection SwitchStatementWithTooFewBranches
         return switch (getGmsCoreVendorGroupId()) {
             case "app.revanced" -> "https://morphe.software/microg";
+            case "app.rixhu" -> "https://github.com/r-i-s-u/microG/releases";
             default -> getGmsCoreVendorGroupId() + ".android.gms";
         };
     }
 
     @SuppressWarnings("SameReturnValue")
     private static String getGmsCoreVendorGroupId() {
-        return "app.revanced"; // Modified during patching.
+        return "app.rixhu"; // Modified during patching.
     }
 }

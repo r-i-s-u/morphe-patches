@@ -1,0 +1,106 @@
+package app.morphe.extension.shared.settings.preference;
+
+import android.accounts.Account;
+import android.accounts.AccountManager;
+import android.accounts.OnAccountsUpdateListener;
+import android.content.Context;
+import android.os.Build;
+import android.preference.Preference;
+import android.preference.PreferenceCategory;
+import android.util.AttributeSet;
+
+import app.morphe.extension.shared.ui.CustomDialog;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+public class MicroGAccountsCategory extends TitledPreferenceCategory {
+    private AccountManager accountManager;
+    private OnAccountsUpdateListener accountsListener;
+
+    public MicroGAccountsCategory(Context context) { super(context); }
+    public MicroGAccountsCategory(Context context, AttributeSet attrs) { super(context, attrs); }
+    public MicroGAccountsCategory(Context context, AttributeSet attrs, int defStyleAttr) { super(context, attrs, defStyleAttr); }
+    public MicroGAccountsCategory(Context context, AttributeSet attrs, int defStyleAttr, int defStyleRes) { super(context, attrs, defStyleAttr, defStyleRes); }
+
+    @Override protected void onAttachedToActivity() {
+        super.onAttachedToActivity();
+        try {
+            accountManager = AccountManager.get(getContext());
+            if (accountsListener == null) {
+                accountsListener = accounts -> refresh();
+                accountManager.addOnAccountsUpdatedListener(accountsListener, null, true);
+                return;
+            }
+        } catch (Exception ignored) { }
+        refresh();
+    }
+
+    @Override protected void onPrepareForRemoval() {
+        if (accountManager != null && accountsListener != null) {
+            try { accountManager.removeOnAccountsUpdatedListener(accountsListener); } catch (Exception ignored) { }
+            accountsListener = null;
+        }
+        super.onPrepareForRemoval();
+    }
+
+    public void refresh() {
+        Context context = getContext();
+        removeAll();
+        List<Account> accounts = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        AccountManager manager;
+        try {
+            manager = AccountManager.get(context);
+        } catch (Exception e) {
+            return;
+        }
+        List<String> accountTypes = new ArrayList<>();
+        accountTypes.add("app.rixhu");
+        accountTypes.add("app.revanced");
+        accountTypes.add(context.getPackageName());
+        for (String accountType : accountTypes) {
+            try {
+                Account[] found = manager.getAccountsByType(accountType);
+                if (found.length == 0) continue;
+                for (Account account : found) {
+                    if (seen.add(account.name + "\u0000" + account.type)) accounts.add(account);
+                }
+                break;
+            } catch (Exception ignored) { }
+        }
+        for (Account account : accounts) addPreference(new MicroGAccountPreference(context, account, this));
+    }
+
+    private static final class MicroGAccountPreference extends Preference {
+        private final Account account;
+        private final MicroGAccountsCategory owner;
+
+        MicroGAccountPreference(Context context, Account account, MicroGAccountsCategory owner) {
+            super(context);
+            this.account = account;
+            this.owner = owner;
+            setPersistent(false);
+            setKey("account:" + account.name);
+            setTitle(account.name);
+        }
+
+        @Override protected void onClick() {
+            Context context = getContext();
+            new CustomDialog.Builder(context)
+                    .setTitle("Remove account")
+                    .setMessage(account.name)
+                    .setOkButton(context.getString(android.R.string.ok), () -> {
+                        try {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP_MR1) AccountManager.get(context).removeAccountExplicitly(account);
+                            else AccountManager.get(context).removeAccount(account, null, null);
+                        } catch (Exception ignored) { }
+                        owner.refresh();
+                    })
+                    .setCancelButton()
+                    .show();
+        }
+    }
+}

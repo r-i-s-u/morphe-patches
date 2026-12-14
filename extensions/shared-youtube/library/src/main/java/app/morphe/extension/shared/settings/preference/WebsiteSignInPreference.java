@@ -11,6 +11,7 @@ package app.morphe.extension.shared.settings.preference;
 import static app.morphe.extension.shared.StringRef.str;
 
 import android.annotation.SuppressLint;
+import android.app.Activity;
 import android.app.Dialog;
 import android.content.Context;
 import android.content.Intent;
@@ -78,6 +79,8 @@ public abstract class WebsiteSignInPreference extends Preference implements Pref
     @Nullable
     private Dialog signInDialog;
 
+    protected boolean closeHostActivityOnDismiss;
+
     public WebsiteSignInPreference(Context context, AttributeSet attrs, int defStyleAttr, int defStyleRes) {
         super(context, attrs, defStyleAttr, defStyleRes);
         updateUI();
@@ -107,6 +110,13 @@ public abstract class WebsiteSignInPreference extends Preference implements Pref
      * @return The web client whose sign in the preference shows.
      */
     protected abstract ClientType getWebClient();
+
+    /**
+     * @return The URL opened by the sign-in WebView.
+     */
+    protected String getSignInUrl(ClientType client) {
+        return WebsiteSignIn.of(client).signInUrl;
+    }
 
     @Override
     protected void onAttachedToHierarchy(PreferenceManager preferenceManager) {
@@ -187,7 +197,7 @@ public abstract class WebsiteSignInPreference extends Preference implements Pref
 
     // JavaScript is required by the Google sign in page.
     @SuppressLint("SetJavaScriptEnabled")
-    private void showSignInDialog(ClientType client) {
+    protected final void showSignInDialog(ClientType client) {
         Context context = getContext();
         WebView webView;
         CookieManager cookieManager;
@@ -228,6 +238,9 @@ public abstract class WebsiteSignInPreference extends Preference implements Pref
             }
             webView.stopLoading();
             webView.destroy();
+            if (closeHostActivityOnDismiss && context instanceof Activity) {
+                ((Activity) context).finish();
+            }
         });
 
         webView.setWebViewClient(new WebViewClient() {
@@ -298,7 +311,7 @@ public abstract class WebsiteSignInPreference extends Preference implements Pref
 
         signInDialog = dialog;
         dialog.show();
-        webView.loadUrl(WebsiteSignIn.of(client).signInUrl);
+        webView.loadUrl(getSignInUrl(client));
     }
 
     /**
@@ -327,14 +340,16 @@ public abstract class WebsiteSignInPreference extends Preference implements Pref
         dismissSignInDialog();
         updateUI();
 
-        new CustomDialog.Builder(getContext())
-                .setTitle(str("morphe_spoof_video_streams_sign_in_android_vr_success_dialog_title"))
-                .setMessage(BulletPointPreference.formatIntoBulletPoints(
-                        str("morphe_spoof_video_streams_sign_in_mweb_success_dialog_message")
-                ))
-                .setOkButton(() -> {
-                })
-                .show();
+        if (!closeHostActivityOnDismiss) {
+            new CustomDialog.Builder(getContext())
+                    .setTitle(str("morphe_spoof_video_streams_sign_in_android_vr_success_dialog_title"))
+                    .setMessage(BulletPointPreference.formatIntoBulletPoints(
+                            str("morphe_spoof_video_streams_sign_in_mweb_success_dialog_message")
+                    ))
+                    .setOkButton(() -> {
+                    })
+                    .show();
+        }
         return true;
     }
 }
