@@ -1312,18 +1312,35 @@ private fun copyDirectory(source: File, target: File) {
 }
 
 private fun retainMergedTableUntilEncoding(coder: Any) {
-    val fields = generateSequence<Class<*>>(coder.javaClass) { it.superclass }
-        .flatMap { cls -> cls.declaredFields.asSequence() }
-        .filter { field ->
-            val name = field.name.lowercase()
-            (name.contains("hold") || name.contains("keep")) &&
-                (field.type == Boolean::class.javaPrimitiveType || field.type == java.lang.Boolean::class.java)
-        }
-        .toList()
-    for (field in fields) {
-        runCatching {
-            field.isAccessible = true
-            field.setBoolean(coder, true)
+    val targets = mutableListOf<Any>(coder)
+    runCatching {
+        generateSequence<Class<*>>(coder.javaClass) { it.superclass }
+            .flatMap { cls -> cls.declaredFields.asSequence() }
+            .forEach { f ->
+                val n = f.name.lowercase()
+                if (n.contains("module") || n.contains("table") || n.contains("resource")) {
+                    runCatching {
+                        f.isAccessible = true
+                        val v = f.get(coder)
+                        if (v != null && v !== coder) targets += v
+                    }
+                }
+            }
+    }
+    for (target in targets) {
+        val fields = generateSequence<Class<*>>(target.javaClass) { it.superclass }
+            .flatMap { cls -> cls.declaredFields.asSequence() }
+            .filter { field ->
+                val name = field.name.lowercase()
+                (name.contains("hold") || name.contains("keep") || name.contains("retain")) &&
+                    (field.type == Boolean::class.javaPrimitiveType || field.type == java.lang.Boolean::class.java)
+            }
+            .toList()
+        for (field in fields) {
+            runCatching {
+                field.isAccessible = true
+                field.setBoolean(target, true)
+            }
         }
     }
 }
