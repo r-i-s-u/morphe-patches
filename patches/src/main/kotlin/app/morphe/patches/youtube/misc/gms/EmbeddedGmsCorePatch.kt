@@ -1312,7 +1312,6 @@ private fun copyDirectory(source: File, target: File) {
 }
 
 private fun retainMergedTableUntilEncoding(coder: Any) {
-    if (Runtime.getRuntime().maxMemory() >= 960L * 1024 * 1024) return
     val field = generateSequence<Class<*>>(coder.javaClass) { it.superclass }
         .firstNotNullOfOrNull { runCatching { it.getDeclaredField("holdInputModule") }.getOrNull() } ?: return
     field.isAccessible = true
