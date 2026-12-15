@@ -928,8 +928,8 @@ private fun replaceBytesSameLength(input: ByteArray, replacements: List<Pair<Byt
 private fun remapEmbeddedNamespace(bytes: ByteArray, targetVendor: String): ByteArray {
     val targetGms = "$targetVendor.android.gms"
     val replacements = listOf(
-        "app.rixhu.android.gms" to targetGms,
-        "app.rixhu" to targetVendor,
+        "app.ytube.android.gms" to targetGms,
+        "app.ytube" to targetVendor,
     )
     val bytePairs = mutableListOf<Pair<ByteArray, ByteArray>>()
     for ((oldValue, newValue) in replacements) {
