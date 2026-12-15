@@ -31,6 +31,7 @@ import app.morphe.patches.shared.misc.settings.preference.BasePreference
 import app.morphe.patches.shared.misc.settings.preference.PreferenceCategory
 import app.morphe.patches.shared.misc.settings.preference.PreferenceScreenPreference
 import app.morphe.patches.youtube.misc.gms.Constants.MORPHE_YOUTUBE_PACKAGE_NAME
+import app.morphe.patches.youtube.misc.gms.Constants.YOUTUBE_PACKAGE_NAME
 import app.morphe.patches.youtube.misc.extension.sharedExtensionPatch
 import app.morphe.patches.youtube.misc.settings.PreferenceScreen
 import app.morphe.patches.youtube.shared.Constants.COMPATIBILITY_YOUTUBE
@@ -1220,6 +1221,7 @@ private fun addMicroGResourcesToHostPackageTable() {
         if (invokeArsclib(mergedMicroGPackage, "getResource", "xml", "preferences_accounts") == null) {
             throw PatchException("Embedded MicroG resource xml/preferences_accounts was not merged into $GMS_PREFIX")
         }
+        writeHostPublicXmlForRebuild(coder, inputTableBlock, YOUTUBE_PACKAGE_NAME)
     }
 
     // The merged table already points to these unique paths. Add the compiled files directly to
@@ -1265,8 +1267,6 @@ private fun addMicroGResourcesToHostPackageTable() {
         }
     }
 
-    retainMergedTableUntilEncoding(coder)
-
     if (microGAssetsDirectory.isDirectory) {
         Files.walk(microGAssetsDirectory.toPath()).use { paths ->
             paths.filter { Files.isRegularFile(it) }.forEach { source ->
@@ -1297,6 +1297,99 @@ private fun getResourceCoderField(coder: Any, name: String): Any? {
         .firstNotNullOfOrNull { runCatching { it.getDeclaredField(name) }.getOrNull() } ?: return null
     field.isAccessible = true
     return field.get(coder)
+}
+
+/**
+ * Writes the host package's `public.xml` from the merged resource table before the resources are
+ * encoded. The decoder writes the file only when a patch requests it, so a full rebuild of the
+ * table otherwise starts with no ids for the host package and fails on its resource files.
+ * Entries a patch declared before this point are kept.
+ */
+private fun writeHostPublicXmlForRebuild(coder: Any, tableBlock: Any, packageName: String) {
+    val hostPackage = try {
+        findArsclibPackage(tableBlock, packageName)
+    } catch (_: PatchException) {
+        // Fallback: use the main app package (not MicroG).
+        try {
+            val packages = try {
+                invokeArsclib(tableBlock, "getPackages") as Iterator<*>
+            } catch (_: PatchException) {
+                val packageArray = invokeArsclib(tableBlock, "getPackageArray")!!
+                invokeArsclib(packageArray, "iterator") as Iterator<*>
+            }
+            var found: Any? = null
+            while (packages.hasNext()) {
+                val candidate = packages.next() ?: continue
+                val name = invokeArsclib(candidate, "getName") as? String ?: continue
+                if (name != GMS_PREFIX) { found = candidate; break }
+            }
+            found ?: return
+        } catch (_: Throwable) {
+            return
+        }
+    }
+    val actualName = (invokeArsclib(hostPackage, "getName") as? String) ?: packageName
+    val packageDirectories = getResourceCoderField(coder, "packageDirectories") as? Map<*, *> ?: return
+    val packageDirectory = (packageDirectories[actualName] ?: packageDirectories[packageName]) as? File ?: return
+    val publicXml = packageDirectory.resolve("res/values/public.xml")
+    val entries = LinkedHashMap<Pair<String, String>, Int>()
+
+    if (publicXml.isFile) {
+        runCatching { publicXml.readText() }.getOrNull()?.let { text ->
+            Regex("<public\\b[^>]*>").findAll(text).forEach { match ->
+                val attributes = Regex("([A-Za-z_][A-Za-z0-9_.:-]*)\\s*=\\s*\"([^\"]*)\"")
+                    .findAll(match.value)
+                    .associate { it.groupValues[1] to it.groupValues[2] }
+                val type = attributes["type"] ?: return@forEach
+                val name = attributes["name"] ?: return@forEach
+                val id = attributes["id"]?.removePrefix("0x")?.toIntOrNull(16) ?: return@forEach
+                entries[type to name] = id
+            }
+        }
+    }
+
+    val specTypePairs = invokeArsclib(hostPackage, "listSpecTypePairs") as Iterable<*>
+    for (specTypePair in specTypePairs) {
+        if (specTypePair == null) continue
+        val type = invokeArsclib(specTypePair, "getTypeName") as? String ?: continue
+        val resources = invokeArsclib(specTypePair, "getResources") as Iterator<*>
+        while (resources.hasNext()) {
+            val resource = resources.next() ?: continue
+            val name = invokeArsclib(resource, "getName") as? String ?: continue
+            val id = invokeArsclib(resource, "getResourceId") as Int
+            if (id != 0) entries[type to name] = id
+        }
+    }
+    if (entries.isEmpty()) return
+
+    val packageId = invokeArsclib(hostPackage, "getId") as Int
+    publicXml.parentFile.mkdirs()
+    publicXml.writeText(buildString {
+        append("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n")
+        append("<resources package=\"").append(xmlAttributeEscape(actualName)).append("\" id=\"0x")
+            .append(packageId.toString(16)).append("\">\n")
+        entries.entries
+            .sortedWith(compareBy({ it.value }, { it.key.first }, { it.key.second }))
+            .forEach { (key, id) ->
+                append("  <public id=\"0x").append(id.toString(16)).append("\" type=\"")
+                    .append(xmlAttributeEscape(key.first)).append("\" name=\"")
+                    .append(xmlAttributeEscape(key.second)).append("\"/>\n")
+            }
+        append("</resources>\n")
+    })
+}
+
+private fun xmlAttributeEscape(value: String): String = buildString(value.length) {
+    value.forEach { character ->
+        when (character) {
+            '&' -> append("&amp;")
+            '<' -> append("&lt;")
+            '>' -> append("&gt;")
+            '"' -> append("&quot;")
+            '\'' -> append("&apos;")
+            else -> append(character)
+        }
+    }
 }
 
 private fun copyDirectory(source: File, target: File) {
