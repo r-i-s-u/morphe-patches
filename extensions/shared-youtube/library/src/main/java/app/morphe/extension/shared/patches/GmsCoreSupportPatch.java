@@ -338,6 +338,18 @@ public class GmsCoreSupportPatch {
                 return;
             }
 
+            if (isEmbeddedGmsCore()) {
+                Logger.printInfo(() -> "Embedded GmsCore detected");
+                ensureEmbeddedCheckinRegistered(context);
+
+                if (!context.getPackageManager().hasSystemFeature(PackageManager.FEATURE_AUTOMOTIVE)
+                        && batteryOptimizationsEnabled(context)) {
+                    Logger.printInfo(() -> "GmsCore is not whitelisted from battery optimizations");
+                    openGmsCoreDisableBatteryOptimizationsIntent(context);
+                }
+                return;
+            }
+
             // Find every MicroG install and verify the installed MicroG-RE is signed by the
             // official key, since an installation signed by another key cannot be updated.
             List<VariantPackage> variants = findMicroGVariants(context);
@@ -368,42 +380,38 @@ public class GmsCoreSupportPatch {
                 }
             }
 
-            if (officialGmsCoreInstalled || isEmbeddedGmsCore()) {
+            if (officialGmsCoreInstalled) {
                 ensureEmbeddedCheckinRegistered(context);
             }
 
             // Verify MicroG-RE is installed. Conflicting installs that were ignored are
             // accepted as well, since they still provide GmsCore.
             if (!officialGmsCoreInstalled && !conflictsIgnored) {
-                if (isEmbeddedGmsCore()) {
-                    Logger.printInfo(() -> "Embedded GmsCore detected");
-                } else {
-                    Logger.printInfo(() -> "GmsCore was not found");
+                Logger.printInfo(() -> "GmsCore was not found");
 
-                    // Ask to uninstall only MicroG packages that are installed for any user,
-                    // so we don't trigger "App not found" warnings for uninstalled packages.
-                    List<String> installedPackageNames = new ArrayList<>();
-                    for (VariantPackage variant : variants) {
-                        if (!installedPackageNames.contains(variant.packageName)) {
-                            installedPackageNames.add(variant.packageName);
-                        }
+                // Ask to uninstall only MicroG packages that are installed for any user,
+                // so we don't trigger "App not found" warnings for uninstalled packages.
+                List<String> installedPackageNames = new ArrayList<>();
+                for (VariantPackage variant : variants) {
+                    if (!installedPackageNames.contains(variant.packageName)) {
+                        installedPackageNames.add(variant.packageName);
                     }
-
-                    for (int i = installedPackageNames.size() - 1; i >= 0; i--) {
-                        uninstallForAllUsers(context, installedPackageNames.get(i));
-                    }
-
-                    // Cannot show a dialog and must show a toast,
-                    // because on some installations the app crashes before a dialog can be displayed.
-                    Utils.showToastLong(str("gms_core_toast_not_installed_message"));
-
-                    // The download page is opened only after every confirmation dialog was sent to the
-                    // user. Opening it earlier would put the page in front of the dialogs and leave the
-                    // uninstallation requests unconfirmed.
-                    Utils.runOnMainThreadDelayed(() -> open(context, getGmsCoreDownload()),
-                            UNINSTALL_PROMPT_DELAY_MILLIS * (installedPackageNames.size() + 1));
-                    return;
                 }
+
+                for (int i = installedPackageNames.size() - 1; i >= 0; i--) {
+                    uninstallForAllUsers(context, installedPackageNames.get(i));
+                }
+
+                // Cannot show a dialog and must show a toast,
+                // because on some installations the app crashes before a dialog can be displayed.
+                Utils.showToastLong(str("gms_core_toast_not_installed_message"));
+
+                // The download page is opened only after every confirmation dialog was sent to the
+                // user. Opening it earlier would put the page in front of the dialogs and leave the
+                // uninstallation requests unconfirmed.
+                Utils.runOnMainThreadDelayed(() -> open(context, getGmsCoreDownload()),
+                        UNINSTALL_PROMPT_DELAY_MILLIS * (installedPackageNames.size() + 1));
+                return;
             }
 
             // Check if GmsCore is outdated. An installation signed by a different key cannot be
