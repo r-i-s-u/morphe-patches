@@ -15,6 +15,7 @@ import app.morphe.patcher.patch.fileWorkspace
 import app.morphe.patcher.patch.listApkEntries
 import app.morphe.patcher.patch.resourceFile
 import app.morphe.patcher.patch.resourceContext
+import app.morphe.patcher.patch.replaceStrings
 import app.morphe.patcher.patch.resourcePatch
 import app.morphe.patcher.patch.resourceXml
 import app.morphe.patcher.xml.XmlElement
@@ -31,13 +32,11 @@ import app.morphe.patches.shared.misc.settings.preference.BasePreference
 import app.morphe.patches.shared.misc.settings.preference.PreferenceCategory
 import app.morphe.patches.shared.misc.settings.preference.PreferenceScreenPreference
 import app.morphe.patches.youtube.misc.gms.Constants.MORPHE_YOUTUBE_PACKAGE_NAME
-import app.morphe.patches.youtube.misc.gms.Constants.YOUTUBE_PACKAGE_NAME
 import app.morphe.patches.youtube.misc.extension.sharedExtensionPatch
 import app.morphe.patches.youtube.misc.settings.PreferenceScreen
 import app.morphe.patches.youtube.shared.Constants.COMPATIBILITY_YOUTUBE
 import app.morphe.util.inputStreamFromBundledResource
 import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
 import java.nio.file.Files
@@ -372,7 +371,7 @@ private fun relocateEmbeddedDex(bytes: ByteArray, output: File): ByteArray {
                     // WorkManager otherwise opens the host YouTube database, which may use a
                     // different schema version. Keep MicroG's scheduler state in its own DB.
                     "androidx.work.workdb" -> "androidx.work.workdc"
-                    // GmsCoreSupportPatch rewrites the host's account type to the MicroG vendor group. Keep
+                    // GmsCoreSupportPatch rewrites the host's account type to the vendor namespace. Keep
                     // MicroG's inlined AuthConstants.DEFAULT_ACCOUNT_TYPE in sync with it.
                     "com.google" -> MICROG_BASE_PACKAGE_NAME
                     else -> null
@@ -883,7 +882,7 @@ private fun addEmbeddedRuntimeManifest(
 
     val authenticator = resourceFile("res/xml/morphe_embedded_authenticator.xml", false)
     authenticator.parentFile.mkdirs()
-    // GmsCoreSupportPatch rewrites the host's com.google account type to app.music.
+    // GmsCoreSupportPatch rewrites the host's com.google account type to the vendor namespace.
     // The embedded authenticator must advertise the same type so AccountManager.addAccount
     // can resolve it from the patched host.
     authenticator.writeText("""<?xml version="1.0" encoding="utf-8"?>
@@ -900,67 +899,6 @@ private fun addEmbeddedRuntimeManifest(
             }
         }
     }
-}
-
-private fun replaceBytesSameLength(input: ByteArray, replacements: List<Pair<ByteArray, ByteArray>>): ByteArray {
-    val out = input.copyOf()
-    for ((oldBytes, newBytes) in replacements) {
-        if (oldBytes.isEmpty() || oldBytes.size != newBytes.size) continue
-        var i = 0
-        while (i <= out.size - oldBytes.size) {
-            var match = true
-            var j = 0
-            while (j < oldBytes.size) {
-                if (out[i + j] != oldBytes[j]) { match = false; break }
-                j++
-            }
-            if (match) {
-                System.arraycopy(newBytes, 0, out, i, newBytes.size)
-                i += newBytes.size
-            } else {
-                i++
-            }
-        }
-    }
-    return out
-}
-
-private fun remapEmbeddedNamespace(bytes: ByteArray, targetVendor: String): ByteArray {
-    val targetGms = "$targetVendor.android.gms"
-    val replacements = listOf(
-        "app.ytube.android.gms" to targetGms,
-        "app.ytube" to targetVendor,
-    )
-    val bytePairs = mutableListOf<Pair<ByteArray, ByteArray>>()
-    for ((oldValue, newValue) in replacements) {
-        val oldUtf8 = oldValue.toByteArray(Charsets.UTF_8)
-        val newUtf8 = newValue.toByteArray(Charsets.UTF_8)
-        if (oldUtf8.size == newUtf8.size) bytePairs += oldUtf8 to newUtf8
-        val oldUtf16 = oldValue.toByteArray(Charsets.UTF_16LE)
-        val newUtf16 = newValue.toByteArray(Charsets.UTF_16LE)
-        if (oldUtf16.size == newUtf16.size) bytePairs += oldUtf16 to newUtf16
-    }
-    return replaceBytesSameLength(bytes, bytePairs)
-}
-
-private fun remapEmbeddedZip(input: InputStream, targetVendor: String): ByteArray {
-    val output = ByteArrayOutputStream()
-    ZipOutputStream(output).use { zos ->
-        ZipInputStream(input).use { zis ->
-            while (true) {
-                val entry = zis.nextEntry ?: break
-                val bytes = zis.readBytes()
-                val remapped = if (entry.isDirectory) bytes else remapEmbeddedNamespace(bytes, targetVendor)
-                val newEntry = ZipEntry(entry.name)
-                newEntry.time = entry.time
-                zos.putNextEntry(newEntry)
-                zos.write(remapped)
-                zos.closeEntry()
-                zis.closeEntry()
-            }
-        }
-    }
-    return output.toByteArray()
 }
 
 private fun embeddedMicroGDexStreams(): Iterable<Supplier<InputStream>> {
@@ -1221,7 +1159,6 @@ private fun addMicroGResourcesToHostPackageTable() {
         if (invokeArsclib(mergedMicroGPackage, "getResource", "xml", "preferences_accounts") == null) {
             throw PatchException("Embedded MicroG resource xml/preferences_accounts was not merged into $GMS_PREFIX")
         }
-        writeHostPublicXmlForRebuild(coder, inputTableBlock, YOUTUBE_PACKAGE_NAME)
     }
 
     // The merged table already points to these unique paths. Add the compiled files directly to
@@ -1250,34 +1187,24 @@ private fun addMicroGResourcesToHostPackageTable() {
     // from decoded workspace files; without this, package 0x80 is missing and encoding fails
     // with "Resource not found" for references in changed XML files.
     val workingDir = getResourceCoderField(coder, "workingDir") as File
-    val stagedMicroGPackage = workingDir.resolve("resources/package_1_microg")
+    val stagedMicroGPackage = workingDir.resolve("resources/package_2_microg")
     stagedMicroGPackage.mkdirs()
     copyDirectory(microGPackageDirectory, stagedMicroGPackage)
-
-    // Ensure file-backed resources exist for full-table rebuild scans. Use original filenames so
-    // they match resource names in public.xml; archive entries use remapped paths for uniqueness.
-    val reversePathMap = resourcePathMap.entries.associate { (original, remapped) -> remapped to original }
-    val microgPackageBlock = runCatching { findArsclibPackage(inputTableBlock, GMS_PREFIX) }.getOrNull()
+    // Ensure file-backed resources exist at the paths the merged table references.
     ZipFile(remappedResourceApk).use { zip ->
         zip.entries().asSequence().filter { entry ->
             !entry.isDirectory && entry.name.startsWith("res/") &&
                 !entry.name.substringAfter("res/").substringBefore('/').startsWith("values")
         }.forEach { entry ->
-            val workspacePath = reversePathMap[entry.name] ?: entry.name
-            val file = stagedMicroGPackage.resolve(workspacePath)
-            file.parentFile.mkdirs()
-            val bytes = zip.getInputStream(entry).use { it.readBytes() }
-            val outBytes = if (workspacePath.endsWith(".xml")) {
-                decodeBinaryXmlForWorkspace(bytes, microgPackageBlock, workspacePath)
-            } else bytes
-            file.writeBytes(outBytes)
-            // Remove remapped-name copy left by decoded workspace so full rebuild doesn't see a
-            // filename that doesn't match the resource name in public.xml.
-            if (workspacePath != entry.name) {
-                stagedMicroGPackage.resolve(entry.name).delete()
+            val file = stagedMicroGPackage.resolve(entry.name)
+            if (!file.exists()) {
+                file.parentFile.mkdirs()
+                zip.getInputStream(entry).use { input -> file.outputStream().use { out -> input.copyTo(out) } }
             }
         }
     }
+
+    retainMergedTableUntilEncoding(coder)
 
     if (microGAssetsDirectory.isDirectory) {
         Files.walk(microGAssetsDirectory.toPath()).use { paths ->
@@ -1311,155 +1238,6 @@ private fun getResourceCoderField(coder: Any, name: String): Any? {
     return field.get(coder)
 }
 
-/**
- * Writes the host package's `public.xml` from the merged resource table before the resources are
- * encoded. The decoder writes the file only when a patch requests it, so a full rebuild of the
- * table otherwise starts with no ids for the host package and fails on its resource files.
- * Entries a patch declared before this point are kept.
- */
-private fun writeHostPublicXmlForRebuild(coder: Any, tableBlock: Any, packageName: String) {
-    val hostPackage = try {
-        findArsclibPackage(tableBlock, packageName)
-    } catch (_: PatchException) {
-        // Fallback: use the main app package (not MicroG).
-        try {
-            val packages = try {
-                invokeArsclib(tableBlock, "getPackages") as Iterator<*>
-            } catch (_: PatchException) {
-                val packageArray = invokeArsclib(tableBlock, "getPackageArray")!!
-                invokeArsclib(packageArray, "iterator") as Iterator<*>
-            }
-            var found: Any? = null
-            while (packages.hasNext()) {
-                val candidate = packages.next() ?: continue
-                val name = invokeArsclib(candidate, "getName") as? String ?: continue
-                if (name != GMS_PREFIX) { found = candidate; break }
-            }
-            found ?: return
-        } catch (_: Throwable) {
-            return
-        }
-    }
-    val actualName = (invokeArsclib(hostPackage, "getName") as? String) ?: packageName
-    val packageDirectories = getResourceCoderField(coder, "packageDirectories") as? Map<*, *> ?: return
-    val packageDirectory = (packageDirectories[actualName] ?: packageDirectories[packageName]) as? File ?: return
-    val publicXml = packageDirectory.resolve("res/values/public.xml")
-    val entries = LinkedHashMap<Pair<String, String>, Int>()
-    val idsByType = HashMap<String, LinkedHashMap<Int, String>>()
-
-    fun isSyntheticName(type: String, name: String, id: Int): Boolean {
-        val hex = id.toString(16)
-        return name == "${type}_0x$hex" || name == "layout_0x$hex" || name == "0x$hex"
-    }
-
-    fun putEntry(type: String, name: String, id: Int) {
-        if (id == 0) return
-        val byId = idsByType.getOrPut(type) { LinkedHashMap() }
-        val existing = byId[id]
-        if (existing != null) {
-            // Prefer real names over synthetic ARSCLib names.
-            if (isSyntheticName(type, existing, id) && !isSyntheticName(type, name, id)) {
-                entries.remove(type to existing)
-                byId[id] = name
-                entries[type to name] = id
-            }
-            return
-        }
-        byId[id] = name
-        entries[type to name] = id
-    }
-
-    if (publicXml.isFile) {
-        runCatching { publicXml.readText() }.getOrNull()?.let { text ->
-            Regex("<public\\b[^>]*>").findAll(text).forEach { match ->
-                val attributes = Regex("([A-Za-z_][A-Za-z0-9_.:-]*)\\s*=\\s*\"([^\"]*)\"")
-                    .findAll(match.value)
-                    .associate { it.groupValues[1] to it.groupValues[2] }
-                val type = attributes["type"] ?: return@forEach
-                val name = attributes["name"] ?: return@forEach
-                val id = attributes["id"]?.removePrefix("0x")?.toIntOrNull(16) ?: return@forEach
-                putEntry(type, name, id)
-            }
-        }
-    }
-
-    val specTypePairs = invokeArsclib(hostPackage, "listSpecTypePairs") as Iterable<*>
-    for (specTypePair in specTypePairs) {
-        if (specTypePair == null) continue
-        val type = invokeArsclib(specTypePair, "getTypeName") as? String ?: continue
-        val resources = invokeArsclib(specTypePair, "getResources") as Iterator<*>
-        while (resources.hasNext()) {
-            val resource = resources.next() ?: continue
-            val name = invokeArsclib(resource, "getName") as? String ?: continue
-            val id = invokeArsclib(resource, "getResourceId") as Int
-            putEntry(type, name, id)
-        }
-    }
-    if (entries.isEmpty()) return
-
-    val packageId = invokeArsclib(hostPackage, "getId") as Int
-    publicXml.parentFile.mkdirs()
-    publicXml.writeText(buildString {
-        append("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n")
-        append("<resources package=\"").append(xmlAttributeEscape(actualName)).append("\" id=\"0x")
-            .append(packageId.toString(16)).append("\">\n")
-        entries.entries
-            .sortedWith(compareBy({ it.value }, { it.key.first }, { it.key.second }))
-            .forEach { (key, id) ->
-                append("  <public id=\"0x").append(id.toString(16)).append("\" type=\"")
-                    .append(xmlAttributeEscape(key.first)).append("\" name=\"")
-                    .append(xmlAttributeEscape(key.second)).append("\"/>\n")
-            }
-        append("</resources>\n")
-    })
-}
-
-private fun xmlAttributeEscape(value: String): String = buildString(value.length) {
-    value.forEach { character ->
-        when (character) {
-            '&' -> append("&amp;")
-            '<' -> append("&lt;")
-            '>' -> append("&gt;")
-            '"' -> append("&quot;")
-            '\'' -> append("&apos;")
-            else -> append(character)
-        }
-    }
-}
-
-private fun decodeBinaryXmlForWorkspace(bytes: ByteArray, packageBlock: Any?, path: String): ByteArray {
-    // AXML starts with RES_XML_TYPE (0x0003) little-endian.
-    if (bytes.size < 4 || bytes[0] != 3.toByte() || bytes[1] != 0.toByte()) return bytes
-    return try {
-        val doc = Class.forName("com.reandroid.arsc.chunk.xml.ResXmlDocument").getDeclaredConstructor().newInstance()
-        ByteArrayInputStream(bytes).use { input ->
-            doc.javaClass.getMethod("readBytes", InputStream::class.java).invoke(doc, input)
-        }
-        if (packageBlock != null) {
-            val setPkg = doc.javaClass.methods.firstOrNull { it.name == "setPackageBlock" && it.parameterCount == 1 }
-                ?: throw PatchException("No setPackageBlock method for $path")
-            setPkg.invoke(doc, packageBlock)
-        } else {
-            throw PatchException("Missing MicroG package block for decoding $path")
-        }
-        val out = java.io.ByteArrayOutputStream()
-        val serializer = Class.forName("com.reandroid.xml.XMLFactory")
-            .getMethod("newSerializer", java.io.OutputStream::class.java)
-            .invoke(null, out)
-        val serialize = doc.javaClass.methods.firstOrNull {
-            it.name == "serialize" && it.parameterCount == 1 &&
-                it.parameterTypes[0].name.contains("XmlSerializer")
-        } ?: throw PatchException("No serialize(XmlSerializer) for $path")
-        serialize.invoke(doc, serializer)
-        runCatching { serializer.javaClass.getMethod("close").invoke(serializer) }
-        out.toByteArray()
-    } catch (e: PatchException) {
-        throw e
-    } catch (e: Throwable) {
-        throw PatchException("Failed to decode staged MicroG XML $path: ${e.message}", e)
-    }
-}
-
 private fun copyDirectory(source: File, target: File) {
     source.walkTopDown().forEach { file ->
         val dest = target.resolve(file.relativeTo(source))
@@ -1473,37 +1251,11 @@ private fun copyDirectory(source: File, target: File) {
 }
 
 private fun retainMergedTableUntilEncoding(coder: Any) {
-    val targets = mutableListOf<Any>(coder)
-    runCatching {
-        generateSequence<Class<*>>(coder.javaClass) { it.superclass }
-            .flatMap { cls -> cls.declaredFields.asSequence() }
-            .forEach { f ->
-                val n = f.name.lowercase()
-                if (n.contains("module") || n.contains("table") || n.contains("resource")) {
-                    runCatching {
-                        f.isAccessible = true
-                        val v = f.get(coder)
-                        if (v != null && v !== coder) targets += v
-                    }
-                }
-            }
-    }
-    for (target in targets) {
-        val fields = generateSequence<Class<*>>(target.javaClass) { it.superclass }
-            .flatMap { cls -> cls.declaredFields.asSequence() }
-            .filter { field ->
-                val name = field.name.lowercase()
-                (name.contains("hold") || name.contains("keep") || name.contains("retain")) &&
-                    (field.type == Boolean::class.javaPrimitiveType || field.type == java.lang.Boolean::class.java)
-            }
-            .toList()
-        for (field in fields) {
-            runCatching {
-                field.isAccessible = true
-                field.setBoolean(target, true)
-            }
-        }
-    }
+    if (Runtime.getRuntime().maxMemory() >= 960L * 1024 * 1024) return
+    val field = generateSequence<Class<*>>(coder.javaClass) { it.superclass }
+        .firstNotNullOfOrNull { runCatching { it.getDeclaredField("holdInputModule") }.getOrNull() } ?: return
+    field.isAccessible = true
+    field.setBoolean(coder, true)
 }
 
 private fun ensureEmbeddedAppCompatThemeAttrs(microGPackage: Any) {
@@ -1641,7 +1393,7 @@ private fun qualifyEmbeddedManifestResourceRefs(resourceContext: Any) {
 
 private fun rewriteEmbeddedMicroGPackageTargets(appPackage: String) {
     // With MicroG embedded in this app, package targets for MicroG services and broadcasts
-    // must not route to a separate app.music.android.gms package. Only rewrite calls
+    // must not route to a separate embedded GMS package. Only rewrite calls
     // currently targeting logical MicroG; leave Google auth identity and all other intents alone.
     methodCall(
         smali = "Landroid/content/Intent;->setPackage(Ljava/lang/String;)Landroid/content/Intent;",
@@ -1854,7 +1606,7 @@ private class MicroGCategory(
 
 private fun microGAccountsScreen() = MicroGScreenPreference(
     key = "pref_accounts",
-    titleKey = "pref_accounts_title",
+    titleKey = "app_name",
     summaryKey = "pref_accounts_summary",
     preferences = linkedSetOf(
         MicroGCategory(
@@ -2254,6 +2006,31 @@ val embeddedGmsCorePatch = bytecodePatch(
                 )
             )
         }
+
+        // Rewrite remaining embedded MicroG namespace strings to YouTube's namespace.
+        for (needle in listOf("app.ytube.android.gms", "app.ytube")) {
+            string(needle).matchAllMethodIndicesForEach(requireMatches = false) { index ->
+                val instr = getInstruction<com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction>(index)
+                val ref = (getInstruction<com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction>(index).reference as com.android.tools.smali.dexlib2.iface.reference.StringReference).string
+                val newValue = when {
+                    ref == "app.ytube.android.gms" -> GMS_PREFIX
+                    ref == "app.ytube" -> MICROG_BASE_PACKAGE_NAME
+                    ref.startsWith("app.ytube.") -> MICROG_BASE_PACKAGE_NAME + ref.removePrefix("app.ytube")
+                    else -> ref
+                }
+                if (newValue != ref) {
+                    replaceInstruction(
+                        index,
+                        BuilderInstruction21c(
+                            Opcode.CONST_STRING,
+                            instr.registerA,
+                            ImmutableStringReference(newValue),
+                        )
+                    )
+                }
+            }
+        }
+
 
 
         // MicroG filters hidden accounts before returning the account list. Restore
