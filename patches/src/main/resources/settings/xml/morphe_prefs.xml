@@ -2,5 +2,6 @@
 <PreferenceScreen
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:title="@string/microg_settings_title"
     android:key="morphe_settings_root_screen">
 </PreferenceScreen>
