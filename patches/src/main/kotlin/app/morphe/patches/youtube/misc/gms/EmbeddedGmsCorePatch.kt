@@ -1345,6 +1345,29 @@ private fun writeHostPublicXmlForRebuild(coder: Any, tableBlock: Any, packageNam
     val packageDirectory = (packageDirectories[actualName] ?: packageDirectories[packageName]) as? File ?: return
     val publicXml = packageDirectory.resolve("res/values/public.xml")
     val entries = LinkedHashMap<Pair<String, String>, Int>()
+    val idsByType = HashMap<String, LinkedHashMap<Int, String>>()
+
+    fun isSyntheticName(type: String, name: String, id: Int): Boolean {
+        val hex = id.toString(16)
+        return name == "${type}_0x$hex" || name == "layout_0x$hex" || name == "0x$hex"
+    }
+
+    fun putEntry(type: String, name: String, id: Int) {
+        if (id == 0) return
+        val byId = idsByType.getOrPut(type) { LinkedHashMap() }
+        val existing = byId[id]
+        if (existing != null) {
+            // Prefer real names over synthetic ARSCLib names.
+            if (isSyntheticName(type, existing, id) && !isSyntheticName(type, name, id)) {
+                entries.remove(type to existing)
+                byId[id] = name
+                entries[type to name] = id
+            }
+            return
+        }
+        byId[id] = name
+        entries[type to name] = id
+    }
 
     if (publicXml.isFile) {
         runCatching { publicXml.readText() }.getOrNull()?.let { text ->
@@ -1355,7 +1378,7 @@ private fun writeHostPublicXmlForRebuild(coder: Any, tableBlock: Any, packageNam
                 val type = attributes["type"] ?: return@forEach
                 val name = attributes["name"] ?: return@forEach
                 val id = attributes["id"]?.removePrefix("0x")?.toIntOrNull(16) ?: return@forEach
-                entries[type to name] = id
+                putEntry(type, name, id)
             }
         }
     }
@@ -1369,7 +1392,7 @@ private fun writeHostPublicXmlForRebuild(coder: Any, tableBlock: Any, packageNam
             val resource = resources.next() ?: continue
             val name = invokeArsclib(resource, "getName") as? String ?: continue
             val id = invokeArsclib(resource, "getResourceId") as Int
-            if (id != 0) entries[type to name] = id
+            putEntry(type, name, id)
         }
     }
     if (entries.isEmpty()) return
