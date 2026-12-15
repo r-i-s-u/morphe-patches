@@ -372,7 +372,7 @@ private fun relocateEmbeddedDex(bytes: ByteArray, output: File): ByteArray {
                     // WorkManager otherwise opens the host YouTube database, which may use a
                     // different schema version. Keep MicroG's scheduler state in its own DB.
                     "androidx.work.workdb" -> "androidx.work.workdc"
-                    // GmsCoreSupportPatch rewrites the host's account type to app.music. Keep
+                    // GmsCoreSupportPatch rewrites the host's account type to the MicroG vendor group. Keep
                     // MicroG's inlined AuthConstants.DEFAULT_ACCOUNT_TYPE in sync with it.
                     "com.google" -> MICROG_BASE_PACKAGE_NAME
                     else -> null

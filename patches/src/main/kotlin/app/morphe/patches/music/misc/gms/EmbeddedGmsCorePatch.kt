@@ -224,7 +224,7 @@ private fun shouldRelocateEmbeddedClass(className: String): Boolean {
         !name.startsWith("org.xmlpull.") && !name.startsWith("org.xml.sax.") &&
         !name.startsWith("org.w3c.") && !name.startsWith("org.chromium.support_lib_boundary.") &&
         !name.startsWith("org.json.") &&
-        !name.startsWith("org.microg.") && !name.startsWith("app.music.") &&
+        !name.startsWith("org.microg.") && !name.startsWith("$MICROG_BASE_PACKAGE_NAME.") &&
         // YouTube ships classes under this namespace too. Leaving MicroG's SafeParcelable
         // models here makes its GetServiceRequest CREATOR resolve YouTube's Scope.CREATOR,
         // whose type is incompatible with MicroG's SafeParcelableCreatorAndWriter contract.
@@ -673,13 +673,13 @@ private fun addEmbeddedRuntimeManifest(
                 }
             }
         }
-        addReceiver("org.microg.gms.auth.gcm.GcmReceiver", false, ":persistent", "app.music.gms.gcm.MESSAGE_RECEIVE", "app.music.gms.gcm.NOTIFY_COMPLETE")
+        addReceiver("org.microg.gms.auth.gcm.GcmReceiver", false, ":persistent", "$MICROG_BASE_PACKAGE_NAME.gms.gcm.MESSAGE_RECEIVE", "$MICROG_BASE_PACKAGE_NAME.gms.gcm.NOTIFY_COMPLETE")
         addService("org.microg.gms.auth.gcm.GcmReceiverService", false, ":persistent")
 
         if (application.elements("provider").none { it.attribute("android:name") == "org.microg.gms.gservices.GServicesProvider" }) {
             application.appendChild("provider") {
                 setAttribute("android:name", "org.microg.gms.gservices.GServicesProvider")
-                setAttribute("android:authorities", "app.music.android.gsf.gservices")
+                setAttribute("android:authorities", "$MICROG_BASE_PACKAGE_NAME.android.gsf.gservices")
                 setAttribute("android:exported", "true")
             }
         }
@@ -708,10 +708,10 @@ private fun addEmbeddedRuntimeManifest(
                 process?.let { setAttribute("android:process", it) }
             }
         }
-        addProvider("org.microg.gms.feeds.SubscribedFeedsProvider", "app.music.android.gsf.subscribedfeeds", true)
-        addProvider("org.microg.gms.phenotype.ConfigurationProvider", "app.music.android.gms.phenotype", true)
-        addProvider("org.microg.gms.settings.GmsFileProvider", "app.music.android.gms.fileprovider", false, grantUriPermissions = true)
-        addProvider("org.microg.gms.chimera.ServiceProvider", "app.music.android.gms.chimera", true)
+        addProvider("org.microg.gms.feeds.SubscribedFeedsProvider", "$MICROG_BASE_PACKAGE_NAME.android.gsf.subscribedfeeds", true)
+        addProvider("org.microg.gms.phenotype.ConfigurationProvider", "$GMS_PREFIX.phenotype", true)
+        addProvider("org.microg.gms.settings.GmsFileProvider", "$GMS_PREFIX.fileprovider", false, grantUriPermissions = true)
+        addProvider("org.microg.gms.chimera.ServiceProvider", "$GMS_PREFIX.chimera", true)
         application.elements("provider").first { it.attribute("android:name") == "org.microg.gms.settings.GmsFileProvider" }
             .appendChild("meta-data") {
                 setAttribute("android:name", "android.support.FILE_PROVIDER_PATHS")
