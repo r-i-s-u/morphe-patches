@@ -375,8 +375,6 @@ private fun relocateEmbeddedDex(bytes: ByteArray, output: File): ByteArray {
                     // GmsCoreSupportPatch rewrites the host's account type to app.music. Keep
                     // MicroG's inlined AuthConstants.DEFAULT_ACCOUNT_TYPE in sync with it.
                     "com.google" -> MICROG_BASE_PACKAGE_NAME
-                    "app.revanced.android.gms.SPOOFED_PACKAGE_NAME" -> "$GMS_PREFIX.SPOOFED_PACKAGE_NAME"
-                    "app.morphe.android.gms.SPOOFED_PACKAGE_NAME" -> "$GMS_PREFIX.SPOOFED_PACKAGE_NAME"
                     else -> null
                 }
                 when {
