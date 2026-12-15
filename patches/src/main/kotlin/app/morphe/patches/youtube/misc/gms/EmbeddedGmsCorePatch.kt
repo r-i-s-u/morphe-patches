@@ -1606,7 +1606,7 @@ private class MicroGCategory(
 
 private fun microGAccountsScreen() = MicroGScreenPreference(
     key = "pref_accounts",
-    titleKey = "app_name",
+    titleKey = "pref_accounts_title",
     summaryKey = "pref_accounts_summary",
     preferences = linkedSetOf(
         MicroGCategory(
