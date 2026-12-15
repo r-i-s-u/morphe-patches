@@ -1411,7 +1411,7 @@ private fun decodeBinaryXmlForWorkspace(bytes: ByteArray): ByteArray {
         }
         val out = java.io.ByteArrayOutputStream()
         val serializer = Class.forName("com.reandroid.xml.XMLFactory")
-            .getMethod("newSerializer", OutputStream::class.java)
+            .getMethod("newSerializer", java.io.OutputStream::class.java)
             .invoke(null, out)
         // serialize(XmlSerializer) is declared on ResXmlDocument/parent.
         val serialize = doc.javaClass.methods.firstOrNull { it.name == "serialize" && it.parameterCount == 1 }
