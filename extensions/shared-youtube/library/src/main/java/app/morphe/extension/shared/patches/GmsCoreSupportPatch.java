@@ -77,8 +77,9 @@ public class GmsCoreSupportPatch {
      * Skip SDK initialization in that case, before it can schedule connection retries.
      */
     public static boolean hasCastControllerService(Context context) {
+        String targetPackage = isEmbeddedGmsCore() ? context.getPackageName() : GMS_CORE_PACKAGE_NAME;
         Intent intent = new Intent(GMS_CORE_PACKAGE_NAME + ".cast.service.BIND_CAST_DEVICE_CONTROLLER_SERVICE")
-                .setPackage(GMS_CORE_PACKAGE_NAME);
+                .setPackage(targetPackage);
         return context.getPackageManager().resolveService(intent, 0) != null;
     }
     private static final String DONT_KILL_MY_APP_URL
@@ -826,8 +827,9 @@ public class GmsCoreSupportPatch {
         if (canMicroGSelfUpdate(installedVersion)) {
             try {
                 Logger.printInfo(() -> "Opening MicroG update");
+                String targetPackage = isEmbeddedGmsCore() ? context.getPackageName() : GMS_CORE_PACKAGE_NAME;
                 Intent intent = new Intent()
-                        .setClassName(GMS_CORE_PACKAGE_NAME, MICROG_SETTINGS_ACTIVITY)
+                        .setClassName(targetPackage, MICROG_SETTINGS_ACTIVITY)
                         .putExtra(MICROG_EXTRA_CHECK_UPDATE, true)
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
                 context.startActivity(intent);

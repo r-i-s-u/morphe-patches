@@ -599,7 +599,7 @@ fun gmsCoreSupportResourcePatch(
             IntentPreference(
                 "microg_settings",
                 intent = IntentPreference.Intent("", "org.microg.gms.ui.SettingsActivity") {
-                    "$gmsCoreVendorGroupId.android.gms"
+                    toPackageName
                 }
             ),
             SwitchPreference("morphe_gms_core_battery_optimization_dialog")
