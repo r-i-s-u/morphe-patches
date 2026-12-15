@@ -1243,28 +1243,6 @@ private fun addMicroGResourcesToHostPackageTable() {
         }
     }
 
-    // Stage the merged MicroG package in the workspace so a full resource-table rebuild can
-    // re-encode it. The patcher may drop the in-memory input table on small heaps and rebuild
-    // from decoded workspace files; without this, package 0x80 is missing and encoding fails
-    // with "Resource not found" for references in changed XML files.
-    val workingDir = getResourceCoderField(coder, "workingDir") as File
-    val stagedMicroGPackage = workingDir.resolve("resources/package_2_microg")
-    stagedMicroGPackage.mkdirs()
-    copyDirectory(microGPackageDirectory, stagedMicroGPackage)
-    // Ensure file-backed resources exist at the paths the merged table references.
-    ZipFile(remappedResourceApk).use { zip ->
-        zip.entries().asSequence().filter { entry ->
-            !entry.isDirectory && entry.name.startsWith("res/") &&
-                !entry.name.substringAfter("res/").substringBefore('/').startsWith("values")
-        }.forEach { entry ->
-            val file = stagedMicroGPackage.resolve(entry.name)
-            if (!file.exists()) {
-                file.parentFile.mkdirs()
-                zip.getInputStream(entry).use { input -> file.outputStream().use { out -> input.copyTo(out) } }
-            }
-        }
-    }
-
     retainMergedTableUntilEncoding(coder)
 
     if (microGAssetsDirectory.isDirectory) {
