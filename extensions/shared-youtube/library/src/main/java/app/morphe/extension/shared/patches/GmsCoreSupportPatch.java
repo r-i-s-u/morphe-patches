@@ -999,7 +999,8 @@ public class GmsCoreSupportPatch {
     private static void openGmsCoreDisableBatteryOptimizationsIntent(Activity activity) {
         Intent intent = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
         intent.setData(Uri.fromParts("package", getBatteryOptimizationPackageName(activity), null));
-        activity.startActivityForResult(intent, 0);
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        activity.getApplicationContext().startActivity(intent);
     }
 
     private static void checkIfDontKillMyAppSupportsManufacturer() {
