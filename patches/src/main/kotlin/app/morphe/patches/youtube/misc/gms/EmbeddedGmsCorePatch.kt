@@ -1253,6 +1253,7 @@ private fun addMicroGResourcesToHostPackageTable() {
     val stagedMicroGPackage = workingDir.resolve("resources/package_1_microg")
     stagedMicroGPackage.mkdirs()
     copyDirectory(microGPackageDirectory, stagedMicroGPackage)
+
     // Ensure file-backed resources exist for full-table rebuild scans. Use original filenames so
     // they match resource names in public.xml; archive entries use remapped paths for uniqueness.
     val reversePathMap = resourcePathMap.entries.associate { (original, remapped) -> remapped to original }
@@ -1264,7 +1265,9 @@ private fun addMicroGResourcesToHostPackageTable() {
             val workspacePath = reversePathMap[entry.name] ?: entry.name
             val file = stagedMicroGPackage.resolve(workspacePath)
             file.parentFile.mkdirs()
-            zip.getInputStream(entry).use { input -> file.outputStream().use { out -> input.copyTo(out) } }
+            val bytes = zip.getInputStream(entry).use { it.readBytes() }
+            val outBytes = if (workspacePath.endsWith(".xml")) decodeBinaryXmlForWorkspace(bytes) else bytes
+            file.writeBytes(outBytes)
             // Remove remapped-name copy left by decoded workspace so full rebuild doesn't see a
             // filename that doesn't match the resource name in public.xml.
             if (workspacePath != entry.name) {
@@ -1395,6 +1398,31 @@ private fun xmlAttributeEscape(value: String): String = buildString(value.length
             '\'' -> append("&apos;")
             else -> append(character)
         }
+    }
+}
+
+private fun decodeBinaryXmlForWorkspace(bytes: ByteArray): ByteArray {
+    // AXML starts with RES_XML_TYPE (0x0003) little-endian.
+    if (bytes.size < 4 || bytes[0] != 3.toByte() || bytes[1] != 0.toByte()) return bytes
+    return try {
+        val doc = Class.forName("com.reandroid.arsc.chunk.xml.ResXmlDocument").getDeclaredConstructor().newInstance()
+        ByteArrayInputStream(bytes).use { input ->
+            doc.javaClass.getMethod("readBytes", InputStream::class.java).invoke(doc, input)
+        }
+        val out = java.io.ByteArrayOutputStream()
+        val serializer = Class.forName("com.reandroid.xml.XMLFactory")
+            .getMethod("newSerializer", OutputStream::class.java)
+            .invoke(null, out)
+        // serialize(XmlSerializer) is declared on ResXmlDocument/parent.
+        val serialize = doc.javaClass.methods.firstOrNull { it.name == "serialize" && it.parameterCount == 1 }
+            ?: return bytes
+        serialize.invoke(doc, serializer)
+        runCatching {
+            serializer.javaClass.getMethod("close").invoke(serializer)
+        }
+        out.toByteArray()
+    } catch (_: Throwable) {
+        bytes
     }
 }
 
