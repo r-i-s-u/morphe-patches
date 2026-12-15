@@ -239,10 +239,37 @@ private fun relocateEmbeddedClassName(className: String): String {
     return EMBEDDED_SHADED_PREFIX + normalized
 }
 
+
+private fun openBundledResource(group: String, name: String): InputStream {
+    val path = "$group/$name"
+    val url = Thread.currentThread().contextClassLoader?.getResource(path)
+        ?: object {}.javaClass.classLoader?.getResource(path)
+        ?: return inputStreamFromBundledResource(group, name)
+            ?: throw PatchException("Embedded MicroG resource payload is missing from this patch bundle: $path")
+    val connection = url.openConnection()
+    if (connection is java.net.JarURLConnection) {
+        val jarFile = java.util.jar.JarFile(java.io.File(connection.jarFileURL.toURI()))
+        val entry = jarFile.getJarEntry(connection.entryName)
+            ?: run {
+                jarFile.close()
+                throw PatchException("Embedded MicroG resource payload is missing from this patch bundle: $path")
+            }
+        val input = jarFile.getInputStream(entry)
+        return object : java.io.FilterInputStream(input) {
+            override fun close() {
+                try {
+                    super.close()
+                } finally {
+                    jarFile.close()
+                }
+            }
+        }
+    }
+    return connection.inputStream
+}
 /** Import every activity and alias declared by the bundled MicroG runtime manifest. */
 private fun mergeEmbeddedActivities(application: XmlElement) {
-    val manifestStream = inputStreamFromBundledResource("embedded", "microg-runtime-components.xml")
-        ?: throw PatchException("Embedded MicroG activity manifest is missing")
+    val manifestStream = openBundledResource("embedded", "microg-runtime-components.xml")
 
     val factory = DocumentBuilderFactory.newInstance().apply {
         setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
@@ -902,7 +929,7 @@ private fun addEmbeddedRuntimeManifest(
 }
 
 private fun embeddedMicroGDexStreams(): Iterable<Supplier<InputStream>> {
-    val dexArchive = inputStreamFromBundledResource("embedded", "microg-runtime-dex-ytube.zip")
+    val dexArchive = inputStreamFromBundledResource("embedded", "microg-runtime-dex-ytube.bin")
         ?: throw PatchException("Embedded MicroG DEX payload is missing from this patch bundle")
 
     val dexFiles = mutableListOf<Pair<Int, ByteArray>>()
@@ -1002,8 +1029,7 @@ private object GmsCorePresenceCheckFingerprint : Fingerprint(
  */
 private fun addMicroGResourcesToHostPackageTable() {
     val appPackage = setOrGetFallbackPackageName(MORPHE_YOUTUBE_PACKAGE_NAME)
-    val resourceArchive = inputStreamFromBundledResource("embedded", "microg-resources-ytube.zip")
-        ?: throw PatchException("Embedded MicroG resource payload is missing from this patch bundle")
+    val resourceArchive = openBundledResource("embedded", "microg-resources-ytube.bin")
 
     val tempRoot = fileWorkspace.resolve("embedded-microg-resource-merge")
     tempRoot.deleteRecursively()
