@@ -519,7 +519,6 @@ private fun addEmbeddedRuntimeManifest(
             "android.permission.FOREGROUND_SERVICE",
             "android.permission.FOREGROUND_SERVICE_DATA_SYNC",
             "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
-            "android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS",
             "$MICROG_BASE_PACKAGE_NAME.android.gtalkservice.permission.GTALK_SERVICE",
             "$MICROG_BASE_PACKAGE_NAME.gms.STATUS_BROADCAST",
             "$GMS_PREFIX.auth.permission.GOOGLE_ACCOUNT_CHANGE",
@@ -1367,8 +1366,7 @@ private val embeddedGmsCoreResourcePatch = resourcePatch {
         resourceXml("AndroidManifest.xml").use { manifest ->
             val root = manifest.root
             listOf(
-                "android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS",
-                "android.permission.RECEIVE_BOOT_COMPLETED",
+                    "android.permission.RECEIVE_BOOT_COMPLETED",
                 "android.permission.FOREGROUND_SERVICE",
                 "android.permission.WAKE_LOCK",
             ).forEach { perm ->
