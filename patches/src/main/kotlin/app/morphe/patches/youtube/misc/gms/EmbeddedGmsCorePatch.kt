@@ -1253,16 +1253,22 @@ private fun addMicroGResourcesToHostPackageTable() {
     val stagedMicroGPackage = workingDir.resolve("resources/package_1_microg")
     stagedMicroGPackage.mkdirs()
     copyDirectory(microGPackageDirectory, stagedMicroGPackage)
-    // Ensure file-backed resources exist at the paths the merged table references.
+    // Ensure file-backed resources exist for full-table rebuild scans. Use original filenames so
+    // they match resource names in public.xml; archive entries use remapped paths for uniqueness.
+    val reversePathMap = resourcePathMap.entries.associate { (original, remapped) -> remapped to original }
     ZipFile(remappedResourceApk).use { zip ->
         zip.entries().asSequence().filter { entry ->
             !entry.isDirectory && entry.name.startsWith("res/") &&
                 !entry.name.substringAfter("res/").substringBefore('/').startsWith("values")
         }.forEach { entry ->
-            val file = stagedMicroGPackage.resolve(entry.name)
-            if (!file.exists()) {
-                file.parentFile.mkdirs()
-                zip.getInputStream(entry).use { input -> file.outputStream().use { out -> input.copyTo(out) } }
+            val workspacePath = reversePathMap[entry.name] ?: entry.name
+            val file = stagedMicroGPackage.resolve(workspacePath)
+            file.parentFile.mkdirs()
+            zip.getInputStream(entry).use { input -> file.outputStream().use { out -> input.copyTo(out) } }
+            // Remove remapped-name copy left by decoded workspace so full rebuild doesn't see a
+            // filename that doesn't match the resource name in public.xml.
+            if (workspacePath != entry.name) {
+                stagedMicroGPackage.resolve(entry.name).delete()
             }
         }
     }
