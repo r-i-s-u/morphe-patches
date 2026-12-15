@@ -1065,18 +1065,21 @@ public class GmsCoreSupportPatch {
 
 
     private static boolean isEmbeddedGmsCore() {
-        try {
-            Class.forName("org.microg.gms.auth.login.LoginActivity");
-            return true;
-        } catch (ClassNotFoundException ignored) {
-            // Fallback marker.
+        String[] markers = {
+                "org.microg.gms.auth.login.LoginActivity",
+                "org.microg.gms.gcm.McsService",
+                "org.microg.gms.common.PackageSpoofUtils",
+                "org.microg.gms.ui.SettingsActivity"
+        };
+        for (String marker : markers) {
             try {
-                Class.forName("org.microg.gms.gcm.McsService");
+                Class.forName(marker);
                 return true;
-            } catch (ClassNotFoundException ignored2) {
-                return false;
+            } catch (ClassNotFoundException ignored) {
+                // Try next marker.
             }
         }
+        return false;
     }
 
     private static String getBatteryOptimizationPackageName(Context context) {
