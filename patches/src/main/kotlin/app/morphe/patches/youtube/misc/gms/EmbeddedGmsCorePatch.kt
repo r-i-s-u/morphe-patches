@@ -1257,6 +1257,7 @@ private fun addMicroGResourcesToHostPackageTable() {
     // Ensure file-backed resources exist for full-table rebuild scans. Use original filenames so
     // they match resource names in public.xml; archive entries use remapped paths for uniqueness.
     val reversePathMap = resourcePathMap.entries.associate { (original, remapped) -> remapped to original }
+    val microgPackageBlock = runCatching { findArsclibPackage(inputTableBlock, GMS_PREFIX) }.getOrNull()
     ZipFile(remappedResourceApk).use { zip ->
         zip.entries().asSequence().filter { entry ->
             !entry.isDirectory && entry.name.startsWith("res/") &&
@@ -1266,7 +1267,9 @@ private fun addMicroGResourcesToHostPackageTable() {
             val file = stagedMicroGPackage.resolve(workspacePath)
             file.parentFile.mkdirs()
             val bytes = zip.getInputStream(entry).use { it.readBytes() }
-            val outBytes = if (workspacePath.endsWith(".xml")) decodeBinaryXmlForWorkspace(bytes) else bytes
+            val outBytes = if (workspacePath.endsWith(".xml")) {
+                decodeBinaryXmlForWorkspace(bytes, microgPackageBlock, workspacePath)
+            } else bytes
             file.writeBytes(outBytes)
             // Remove remapped-name copy left by decoded workspace so full rebuild doesn't see a
             // filename that doesn't match the resource name in public.xml.
@@ -1401,7 +1404,7 @@ private fun xmlAttributeEscape(value: String): String = buildString(value.length
     }
 }
 
-private fun decodeBinaryXmlForWorkspace(bytes: ByteArray): ByteArray {
+private fun decodeBinaryXmlForWorkspace(bytes: ByteArray, packageBlock: Any?, path: String): ByteArray {
     // AXML starts with RES_XML_TYPE (0x0003) little-endian.
     if (bytes.size < 4 || bytes[0] != 3.toByte() || bytes[1] != 0.toByte()) return bytes
     return try {
@@ -1409,20 +1412,28 @@ private fun decodeBinaryXmlForWorkspace(bytes: ByteArray): ByteArray {
         ByteArrayInputStream(bytes).use { input ->
             doc.javaClass.getMethod("readBytes", InputStream::class.java).invoke(doc, input)
         }
+        if (packageBlock != null) {
+            val setPkg = doc.javaClass.methods.firstOrNull { it.name == "setPackageBlock" && it.parameterCount == 1 }
+                ?: throw PatchException("No setPackageBlock method for $path")
+            setPkg.invoke(doc, packageBlock)
+        } else {
+            throw PatchException("Missing MicroG package block for decoding $path")
+        }
         val out = java.io.ByteArrayOutputStream()
         val serializer = Class.forName("com.reandroid.xml.XMLFactory")
             .getMethod("newSerializer", java.io.OutputStream::class.java)
             .invoke(null, out)
-        // serialize(XmlSerializer) is declared on ResXmlDocument/parent.
-        val serialize = doc.javaClass.methods.firstOrNull { it.name == "serialize" && it.parameterCount == 1 }
-            ?: return bytes
+        val serialize = doc.javaClass.methods.firstOrNull {
+            it.name == "serialize" && it.parameterCount == 1 &&
+                it.parameterTypes[0].name.contains("XmlSerializer")
+        } ?: throw PatchException("No serialize(XmlSerializer) for $path")
         serialize.invoke(doc, serializer)
-        runCatching {
-            serializer.javaClass.getMethod("close").invoke(serializer)
-        }
+        runCatching { serializer.javaClass.getMethod("close").invoke(serializer) }
         out.toByteArray()
-    } catch (_: Throwable) {
-        bytes
+    } catch (e: PatchException) {
+        throw e
+    } catch (e: Throwable) {
+        throw PatchException("Failed to decode staged MicroG XML $path: ${e.message}", e)
     }
 }
 
