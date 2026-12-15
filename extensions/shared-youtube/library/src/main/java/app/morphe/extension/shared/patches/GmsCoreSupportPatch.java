@@ -997,28 +997,9 @@ public class GmsCoreSupportPatch {
 
     @SuppressLint("BatteryLife") // Permission is part of GmsCore
     private static void openGmsCoreDisableBatteryOptimizationsIntent(Activity activity) {
-        String packageName = getBatteryOptimizationPackageName(activity);
-        PowerManager powerManager = (PowerManager) activity.getSystemService(Context.POWER_SERVICE);
-        if (powerManager != null && powerManager.isIgnoringBatteryOptimizations(packageName)) {
-            Logger.printInfo(() -> "Battery optimizations already disabled for: " + packageName);
-            return;
-        }
-
-        try {
-            Intent intent = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
-            intent.setData(Uri.fromParts("package", packageName, null));
-            activity.startActivity(intent);
-            return;
-        } catch (Exception ex) {
-            Logger.printInfo(() -> "Direct battery optimization prompt failed, opening settings", ex);
-        }
-
-        try {
-            Intent intent = new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS);
-            activity.startActivity(intent);
-        } catch (Exception ex) {
-            Logger.printInfo(() -> "Could not open battery optimization settings", ex);
-        }
+        Intent intent = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
+        intent.setData(Uri.fromParts("package", getBatteryOptimizationPackageName(activity), null));
+        activity.startActivityForResult(intent, 0);
     }
 
     private static void checkIfDontKillMyAppSupportsManufacturer() {
