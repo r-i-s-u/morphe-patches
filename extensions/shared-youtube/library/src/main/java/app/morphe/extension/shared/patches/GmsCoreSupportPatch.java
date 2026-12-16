@@ -17,6 +17,7 @@ import static app.morphe.extension.shared.settings.SharedYouTubeSettings.GMS_COR
 import static app.morphe.extension.shared.settings.SharedYouTubeSettings.GMS_CORE_REMOTE_AUTH;
 import static app.morphe.extension.shared.settings.SharedYouTubeSettings.GMS_CORE_UPDATE_DIALOG_LAST_SHOWN;
 
+import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.Dialog;
 import android.app.SearchManager;
@@ -30,6 +31,7 @@ import android.content.pm.PackageManager;
 import android.content.pm.Signature;
 import android.net.Uri;
 import android.os.Build;
+import android.os.PowerManager;
 import android.os.Process;
 import android.os.UserHandle;
 import android.os.UserManager;
@@ -304,7 +306,19 @@ public class GmsCoreSupportPatch {
      * Injection point.
      */
     public static void checkGmsCore(Activity context) {
-        if (isEmbeddedGmsCore()) return;
+        if (isEmbeddedGmsCore()) {
+            try {
+                Logger.printInfo(() -> "Embedded GmsCore detected");
+                if (!context.getPackageManager().hasSystemFeature(PackageManager.FEATURE_AUTOMOTIVE)
+                        && batteryOptimizationsEnabled(context)) {
+                    Logger.printInfo(() -> "GmsCore is not whitelisted from battery optimizations");
+                    openGmsCoreDisableBatteryOptimizationsIntent(context);
+                }
+            } catch (Throwable ex) {
+                Logger.printInfo(() -> "Embedded GmsCore battery check failure: " + ex);
+            }
+            return;
+        }
         try {
             // Verify the user has not included GmsCore for a root installation.
             // GmsCore Support changes the package name, but with a mounted installation
@@ -323,11 +337,6 @@ public class GmsCoreSupportPatch {
                 // no toast will be shown and the app will continually relaunch
                 // with the appearance of a hung app.
                 open(context, "https://morphe.software");
-                return;
-            }
-
-            if (isEmbeddedGmsCore()) {
-                Logger.printInfo(() -> "Embedded GmsCore detected");
                 return;
             }
 
@@ -399,6 +408,17 @@ public class GmsCoreSupportPatch {
             // updated by installing a MicroG-RE release, so it is not asked to update.
             if (officialGmsCoreInstalled) {
                 checkForMicroGUpdate(context);
+            }
+
+            // Check if GmsCore is whitelisted from battery optimizations.
+            if (context.getPackageManager().hasSystemFeature(PackageManager.FEATURE_AUTOMOTIVE)) {
+                // Ignore Android Automotive devices (Google built-in),
+                // as there is no way to disable battery optimizations.
+                Logger.printDebug(() -> "Device is Android Automotive");
+            } else if (batteryOptimizationsEnabled(context)) {
+                Logger.printInfo(() -> "GmsCore is not whitelisted from battery optimizations");
+                openGmsCoreDisableBatteryOptimizationsIntent(context);
+                return;
             }
 
             // Check if GmsCore is currently running in the background.
@@ -984,6 +1004,57 @@ public class GmsCoreSupportPatch {
         }
         return false;
     }
+
+    @SuppressLint("BatteryLife") // Permission is part of GmsCore.
+    private static void openGmsCoreDisableBatteryOptimizationsIntent(Activity activity) {
+        Utils.runOnMainThreadDelayed(() -> {
+            if (activity.isFinishing() || activity.isDestroyed()) {
+                return;
+            }
+
+            String packageName = getBatteryOptimizationPackageName(activity);
+            try {
+                Intent intent = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
+                intent.setData(Uri.fromParts("package", packageName, null));
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                activity.getApplicationContext().startActivity(intent);
+                return;
+            } catch (Throwable ex) {
+                Logger.printInfo(() -> "Could not open battery optimization prompt: " + ex);
+            }
+
+            try {
+                Intent intent = new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS);
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                activity.getApplicationContext().startActivity(intent);
+            } catch (Throwable ex) {
+                Logger.printInfo(() -> "Could not open battery optimization settings: " + ex);
+            }
+        }, 500);
+    }
+
+    /**
+     * @return If GmsCore is not whitelisted from battery optimizations.
+     */
+    private static boolean batteryOptimizationsEnabled(Context context) {
+        PowerManager powerManager = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
+        if (powerManager == null) return false;
+        return !powerManager.isIgnoringBatteryOptimizations(getBatteryOptimizationPackageName(context));
+    }
+
+    private static String getBatteryOptimizationPackageName(Context context) {
+        if (isEmbeddedGmsCore()) {
+            // Embedded GmsCore runs inside the host app.
+            return context.getPackageName();
+        }
+        try {
+            context.getPackageManager().getPackageInfo(GMS_CORE_PACKAGE_NAME, 0);
+            return GMS_CORE_PACKAGE_NAME;
+        } catch (PackageManager.NameNotFoundException ignored) {
+            return context.getPackageName();
+        }
+    }
+
     private static String getGmsCoreDownload() {
         //noinspection SwitchStatementWithTooFewBranches
         return switch (getGmsCoreVendorGroupId()) {
