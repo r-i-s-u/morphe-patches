@@ -446,7 +446,7 @@ public class GmsCoreSupportPatch {
                     }
                 }
             }
-        } catch (Exception ex) {
+        } catch (Throwable ex) {
             Logger.printException(() -> "checkGmsCore failure", ex);
         }
     }
@@ -1067,6 +1067,9 @@ public class GmsCoreSupportPatch {
                 return true;
             } catch (ClassNotFoundException ignored) {
                 // Try next marker.
+            } catch (Throwable ignored) {
+                // Class exists but failed to link/init; embedded markers are present.
+                return true;
             }
         }
         return false;
@@ -1085,7 +1088,8 @@ public class GmsCoreSupportPatch {
      * @return If GmsCore is not whitelisted from battery optimizations.
      */
     private static boolean batteryOptimizationsEnabled(Context context) {
-        var powerManager = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
+        PowerManager powerManager = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
+        if (powerManager == null) return false;
         return !powerManager.isIgnoringBatteryOptimizations(getBatteryOptimizationPackageName(context));
     }
 
