@@ -116,13 +116,13 @@ fun gmsCoreSupportBasePatch(
             // Package names.
             "$fromPackageName.SuggestionProvider" to "$toPackageName.SuggestionProvider",
             "$fromPackageName.fileprovider" to "$toPackageName.fileprovider"
-        ) + (PERMISSIONS + ACTIONS + AUTHORITIES).map { fromString ->
+        ) + (GmsCoreSupportConstants.PERMISSIONS + GmsCoreSupportConstants.ACTIONS + GmsCoreSupportConstants.AUTHORITIES).map { fromString ->
             fromString to fromString.replace("com.google", gmsCoreVendorGroupId)
         }
 
         replaceStrings(exactReplacements.map { (fromString, toString) -> string(fromString) to toString })
 
-        val authoritiesPrefix = AUTHORITIES.map { it to "content://$it" }
+        val authoritiesPrefix = GmsCoreSupportConstants.AUTHORITIES.map { it to "content://$it" }
         fun contentUrisTransform(str: String): String? {
             // only when content:// URI
             // check if matches any authority
@@ -232,7 +232,7 @@ fun gmsCoreSupportBasePatch(
  * A collection of permissions, intents and content provider authorities
  * that are present in GmsCore which need to be transformed.
  */
-private object Constants {
+private object GmsCoreSupportConstants {
     /**
      * All permissions.
      */
