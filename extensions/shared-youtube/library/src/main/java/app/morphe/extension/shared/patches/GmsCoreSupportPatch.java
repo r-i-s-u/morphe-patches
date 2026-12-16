@@ -146,8 +146,6 @@ public class GmsCoreSupportPatch {
     /**
      * If a manufacturer specific page exists on DontKillMyApp.
      */
-    @Nullable
-
     /**
      * Whether 'Sign in to Google apps' is enabled.
      * Set once the context is available.
@@ -965,21 +963,6 @@ public class GmsCoreSupportPatch {
             }
         });
     }
-
-    @SuppressLint("BatteryLife") // Permission is part of GmsCore
-    private static void openGmsCoreDisableBatteryOptimizationsIntent(Activity activity) {
-        Utils.runOnMainThreadDelayed(() -> {
-            try {
-                Intent intent = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
-                intent.setData(Uri.fromParts("package", getBatteryOptimizationPackageName(activity), null));
-                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                activity.getApplicationContext().startActivity(intent);
-            } catch (Throwable ex) {
-                Logger.printInfo(() -> "Could not open battery optimization prompt: " + ex);
-            }
-        }, 500);
-    }
-
 
     private static boolean isEmbeddedGmsCore() {
         String[] markers = {
