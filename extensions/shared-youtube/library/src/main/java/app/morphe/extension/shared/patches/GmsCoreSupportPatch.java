@@ -17,7 +17,6 @@ import static app.morphe.extension.shared.settings.SharedYouTubeSettings.GMS_COR
 import static app.morphe.extension.shared.settings.SharedYouTubeSettings.GMS_CORE_REMOTE_AUTH;
 import static app.morphe.extension.shared.settings.SharedYouTubeSettings.GMS_CORE_UPDATE_DIALOG_LAST_SHOWN;
 
-import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.Dialog;
 import android.app.SearchManager;
@@ -31,7 +30,6 @@ import android.content.pm.PackageManager;
 import android.content.pm.Signature;
 import android.net.Uri;
 import android.os.Build;
-import android.os.PowerManager;
 import android.os.Process;
 import android.os.UserHandle;
 import android.os.UserManager;
@@ -82,14 +80,6 @@ public class GmsCoreSupportPatch {
                 .setPackage(targetPackage);
         return context.getPackageManager().resolveService(intent, 0) != null;
     }
-    private static final String DONT_KILL_MY_APP_URL
-            = "https://dontkillmyapp.com/";
-    private static final Route DONT_KILL_MY_APP_MANUFACTURER_API
-            = new Route(Route.Method.GET, "/api/v2/{manufacturer}.json");
-    private static final String DONT_KILL_MY_APP_NAME_PARAMETER
-            = "?app=MicroG";
-    private static final String BUILD_MANUFACTURER
-            = Build.MANUFACTURER.toLowerCase(Locale.ROOT).replace(" ", "-");
 
     /**
      * Latest stable MicroG-RE release, written by its release workflow. A raw file is used
@@ -157,7 +147,6 @@ public class GmsCoreSupportPatch {
      * If a manufacturer specific page exists on DontKillMyApp.
      */
     @Nullable
-    private static volatile Boolean DONT_KILL_MY_APP_MANUFACTURER_SUPPORTED;
 
     /**
      * Whether 'Sign in to Google apps' is enabled.
@@ -414,30 +403,10 @@ public class GmsCoreSupportPatch {
                 checkForMicroGUpdate(context);
             }
 
-            // Check if GmsCore is whitelisted from battery optimizations.
-            if (context.getPackageManager().hasSystemFeature(PackageManager.FEATURE_AUTOMOTIVE)) {
-                // Ignore Android Automotive devices (Google built-in),
-                // as there is no way to disable battery optimizations.
-                Logger.printDebug(() -> "Device is Android Automotive");
-            } else if (batteryOptimizationsEnabled(context)) {
-                Logger.printInfo(() -> "GmsCore is not whitelisted from battery optimizations");
-                openGmsCoreDisableBatteryOptimizationsIntent(context);
-                return;
-            }
-
             // Check if GmsCore is currently running in the background.
             try (var client = context.getContentResolver().acquireContentProviderClient(GMS_CORE_PROVIDER)) {
                 if (client == null) {
                     Logger.printInfo(() -> "GmsCore is not running in the background");
-
-                    if (SharedSettings.GMS_CORE_BATTERY_OPTIMIZATION_DIALOG.get()) {
-                        checkIfDontKillMyAppSupportsManufacturer();
-
-                        showBatteryOptimizationDialog(context,
-                                "gms_core_dialog_not_whitelisted_not_allowed_in_background_message",
-                                "gms_core_dialog_open_website_text",
-                                (dialog, id) -> openDontKillMyApp(context));
-                    }
                 }
             }
         } catch (Throwable ex) {
@@ -963,7 +932,7 @@ public class GmsCoreSupportPatch {
     }
 
     private static void ensureEmbeddedCheckinRegistered(Context context) {
-        if (!getBatteryOptimizationPackageName(context).equals(context.getPackageName())) return;
+        if (!isEmbeddedGmsCore()) return;
         Utils.runOnBackgroundThread(() -> {
             try {
                 // After data clear, checkin/GCM registration may be lost. Nudge checkin.
@@ -1011,48 +980,6 @@ public class GmsCoreSupportPatch {
         }, 500);
     }
 
-    private static void checkIfDontKillMyAppSupportsManufacturer() {
-        Utils.runOnBackgroundThread(() -> {
-            try {
-                final long start = System.currentTimeMillis();
-                HttpURLConnection connection = Requester.getConnectionFromRoute(
-                        DONT_KILL_MY_APP_URL, DONT_KILL_MY_APP_MANUFACTURER_API, BUILD_MANUFACTURER);
-                connection.setConnectTimeout(5000);
-                connection.setReadTimeout(5000);
-
-                final boolean supported = connection.getResponseCode() == 200;
-                Logger.printInfo(() -> "Manufacturer is " + (supported ? "" : "NOT ")
-                        + "listed on DontKillMyApp: " + BUILD_MANUFACTURER
-                        + " fetch took: " + (System.currentTimeMillis() - start) + "ms");
-                DONT_KILL_MY_APP_MANUFACTURER_SUPPORTED = supported;
-            } catch (Exception ex) {
-                Logger.printInfo(() -> "Could not check if manufacturer is listed on DontKillMyApp: "
-                        + BUILD_MANUFACTURER, ex);
-                DONT_KILL_MY_APP_MANUFACTURER_SUPPORTED = null;
-            }
-        });
-    }
-
-    private static void openDontKillMyApp(Activity activity) {
-        final Boolean manufacturerSupported = DONT_KILL_MY_APP_MANUFACTURER_SUPPORTED;
-
-        String manufacturerPageToOpen;
-        if (manufacturerSupported == null) {
-            // Fetch has not completed yet. Only happens on extremely slow internet connections
-            // and the user spends less than 1 second reading what's on screen.
-            // Instead of waiting for the fetch (which may time out),
-            // open the website without a vendor.
-            manufacturerPageToOpen = "";
-        } else if (manufacturerSupported) {
-            manufacturerPageToOpen = BUILD_MANUFACTURER;
-        } else {
-            // No manufacturer specific page exists. Open the general page.
-            manufacturerPageToOpen = "general";
-        }
-
-        open(activity, DONT_KILL_MY_APP_URL + manufacturerPageToOpen + DONT_KILL_MY_APP_NAME_PARAMETER);
-    }
-
 
     private static boolean isEmbeddedGmsCore() {
         String[] markers = {
@@ -1074,25 +1001,6 @@ public class GmsCoreSupportPatch {
         }
         return false;
     }
-
-    private static String getBatteryOptimizationPackageName(Context context) {
-        try {
-            context.getPackageManager().getPackageInfo(GMS_CORE_PACKAGE_NAME, 0);
-            return GMS_CORE_PACKAGE_NAME;
-        } catch (PackageManager.NameNotFoundException ignored) {
-            // Embedded GmsCore runs inside the host app.
-            return context.getPackageName();
-        }
-    }
-    /**
-     * @return If GmsCore is not whitelisted from battery optimizations.
-     */
-    private static boolean batteryOptimizationsEnabled(Context context) {
-        PowerManager powerManager = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
-        if (powerManager == null) return false;
-        return !powerManager.isIgnoringBatteryOptimizations(getBatteryOptimizationPackageName(context));
-    }
-
     private static String getGmsCoreDownload() {
         //noinspection SwitchStatementWithTooFewBranches
         return switch (getGmsCoreVendorGroupId()) {
