@@ -64,9 +64,9 @@ import app.morphe.extension.shared.ui.CustomDialog;
 @SuppressWarnings("unused")
 public class GmsCoreSupportPatch {
     private static final String GMS_CORE_PACKAGE_NAME
-            = getGmsCoreVendorGroupId() + ".android.gms";
+            = "app.music.android.gms"; // Modified during patching.
     private static final Uri GMS_CORE_PROVIDER
-            = Uri.parse("content://" + getGmsCoreVendorGroupId() + ".android.gsf.gservices/prefix");
+            = Uri.parse("content://app.music.android.gsf.gservices/prefix"); // Modified during patching.
     private static final String GMS_CORE_REMOTE_AUTH_ACTIVITY_CLASS
             = "org.microg.gms.auth.AskPackageOverrideActivity";
 
@@ -999,6 +999,10 @@ public class GmsCoreSupportPatch {
 
     @SuppressWarnings("SameReturnValue")
     public static String getGmsCoreVendorGroupId() {
-        return "app.music"; // Modified during patching.
+        String suffix = ".android.gms";
+        if (GMS_CORE_PACKAGE_NAME.endsWith(suffix)) {
+            return GMS_CORE_PACKAGE_NAME.substring(0, GMS_CORE_PACKAGE_NAME.length() - suffix.length());
+        }
+        return "app.music"; // Fallback.
     }
 }
