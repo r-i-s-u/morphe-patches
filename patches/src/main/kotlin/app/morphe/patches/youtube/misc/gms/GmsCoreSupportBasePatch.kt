@@ -8,7 +8,7 @@
  * See the included NOTICE file for GPLv3 Section 7 terms that apply to Morphe contributions.
  */
 
-package app.morphe.patches.shared.misc.gms
+package app.morphe.patches.youtube.misc.gms
 
 import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.StringComparisonType
@@ -28,9 +28,16 @@ import app.morphe.patcher.util.returnEarly
 import app.morphe.patches.all.misc.clone.cloneAppPatch
 import app.morphe.patches.all.misc.clone.setOrGetFallbackPackageName
 import app.morphe.patches.all.misc.gms.gmsCorePackageQueriesPatch
-import app.morphe.patches.shared.misc.gms.Constants.ACTIONS
-import app.morphe.patches.shared.misc.gms.Constants.AUTHORITIES
-import app.morphe.patches.shared.misc.gms.Constants.PERMISSIONS
+import app.morphe.patches.shared.misc.gms.EXTENSION_CLASS
+import app.morphe.patches.shared.misc.gms.GmsCoreSupportFingerprint
+import app.morphe.patches.shared.misc.gms.GnpRegistrationHeadersFingerprint
+import app.morphe.patches.shared.misc.gms.GnpRegistrationTargetFingerprint
+import app.morphe.patches.shared.misc.gms.GnpRegistrationTargetSuspendFingerprint
+import app.morphe.patches.shared.misc.gms.GnpRequestHeadersFingerprint
+import app.morphe.patches.shared.misc.gms.GooglePlayUtilityFingerprint
+import app.morphe.patches.shared.misc.gms.OriginalPackageNameExtensionFingerprint
+import app.morphe.patches.shared.misc.gms.ServiceCheckFingerprint
+import app.morphe.patches.shared.misc.gms.linkHandlingPatch
 import app.morphe.patches.shared.misc.settings.preference.BasePreferenceScreen
 import app.morphe.patches.shared.misc.settings.preference.IntentPreference
 import app.morphe.patches.shared.misc.settings.preference.SwitchPreference
@@ -40,8 +47,10 @@ import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction21c
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.immutable.reference.ImmutableStringReference
 
-internal const val EXTENSION_CLASS =
-    "Lapp/morphe/extension/shared/patches/GmsCoreSupportPatch;"
+/**
+ * Old vendor id for maximum backwards compatibility.
+ */
+internal const val GMS_CORE_VENDOR_GROUP_ID = "app.ytube"
 
 /**
  * A patch that allows patched Google apps to run without root and under a different package name
@@ -62,7 +71,7 @@ internal const val EXTENSION_CLASS =
  * @param executeBlock The additional execution block of the patch.
  * @param block The additional block to build the patch.
  */
-fun gmsCoreSupportPatch(
+fun gmsCoreSupportBasePatch(
     fromPackageName: String,
     toPackageNameDefault: String,
     spoofedPackageSignature: String,
@@ -502,7 +511,7 @@ private object Constants {
  * @param executeBlock The additional execution block of the patch.
  * @param block The additional block to build the patch.
  */
-fun gmsCoreSupportResourcePatch(
+fun gmsCoreSupportBaseResourcePatch(
     fromPackageName: String,
     toPackageNameDefault: String,
     spoofedPackageSignature: String,

@@ -10,7 +10,6 @@ import app.morphe.patcher.patch.mutableClassDefBy
 import app.morphe.patcher.patch.replaceStrings
 import app.morphe.patcher.string
 import app.morphe.patcher.util.addMethod
-import app.morphe.patches.shared.misc.gms.GMS_CORE_VENDOR_GROUP_ID
 import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction

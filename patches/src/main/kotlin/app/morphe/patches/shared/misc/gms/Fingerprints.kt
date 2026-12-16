@@ -23,6 +23,9 @@ import app.morphe.patcher.string
 import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
 
+internal const val EXTENSION_CLASS =
+    "Lapp/morphe/extension/shared/patches/GmsCoreSupportPatch;"
+
 /**
  * androidx RegisteredMediaRouteProviderWatcher.scan(), at the null check of
  * ResolveInfo.serviceInfo in the loop over the media route provider services.

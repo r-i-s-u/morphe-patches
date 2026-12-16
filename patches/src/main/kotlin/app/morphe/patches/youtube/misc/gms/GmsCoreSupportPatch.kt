@@ -15,8 +15,6 @@ import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
 import app.morphe.patches.shared.PrimeMethodFingerprint
 import app.morphe.patches.shared.misc.gms.EXTENSION_CLASS
-import app.morphe.patches.shared.misc.gms.gmsCoreSupportPatch
-import app.morphe.patches.shared.misc.gms.gmsCoreSupportResourcePatch
 import app.morphe.patches.youtube.misc.extension.sharedExtensionPatch
 import app.morphe.patches.youtube.misc.gms.Constants.MORPHE_YOUTUBE_PACKAGE_NAME
 import app.morphe.patches.youtube.misc.gms.Constants.YOUTUBE_PACKAGE_NAME
@@ -38,7 +36,7 @@ internal const val GMS_CORE_VENDOR_GROUP_ID = "app.ytube"
 private const val YOUTUBE_GMS_CORE_VENDOR_GROUP_ID = "app.ytube"
 
 @Suppress("unused")
-val gmsCoreSupportPatch = gmsCoreSupportPatch(
+val gmsCoreSupportPatch = gmsCoreSupportBasePatch(
     fromPackageName = YOUTUBE_PACKAGE_NAME,
     toPackageNameDefault = MORPHE_YOUTUBE_PACKAGE_NAME,
     spoofedPackageSignature = YOUTUBE_PACKAGE_SIGNATURE,
@@ -98,7 +96,7 @@ val gmsCoreSupportPatch = gmsCoreSupportPatch(
     compatibleWith(COMPATIBILITY_YOUTUBE)
 }
 
-private fun gmsCoreSupportResourcePatch() = gmsCoreSupportResourcePatch(
+private fun gmsCoreSupportResourcePatch() = gmsCoreSupportBaseResourcePatch(
     fromPackageName = YOUTUBE_PACKAGE_NAME,
     toPackageNameDefault = MORPHE_YOUTUBE_PACKAGE_NAME,
     spoofedPackageSignature = YOUTUBE_PACKAGE_SIGNATURE,
