@@ -1012,7 +1012,7 @@ public class GmsCoreSupportPatch {
                 intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 activity.getApplicationContext().startActivity(intent);
             } catch (Throwable ex) {
-                Logger.printInfo(() -> "Could not open battery optimization prompt", ex);
+                Logger.printInfo(() -> "Could not open battery optimization prompt: " + ex);
             }
         }, 500);
     }
