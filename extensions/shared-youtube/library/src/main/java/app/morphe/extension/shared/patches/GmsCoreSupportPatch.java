@@ -327,7 +327,6 @@ public class GmsCoreSupportPatch {
 
             if (isEmbeddedGmsCore()) {
                 Logger.printInfo(() -> "Embedded GmsCore detected");
-                ensureEmbeddedCheckinRegistered(context);
                 return;
             }
 
@@ -973,7 +972,7 @@ public class GmsCoreSupportPatch {
         };
         for (String marker : markers) {
             try {
-                Class.forName(marker);
+                Class.forName(marker, false, GmsCoreSupportPatch.class.getClassLoader());
                 return true;
             } catch (ClassNotFoundException ignored) {
                 // Try next marker.
