@@ -1005,10 +1005,16 @@ public class GmsCoreSupportPatch {
 
     @SuppressLint("BatteryLife") // Permission is part of GmsCore
     private static void openGmsCoreDisableBatteryOptimizationsIntent(Activity activity) {
-        Intent intent = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
-        intent.setData(Uri.fromParts("package", getBatteryOptimizationPackageName(activity), null));
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        activity.getApplicationContext().startActivity(intent);
+        Utils.runOnMainThreadDelayed(() -> {
+            try {
+                Intent intent = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
+                intent.setData(Uri.fromParts("package", getBatteryOptimizationPackageName(activity), null));
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                activity.getApplicationContext().startActivity(intent);
+            } catch (Throwable ex) {
+                Logger.printInfo(() -> "Could not open battery optimization prompt", ex);
+            }
+        }, 500);
     }
 
     private static void checkIfDontKillMyAppSupportsManufacturer() {
