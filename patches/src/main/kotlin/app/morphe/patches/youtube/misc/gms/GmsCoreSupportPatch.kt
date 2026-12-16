@@ -33,6 +33,8 @@ import app.morphe.patches.youtube.shared.Constants.COMPATIBILITY_YOUTUBE
 import app.morphe.patches.youtube.shared.YouTubeActivityOnCreateFingerprint
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 
+internal const val GMS_CORE_VENDOR_GROUP_ID = "app.ytube"
+
 private const val YOUTUBE_GMS_CORE_VENDOR_GROUP_ID = "app.ytube"
 
 @Suppress("unused")
