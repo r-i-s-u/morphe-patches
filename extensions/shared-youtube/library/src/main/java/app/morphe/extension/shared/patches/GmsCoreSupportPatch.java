@@ -64,9 +64,9 @@ import app.morphe.extension.shared.ui.CustomDialog;
 @SuppressWarnings("unused")
 public class GmsCoreSupportPatch {
     private static final String GMS_CORE_PACKAGE_NAME
-            = "app.music.android.gms"; // Modified during patching.
+            = "app.ytube.android.gms";
     private static final Uri GMS_CORE_PROVIDER
-            = Uri.parse("content://app.music.android.gsf.gservices/prefix"); // Modified during patching.
+            = Uri.parse("content://app.ytube.android.gsf.gservices/prefix");
     private static final String GMS_CORE_REMOTE_AUTH_ACTIVITY_CLASS
             = "org.microg.gms.auth.AskPackageOverrideActivity";
 
@@ -988,7 +988,7 @@ public class GmsCoreSupportPatch {
         //noinspection SwitchStatementWithTooFewBranches
         return switch (getGmsCoreVendorGroupId()) {
             case "app.revanced" -> "https://morphe.software/microg";
-            case "app.music" -> "https://github.com/r-i-s-u/microG/releases";
+            case "app.ytube" -> "https://github.com/r-i-s-u/microG/releases";
             default -> getGmsCoreVendorGroupId() + ".android.gms";
         };
     }
@@ -1003,6 +1003,6 @@ public class GmsCoreSupportPatch {
         if (GMS_CORE_PACKAGE_NAME.endsWith(suffix)) {
             return GMS_CORE_PACKAGE_NAME.substring(0, GMS_CORE_PACKAGE_NAME.length() - suffix.length());
         }
-        return "app.music"; // Fallback.
+        return "app.ytube";
     }
 }
