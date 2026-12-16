@@ -341,12 +341,6 @@ public class GmsCoreSupportPatch {
             if (isEmbeddedGmsCore()) {
                 Logger.printInfo(() -> "Embedded GmsCore detected");
                 ensureEmbeddedCheckinRegistered(context);
-
-                if (!context.getPackageManager().hasSystemFeature(PackageManager.FEATURE_AUTOMOTIVE)
-                        && batteryOptimizationsEnabled(context)) {
-                    Logger.printInfo(() -> "GmsCore is not whitelisted from battery optimizations");
-                    openGmsCoreDisableBatteryOptimizationsIntent(context);
-                }
                 return;
             }
 
