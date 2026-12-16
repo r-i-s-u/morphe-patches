@@ -28,6 +28,8 @@ import app.morphe.patches.music.shared.MusicActivityOnCreateFingerprint
 import app.morphe.patches.shared.PrimeMethodFingerprint
 import app.morphe.patches.shared.misc.gms.gmsCoreSupportPatch
 
+internal const val GMS_CORE_VENDOR_GROUP_ID = "app.music"
+
 private const val MUSIC_GMS_CORE_VENDOR_GROUP_ID = "app.music"
 
 val gmsCoreSupportPatch = gmsCoreSupportPatch(
