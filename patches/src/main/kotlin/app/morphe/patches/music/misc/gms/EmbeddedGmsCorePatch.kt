@@ -88,6 +88,7 @@ import com.android.tools.smali.dexlib2.writer.pool.DexPool
 private const val C2DM_PREFIX = "app.music.android.c2dm"
 private const val MICROG_BASE_PACKAGE_NAME = "app.music"
 private const val GMS_PREFIX = "app.music.android.gms"
+private const val EMBEDDED_ACCOUNT_LABEL = "YouTube Music"
 
 private fun invokeArsclib(target: Any, name: String, vararg arguments: Any?): Any? {
     fun accepts(parameter: Class<*>, argument: Any?): Boolean {
@@ -209,6 +210,88 @@ private fun rewriteEmbeddedToolbarLayout(bytes: ByteArray): ByteArray {
     if (!changed) return bytes
     invokeArsclib(document, "refreshFull")
     return invokeArsclib(document, "getBytes") as ByteArray
+}
+
+private class EmbeddedAccountLabelRewrite(
+    val path: String,
+    val sourceId: Int,
+    val targetId: Int,
+)
+
+private fun configureEmbeddedAccountLabel(packageBlock: Any, appName: String): EmbeddedAccountLabelRewrite {
+    fun resource(type: String, name: String): Any =
+        invokeArsclib(packageBlock, "getResource", type, name)
+            ?: throw PatchException("Embedded MicroG resource $type/$name is missing")
+
+    fun resourceId(resource: Any): Int =
+        (invokeArsclib(resource, "getResourceId") as Number).toInt()
+
+    val googleAccountLabel = resource("string", "google_account_label")
+    val labelEntries = invokeArsclib(googleAccountLabel, "iterator") as Iterator<*>
+    var updatedEntries = 0
+    while (labelEntries.hasNext()) {
+        val entry = labelEntries.next() ?: continue
+        invokeArsclib(entry, "setDataAsString", appName)
+        updatedEntries++
+    }
+    if (updatedEntries == 0) {
+        throw PatchException("Embedded MicroG string/google_account_label has no values")
+    }
+
+    val authenticator = resource("xml", "authenticator")
+    val authenticatorEntry = invokeArsclib(authenticator, "get")
+        ?: throw PatchException("Embedded MicroG xml/authenticator has no default value")
+    val authenticatorPath = invokeArsclib(authenticatorEntry, "getDataAsString") as? String
+        ?: throw PatchException("Embedded MicroG xml/authenticator has no file path")
+    val gmsAppNameId = resourceId(resource("string", "gms_app_name"))
+    val googleAccountLabelId = resourceId(googleAccountLabel)
+    return EmbeddedAccountLabelRewrite(authenticatorPath, gmsAppNameId, googleAccountLabelId)
+}
+
+private fun rewriteEmbeddedAuthenticatorLabelReference(
+    bytes: ByteArray,
+    rewrite: EmbeddedAccountLabelRewrite,
+): ByteArray {
+    fun pattern(id: Int) = byteArrayOf(
+        id.toByte(),
+        (id ushr 8).toByte(),
+        (id ushr 16).toByte(),
+        (id ushr 24).toByte(),
+    )
+
+    fun matchesAt(data: ByteArray, pattern: ByteArray, offset: Int): Boolean {
+        for (index in pattern.indices) {
+            if (data[offset + index] != pattern[index]) return false
+        }
+        return true
+    }
+
+    fun count(data: ByteArray, pattern: ByteArray): Int {
+        var matches = 0
+        for (offset in 0..(data.size - pattern.size)) {
+            if (matchesAt(data, pattern, offset)) matches++
+        }
+        return matches
+    }
+
+    val source = pattern(rewrite.sourceId)
+    val target = pattern(rewrite.targetId)
+    val sourceCount = count(bytes, source)
+    val targetCount = count(bytes, target)
+    if (sourceCount == 0 && targetCount == 1) return bytes
+    if (sourceCount != 1) {
+        throw PatchException(
+            "Expected one embedded authenticator label reference to 0x${rewrite.sourceId.toString(16)}, found $sourceCount",
+        )
+    }
+    val out = bytes.copyOf()
+    for (offset in 0..(out.size - source.size)) {
+        if (matchesAt(out, source, offset)) {
+            target.copyInto(out, offset)
+            break
+        }
+    }
+    return out
 }
 
 private const val EMBEDDED_SHADED_PREFIX = "org.microg.gms.embedded.shaded."
@@ -575,7 +658,7 @@ private fun addEmbeddedRuntimeManifest(
             }
             appendChild("meta-data") {
                 setAttribute("android:name", "android.accounts.AccountAuthenticator")
-                setAttribute("android:resource", "@xml/morphe_embedded_authenticator")
+                setAttribute("android:resource", "@xml/authenticator")
             }
             appendChild("meta-data") {
                 setAttribute("android:name", "android.accounts.AccountAuthenticator.customTokens")
@@ -878,26 +961,6 @@ private fun addEmbeddedRuntimeManifest(
         addActivity("com.google.android.gms.family.v2.manage.DeleteMemberActivity", "$GMS_PREFIX.family.v2.DELETE_MEMBER")
 
     }
-
-    val authenticator = resourceFile("res/xml/morphe_embedded_authenticator.xml", false)
-    authenticator.parentFile.mkdirs()
-    // GmsCoreSupportPatch rewrites the host's com.google account type to the vendor namespace.
-    // The embedded authenticator must advertise the same type so AccountManager.addAccount
-    // can resolve it from the patched host.
-    authenticator.writeText("""<?xml version="1.0" encoding="utf-8"?>
-<account-authenticator xmlns:android="http://schemas.android.com/apk/res/android"
-    android:accountType="$MICROG_BASE_PACKAGE_NAME" android:customTokens="true"
-    android:icon="@android:drawable/ic_dialog_info" android:smallIcon="@android:drawable/ic_dialog_info"
-    android:label="@string/morphe_embedded_account_label" />
-""")
-    resourceXml("res/values/strings.xml").use { strings ->
-        if (strings.resourceOrNull("morphe_embedded_account_label") == null) {
-            strings.root.appendChild("string") {
-                setAttribute("name", "morphe_embedded_account_label")
-                text = "Google account"
-            }
-        }
-    }
 }
 
 private fun embeddedMicroGDexStreams(): Iterable<Supplier<InputStream>> {
@@ -1048,6 +1111,7 @@ private fun addMicroGResourcesToHostPackageTable() {
         // Relocate it with the DEX classes or the unshaded Material behavior is not a subclass
         // of MicroG's shaded CoordinatorLayout.Behavior and settings inflation crashes.
         rewriteEmbeddedClassNameString(microGPackage, "appbar_scrolling_view_behavior")
+        val accountLabelRewrite = configureEmbeddedAccountLabel(microGPackage, EMBEDDED_ACCOUNT_LABEL)
         val specTypePairs = invokeArsclib(microGPackage, "listSpecTypePairs") as Iterable<*>
         for (specTypePair in specTypePairs) {
             if (specTypePair == null) continue
@@ -1080,7 +1144,11 @@ private fun addMicroGResourcesToHostPackageTable() {
                                 // AAPT2 resource archives use flattened names such as res/-1.xml,
                                 // so checking for res/layout misses dependency layouts entirely.
                                 if (entry.name.startsWith("res/") && entry.name.endsWith(".xml")) {
-                                    remapEmbeddedBinaryResourceIds(rewriteEmbeddedToolbarLayout(bytes))
+                                    var xmlBytes = rewriteEmbeddedToolbarLayout(bytes)
+                                    if (entry.name == accountLabelRewrite.path) {
+                                        xmlBytes = rewriteEmbeddedAuthenticatorLabelReference(xmlBytes, accountLabelRewrite)
+                                    }
+                                    remapEmbeddedBinaryResourceIds(xmlBytes)
                                 } else bytes
                             )
                         }
@@ -1605,7 +1673,7 @@ private class MicroGCategory(
 
 private fun microGAccountsScreen() = MicroGScreenPreference(
     key = "pref_accounts",
-    titleKey = "app_name",
+    titleKey = "pref_accounts_title",
     summaryKey = "pref_accounts_summary",
     preferences = linkedSetOf(
         MicroGCategory(
