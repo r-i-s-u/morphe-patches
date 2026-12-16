@@ -110,6 +110,7 @@ fun gmsCoreSupportPatch(
         val exactReplacements = listOf(
             "com.google" to gmsCoreVendorGroupId,
             "com.google.android.gms" to "$gmsCoreVendorGroupId.android.gms",
+            GMS_CORE_VENDOR_GROUP_ID to gmsCoreVendorGroupId,
 
             // Package names.
             "$fromPackageName.SuggestionProvider" to "$toPackageName.SuggestionProvider",
