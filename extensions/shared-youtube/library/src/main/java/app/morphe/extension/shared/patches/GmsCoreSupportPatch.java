@@ -304,6 +304,7 @@ public class GmsCoreSupportPatch {
      * Injection point.
      */
     public static void checkGmsCore(Activity context) {
+        if (isEmbeddedGmsCore()) return;
         try {
             // Verify the user has not included GmsCore for a root installation.
             // GmsCore Support changes the package name, but with a mounted installation
