@@ -44,11 +44,6 @@ internal const val EXTENSION_CLASS =
     "Lapp/morphe/extension/shared/patches/GmsCoreSupportPatch;"
 
 /**
- * Old vendor id for maximum backwards compatibility.
- */
-internal const val GMS_CORE_VENDOR_GROUP_ID = "app.ytube"
-
-/**
  * A patch that allows patched Google apps to run without root and under a different package name
  * by using GmsCore instead of Google Play Services.
  *
