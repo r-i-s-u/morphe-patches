@@ -61,8 +61,6 @@ import app.morphe.extension.shared.requests.Route;
 import app.morphe.extension.shared.settings.SharedSettings;
 import app.morphe.extension.shared.ui.CustomDialog;
 
-internal const val GMS_CORE_VENDOR_GROUP_ID = "app.ytube"
-    
 @SuppressWarnings("unused")
 public class GmsCoreSupportPatch {
     private static final String GMS_CORE_PACKAGE_NAME

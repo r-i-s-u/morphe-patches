@@ -27,8 +27,6 @@ import app.morphe.patches.music.shared.Constants.COMPATIBILITY_YOUTUBE_MUSIC
 import app.morphe.patches.music.shared.MusicActivityOnCreateFingerprint
 import app.morphe.patches.shared.PrimeMethodFingerprint
 
-internal const val GMS_CORE_VENDOR_GROUP_ID = "app.music"
-
 private const val MUSIC_GMS_CORE_VENDOR_GROUP_ID = "app.music"
 
 val gmsCoreSupportPatch = gmsCoreSupportBasePatch(
