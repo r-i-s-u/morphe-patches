@@ -1197,7 +1197,6 @@ private fun addMicroGResourcesToHostPackageTable(vendor: EmbeddedVendor) {
         // the same APK; giving them the same name makes resource-package resolution ambiguous on
         // Android, which can prevent 0x80 theme/style resources from being applied at runtime.
         invokeArsclib(microGPackage, "setName", gmsPrefix)
-        ensureEmbeddedAppCompatThemeAttrs(microGPackage)
 
         // Rewrite embedded vendor strings in the table (global pool + package string resources).
         run {
