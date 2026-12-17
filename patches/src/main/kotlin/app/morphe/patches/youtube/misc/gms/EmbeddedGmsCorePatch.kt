@@ -1219,10 +1219,15 @@ private fun addMicroGResourcesToHostPackageTable(vendor: EmbeddedVendor) {
             }
         }
         val microGPackage = findEmbeddedArsclibPackage(tableBlock, vendor)
+        val originalPackageName = invokeArsclib(microGPackage, "getName") as? String
         // Keep the embedded package name distinct from the host app package. Both packages share
         // the same APK; giving them the same name makes resource-package resolution ambiguous on
         // Android, which can prevent 0x80 theme/style resources from being applied at runtime.
         invokeArsclib(microGPackage, "setName", gmsPrefix)
+        // Android builds each package's dynamic reference table from the package name in the
+        // resource header and RES_TABLE_LIBRARY_TYPE. If only the header is renamed, package
+        // 0x80 resource IDs have no mapping at runtime and every style/theme lookup fails.
+        renameEmbeddedLibraryPackage(microGPackage, originalPackageName, gmsPrefix)
 
         // Rewrite embedded vendor strings in the table (global pool + package string resources).
         run {
@@ -1268,6 +1273,9 @@ private fun addMicroGResourcesToHostPackageTable(vendor: EmbeddedVendor) {
                 }
             }
         }
+        // Harden AppCompat window attrs in the source table before it is serialized/decoded so both
+        // the in-memory merge path and staged workspace rebuild path see the same styles.
+        ensureEmbeddedAppCompatThemeAttrs(microGPackage)
         // Resource paths are length-prefixed strings in the table's global string pool.
         // Updating them changes chunk offsets, so rebuild the table before serializing it.
         invokeArsclib(tableBlock, "refresh")
@@ -1467,6 +1475,24 @@ private fun retainMergedTableUntilEncoding(coder: Any) {
     field.setBoolean(coder, true)
 }
 
+
+private fun renameEmbeddedLibraryPackage(
+    microGPackage: Any,
+    originalPackageName: String?,
+    resolvedPackageName: String,
+) {
+    val libraryList = invokeArsclib(microGPackage, "getLibraryList") ?: return
+    val entries = invokeArsclib(libraryList, "entries") as? Iterator<*> ?: return
+    while (entries.hasNext()) {
+        val info = entries.next() ?: continue
+        val id = (invokeArsclib(info, "getId") as? Number)?.toInt()
+        val name = invokeArsclib(info, "getName") as? String
+        if (id == 0x80 || (originalPackageName != null && name == originalPackageName)) {
+            invokeArsclib(info, "setName", resolvedPackageName)
+        }
+    }
+}
+
 private fun ensureEmbeddedAppCompatThemeAttrs(microGPackage: Any) {
     try {
         val windowActionBar = arsclibResourceId(microGPackage, "attr", "windowActionBar") ?: return
@@ -1483,7 +1509,8 @@ private fun ensureEmbeddedAppCompatThemeAttrs(microGPackage: Any) {
         val put = mapBagClass.getMethod("put", Any::class.java, Any::class.java)
 
         fun ensure(styleName: String, forceNoTitle: Boolean = true) {
-            val entry = invokeArsclib(microGPackage, "getResource", "style", styleName) ?: return
+            val resource = invokeArsclib(microGPackage, "getResource", "style", styleName) ?: return
+            val entry = invokeArsclib(resource, "getOrCreate", "") ?: invokeArsclib(resource, "get") ?: return
             val bag = createBag.invoke(null, entry) ?: return
             val existing = bag as java.util.Map<*, *>
             if (!existing.containsKey(windowActionBar)) {
