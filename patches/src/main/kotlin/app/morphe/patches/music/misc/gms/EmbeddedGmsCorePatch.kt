@@ -1587,8 +1587,20 @@ private fun qualifyEmbeddedManifestResourceRefs(resourceContext: Any, vendor: Em
     }
 
     val text = manifest.readText()
-    val updated = Regex("""@(?:([A-Za-z0-9_.]+):)?([A-Za-z0-9_]+)/([A-Za-z0-9_.-]+)""")
+    var updated = Regex("""@(?:([A-Za-z0-9_.]+):)?([A-Za-z0-9_]+)/([A-Za-z0-9_.-]+)""")
         .replace(text) { m -> resolveNumericRef(m.value) ?: m.value }
+    // Fallback: ensure LoginActivity uses a resolvable AppCompat theme id.
+    if (updated.contains("""android:theme="@style/Theme.App.Login"""")) {
+        val loginStyle = invokeArsclib(microGPackage, "getResource", "style", "Theme.App.Login")
+            ?: invokeArsclib(microGPackage, "getResource", "style", "Theme.AppCompat.DayNight.NoActionBar")
+        val loginId = (loginStyle?.let { invokeArsclib(it, "getResourceId") } as? Number)?.toInt()
+        if (loginId != null) {
+            updated = updated.replace(
+                """android:theme="@style/Theme.App.Login"""",
+                """android:theme="@0x${Integer.toHexString(loginId)}""""
+            )
+        }
+    }
     if (updated != text) manifest.writeText(updated)
 }
 
