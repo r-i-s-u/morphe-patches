@@ -39,6 +39,7 @@ import app.morphe.patcher.patch.stringOption
 import app.morphe.patcher.util.matchAllMethodIndicesForEach
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
+import java.security.MessageDigest
 import java.util.logging.Logger
 
 private const val PACKAGE_NAME_REDDIT = "com.reddit.frontpage"
@@ -61,7 +62,16 @@ private const val FIXED_SEGMENT_PREFIX = "app"
  */
 private const val FIXED_PACKAGE_NAME_SUFFIX = "fixedname"
 
+/** Value of "GmsCore vendor id" that uses the app default or mutates it for a custom clone package. */
+internal const val AUTOMATIC_GMS_CORE_VENDOR_ID = "Automatic"
+
+/** Vendor namespaces embedded in the unpatched YouTube and YouTube Music apps. */
+internal val BASE_GMS_CORE_VENDOR_IDS = setOf("app.music", "app.ytube")
+
+private val GMS_CORE_VENDOR_ID_OPTION_DEFAULT = AUTOMATIC_GMS_CORE_VENDOR_ID
+
 private lateinit var packageNameOption: Option<String>
+private lateinit var gmsCoreVendorIdOption: Option<String>
 
 /**
  * Fixes a package name that does not follow the Android package name rules.
@@ -141,6 +151,120 @@ fun setOrGetFallbackPackageName(fallbackPackageName: String): String {
 }
 
 /**
+ * Resolve the GmsCore vendor group id for the current patch run.
+ *
+ * A manually configured id always wins. Otherwise a custom clone package name gets a deterministic
+ * alphabet mutation of [baseVendorId], while the default package name keeps the base vendor so the
+ * original patched app and its clone can use separate embedded GmsCore namespaces.
+ */
+internal fun resolveGmsCoreVendorId(
+    baseVendorId: String,
+    fallbackPackageName: String,
+    resolvedPackageName: String = setOrGetFallbackPackageName(fallbackPackageName),
+): String {
+    val configured = gmsCoreVendorIdOption.value?.trim().orEmpty()
+    if (configured.isNotEmpty() && configured != AUTOMATIC_GMS_CORE_VENDOR_ID &&
+        configured.matches(VALID_PACKAGE_NAME_REGEX)
+    ) {
+        return configured
+    }
+
+    return if (resolvedPackageName == fallbackPackageName) {
+        baseVendorId
+    } else {
+        mutateGmsCoreVendorId(baseVendorId, resolvedPackageName)
+    }
+}
+
+/** Deterministically mutate the last segment of a vendor group id using the clone package name. */
+internal fun mutateGmsCoreVendorId(baseVendorId: String, clonePackageName: String): String {
+    val segments = baseVendorId.split('.').filter { it.isNotEmpty() }
+    if (segments.size < 2) return "$baseVendorId.clone"
+
+    val prefix = segments.dropLast(1)
+    val leaf = segments.last()
+    val source = leaf.filter { it in 'a'..'z' }.ifEmpty { "app" }
+    val digest = MessageDigest.getInstance("SHA-256")
+        .digest("$baseVendorId\u0000$clonePackageName".toByteArray(Charsets.UTF_8))
+    val bytes = digest.map { it.toInt() and 0xff }
+
+    val mutated = when (bytes[0] % 4) {
+        // music -> muzic / mujic
+        0 -> {
+            val index = bytes[1] % source.length
+            val delta = 1 + bytes[2] % 5
+            val changed = 'a' + ((source[index] - 'a' + delta) % 26)
+            source.replaceRange(index, index + 1, changed.toString())
+        }
+        // c -> cc, t -> tt
+        1 -> {
+            val index = bytes[1] % source.length
+            source.substring(0, index) + source[index] + source.substring(index)
+        }
+        // ytube -> v / uu / tt / ee
+        2 -> {
+            val length = 1 + bytes[1] % 2
+            val letter = 'a' + bytes[2] % 26
+            letter.toString().repeat(length)
+        }
+        // c -> k
+        else -> {
+            val index = source.length - 1
+            val delta = 1 + bytes[1] % 5
+            val changed = 'a' + ((source[index] - 'a' + delta) % 26)
+            source.replaceRange(index, index + 1, changed.toString())
+        }
+    }
+
+    val uniqueLeaf = if (mutated == source) mutated + ('a' + bytes[3] % 26) else mutated
+    return (prefix + uniqueLeaf).joinToString(".")
+}
+
+/**
+ * Rewrite the known base vendor namespaces inside a string, preserving token boundaries and
+ * leaving an already-resolved vendor untouched even when it contains a base namespace.
+ */
+internal fun rewriteGmsCoreVendorOccurrences(value: String, resolvedVendorId: String): String {
+    val baseVendors = BASE_GMS_CORE_VENDOR_IDS.filter { it != resolvedVendorId }
+    if (baseVendors.isEmpty()) return value
+
+    var rewritten = value
+    val needsProtection = baseVendors.any { resolvedVendorId.contains(it) }
+    var placeholder = "\u0000morphe-vendor\u0000"
+    if (needsProtection) {
+        while (rewritten.contains(placeholder)) placeholder += "\u0000"
+        rewritten = rewritten.replace(resolvedVendorId, placeholder)
+    }
+
+    baseVendors.forEach { baseVendor ->
+        val result = StringBuilder()
+        var cursor = 0
+        while (cursor < rewritten.length) {
+            val index = rewritten.indexOf(baseVendor, cursor)
+            if (index < 0) {
+                result.append(rewritten, cursor, rewritten.length)
+                break
+            }
+            val end = index + baseVendor.length
+            val previous = rewritten.getOrNull(index - 1)
+            val next = rewritten.getOrNull(end)
+            val boundaryBefore = previous == null ||
+                !(previous.isLetterOrDigit() || previous == '_' || previous == '.')
+            val boundaryAfter = next == null || !(next.isLetterOrDigit() || next == '_')
+            if (boundaryBefore && boundaryAfter) {
+                result.append(rewritten, cursor, index).append(resolvedVendorId)
+            } else {
+                result.append(rewritten, cursor, end)
+            }
+            cursor = end
+        }
+        rewritten = result.toString()
+    }
+
+    return if (needsProtection) rewritten.replace(placeholder, resolvedVendorId) else rewritten
+}
+
+/**
  * Selectively changes usage of Context.getPackageName() to the original package name.
  */
 @Suppress("SameParameterValue")
@@ -193,6 +317,19 @@ val cloneAppPatch = patch(
     ) {
         // Invalid package names are fixed during patching. Only reject names with no usable text.
         it!!.split('.').any { segment -> segment.isNotBlank() }
+    }
+
+    gmsCoreVendorIdOption = stringOption(
+        key = "gmsCoreVendorId",
+        default = GMS_CORE_VENDOR_ID_OPTION_DEFAULT,
+        values = mapOf(AUTOMATIC_GMS_CORE_VENDOR_ID to AUTOMATIC_GMS_CORE_VENDOR_ID),
+        title = "GmsCore vendor id",
+        description = "Vendor id for embedded GmsCore. Automatic mutates it for a custom clone " +
+            "package name; a custom value can be entered to choose it manually.",
+        required = true,
+    ) {
+        val value = it!!.trim()
+        value == AUTOMATIC_GMS_CORE_VENDOR_ID || value.matches(VALID_PACKAGE_NAME_REGEX)
     }
 
     val updatePermissionsOption = booleanOption(

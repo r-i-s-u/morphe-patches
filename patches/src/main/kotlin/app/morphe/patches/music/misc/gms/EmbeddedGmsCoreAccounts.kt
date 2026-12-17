@@ -57,21 +57,31 @@ internal fun repairEmbeddedAccounts(appPackage: String, accountType: String) {
     val availability = runCatching { EmbeddedAangAvailabilityFingerprint.method }.getOrNull()
     val coroutine = runCatching { EmbeddedAangCoroutineFingerprint.method }.getOrNull()
 
+    val baseVendors = listOf(GMS_CORE_VENDOR_GROUP_ID, "app.ytube", accountType).distinct()
+
     if (providerLookup == null || accountList == null) {
         // Version mismatch: skip account-repair hooks but keep namespace/authority rewrites.
-        val authority = "$GMS_CORE_VENDOR_GROUP_ID.android.gms.auth.accounts"
         val embeddedAuthority = embeddedAccountsAuthority(appPackage)
-        replaceStrings(
-            string(GMS_CORE_VENDOR_GROUP_ID),
-            string(authority),
-            string("content://$authority"),
-            string("content://$authority/", StringComparisonType.STARTS_WITH),
-        ) { _, _, value ->
-            when (value) {
-                GMS_CORE_VENDOR_GROUP_ID -> accountType
-                authority -> embeddedAuthority
-                else -> "content://$embeddedAuthority" + value.removePrefix("content://$authority")
+        val replacements = baseVendors.flatMap { base ->
+            val authority = "$base.android.gms.auth.accounts"
+            listOf(
+                string(base),
+                string(authority),
+                string("content://$authority"),
+                string("content://$authority/", StringComparisonType.STARTS_WITH),
+            )
+        }.toTypedArray()
+        replaceStrings(*replacements) { _, _, value ->
+            baseVendors.forEach { base ->
+                val authority = "$base.android.gms.auth.accounts"
+                when {
+                    value == base -> return@replaceStrings accountType
+                    value == authority -> return@replaceStrings embeddedAuthority
+                    value.startsWith("content://$authority") ->
+                        return@replaceStrings "content://$embeddedAuthority" + value.removePrefix("content://$authority")
+                }
             }
+            null
         }
         addEmbeddedTokenConstructor()
         return
@@ -133,19 +143,27 @@ internal fun repairEmbeddedAccounts(appPackage: String, accountType: String) {
 
     // GmsCore support normally looks up the companion account type and authority.
     // Use the authenticator and provider registered by the embedded manifest instead.
-    val authority = "$GMS_CORE_VENDOR_GROUP_ID.android.gms.auth.accounts"
     val embeddedAuthority = embeddedAccountsAuthority(appPackage)
-    replaceStrings(
-        string(GMS_CORE_VENDOR_GROUP_ID),
-        string(authority),
-        string("content://$authority"),
-        string("content://$authority/", StringComparisonType.STARTS_WITH),
-    ) { _, _, value ->
-        when (value) {
-            GMS_CORE_VENDOR_GROUP_ID -> accountType
-            authority -> embeddedAuthority
-            else -> "content://$embeddedAuthority" + value.removePrefix("content://$authority")
+    val replacements = baseVendors.flatMap { base ->
+        val authority = "$base.android.gms.auth.accounts"
+        listOf(
+            string(base),
+            string(authority),
+            string("content://$authority"),
+            string("content://$authority/", StringComparisonType.STARTS_WITH),
+        )
+    }.toTypedArray()
+    replaceStrings(*replacements) { _, _, value ->
+        baseVendors.forEach { base ->
+            val authority = "$base.android.gms.auth.accounts"
+            when {
+                value == base -> return@replaceStrings accountType
+                value == authority -> return@replaceStrings embeddedAuthority
+                value.startsWith("content://$authority") ->
+                    return@replaceStrings "content://$embeddedAuthority" + value.removePrefix("content://$authority")
+            }
         }
+        null
     }
 
     addEmbeddedTokenConstructor()

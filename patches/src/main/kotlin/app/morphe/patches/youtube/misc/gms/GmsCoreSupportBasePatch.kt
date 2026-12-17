@@ -25,7 +25,10 @@ import app.morphe.patcher.patch.resourceXml
 import app.morphe.patcher.string
 import app.morphe.patcher.util.registersUsed
 import app.morphe.patcher.util.returnEarly
+import app.morphe.patches.all.misc.clone.BASE_GMS_CORE_VENDOR_IDS
 import app.morphe.patches.all.misc.clone.cloneAppPatch
+import app.morphe.patches.all.misc.clone.resolveGmsCoreVendorId
+import app.morphe.patches.all.misc.clone.rewriteGmsCoreVendorOccurrences
 import app.morphe.patches.all.misc.clone.setOrGetFallbackPackageName
 import app.morphe.patches.all.misc.gms.gmsCorePackageQueriesPatch
 import app.morphe.patches.shared.misc.gms.EXTENSION_CLASS
@@ -108,22 +111,29 @@ fun gmsCoreSupportBasePatch(
         GooglePlayUtilityFingerprint.method.returnEarly(0)
 
         val toPackageName = setOrGetFallbackPackageName(toPackageNameDefault)
+        val vendorId = resolveGmsCoreVendorId(gmsCoreVendorGroupId, toPackageNameDefault, toPackageName)
 
         // Exact string replacements.
 
         val exactReplacements = listOf(
-            "com.google" to gmsCoreVendorGroupId,
-            "com.google.android.gms" to "$gmsCoreVendorGroupId.android.gms",
-            GMS_CORE_VENDOR_GROUP_ID to gmsCoreVendorGroupId,
+            "com.google" to vendorId,
+            "com.google.android.gms" to "$vendorId.android.gms",
+            GMS_CORE_VENDOR_GROUP_ID to vendorId,
 
             // Package names.
             "$fromPackageName.SuggestionProvider" to "$toPackageName.SuggestionProvider",
             "$fromPackageName.fileprovider" to "$toPackageName.fileprovider"
         ) + (GmsCoreSupportConstants.PERMISSIONS + GmsCoreSupportConstants.ACTIONS + GmsCoreSupportConstants.AUTHORITIES).map { fromString ->
-            fromString to fromString.replace("com.google", gmsCoreVendorGroupId)
+            fromString to fromString.replace("com.google", vendorId)
         }
 
         replaceStrings(exactReplacements.map { (fromString, toString) -> string(fromString) to toString })
+
+        replaceStrings(
+            *BASE_GMS_CORE_VENDOR_IDS.map { string(it, StringComparisonType.CONTAINS) }.toTypedArray()
+        ) { _, _, value ->
+            rewriteGmsCoreVendorOccurrences(value, vendorId).takeIf { it != value }
+        }
 
         val authoritiesPrefix = GmsCoreSupportConstants.AUTHORITIES.map { it to "content://$it" }
         fun contentUrisTransform(str: String): String? {
@@ -133,7 +143,7 @@ fun gmsCoreSupportBasePatch(
                 if (str.startsWith(uriPrefix)) {
                     return str.replace(
                         uriPrefix,
-                        "content://${authority.replace("com.google", gmsCoreVendorGroupId)}",
+                        "content://${authority.replace("com.google", vendorId)}",
                     )
                 }
             }
@@ -179,7 +189,7 @@ fun gmsCoreSupportBasePatch(
 
         // Change the vendor of GmsCore in the extension.
         GmsCoreSupportFingerprint.method.returnEarly(
-            gmsCoreVendorGroupId
+            vendorId
         )
 
         // GNP expects the original Google package even when the installed app is renamed.
@@ -529,6 +539,7 @@ fun gmsCoreSupportBaseResourcePatch(
 
     execute {
         val toPackageName = setOrGetFallbackPackageName(toPackageNameDefault)
+        val vendorId = resolveGmsCoreVendorId(gmsCoreVendorGroupId, toPackageNameDefault, toPackageName)
 
         /**
          * Add metadata to manifest to support spoofing the package name and signature of GmsCore.
@@ -539,19 +550,19 @@ fun gmsCoreSupportBaseResourcePatch(
 
                 // Spoof package name and signature.
                 application.appendChild("meta-data") {
-                    setAttribute("android:name", "$gmsCoreVendorGroupId.android.gms.SPOOFED_PACKAGE_NAME")
+                    setAttribute("android:name", "$vendorId.android.gms.SPOOFED_PACKAGE_NAME")
                     setAttribute("android:value", fromPackageName)
                 }
 
                 application.appendChild("meta-data") {
-                    setAttribute("android:name", "$gmsCoreVendorGroupId.android.gms.SPOOFED_PACKAGE_SIGNATURE")
+                    setAttribute("android:name", "$vendorId.android.gms.SPOOFED_PACKAGE_SIGNATURE")
                     setAttribute("android:value", spoofedPackageSignature)
                 }
 
                 // GmsCore presence detection in extension.
                 application.appendChild("meta-data") {
-                    setAttribute("android:name", "$gmsCoreVendorGroupId.MICROG_PACKAGE_NAME")
-                    setAttribute("android:value", "$gmsCoreVendorGroupId.android.gms")
+                    setAttribute("android:name", "$vendorId.MICROG_PACKAGE_NAME")
+                    setAttribute("android:value", "$vendorId.android.gms")
                 }
             }
         }
@@ -564,8 +575,8 @@ fun gmsCoreSupportBaseResourcePatch(
             val transformations = mapOf(
                 "$fromPackageName.permission.C2D_MESSAGE" to "$toPackageName.permission.C2D_MESSAGE",
                 "$fromPackageName.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" to "$toPackageName.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
-                "com.google.android.c2dm" to "$gmsCoreVendorGroupId.android.c2dm",
-                "com.google.android.libraries.photos.api.mars" to "$gmsCoreVendorGroupId.android.apps.photos.api.mars",
+                "com.google.android.c2dm" to "$vendorId.android.c2dm",
+                "com.google.android.libraries.photos.api.mars" to "$vendorId.android.apps.photos.api.mars",
             )
 
             resourceXml("AndroidManifest.xml").use { manifest ->
@@ -581,6 +592,7 @@ fun gmsCoreSupportBaseResourcePatch(
                             value
                         }
                         transformations.forEach { (from, to) -> replaced = replaced.replace(from, to) }
+                        replaced = rewriteGmsCoreVendorOccurrences(replaced, vendorId)
                         if (replaced != value) element.setAttribute(name, replaced)
                     }
                 }

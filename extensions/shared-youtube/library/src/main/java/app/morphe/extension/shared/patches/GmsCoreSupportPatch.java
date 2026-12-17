@@ -1056,12 +1056,19 @@ public class GmsCoreSupportPatch {
     }
 
     private static String getGmsCoreDownload() {
-        //noinspection SwitchStatementWithTooFewBranches
-        return switch (getGmsCoreVendorGroupId()) {
-            case "app.revanced" -> "https://morphe.software/microg";
-            case "app.ytube" -> "https://github.com/r-i-s-u/microG/releases";
-            default -> getGmsCoreVendorGroupId() + ".android.gms";
-        };
+        String vendor = getGmsCoreVendorGroupId();
+        if ("app.revanced".equals(vendor) || vendor.startsWith("app.revanced.")) {
+            return "https://morphe.software/microg";
+        }
+        if ("app.ytube".equals(vendor) || "app.music".equals(vendor)
+                || vendor.startsWith("app.ytube.") || vendor.startsWith("app.music.")) {
+            return "https://github.com/r-i-s-u/microG/releases";
+        }
+        // For cloned/mutated vendor ids, fall back to the corresponding base release.
+        if (vendor.contains("ytube") || vendor.contains("music")) {
+            return "https://github.com/r-i-s-u/microG/releases";
+        }
+        return vendor + ".android.gms";
     }
 
     public static String getMicroGAccountType() {

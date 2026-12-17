@@ -5,6 +5,7 @@
 package app.morphe.patches.youtube.misc.gms
 
 import app.morphe.patcher.Fingerprint
+import app.morphe.patcher.StringComparisonType
 import app.morphe.patcher.methodCall
 import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
@@ -25,6 +26,9 @@ import app.morphe.patcher.extensions.InstructionExtensions.removeInstruction
 import app.morphe.patcher.util.addMethod
 import app.morphe.patcher.util.matchAllMethodIndicesForEach
 import app.morphe.patcher.util.returnEarly
+import app.morphe.patches.all.misc.clone.BASE_GMS_CORE_VENDOR_IDS
+import app.morphe.patches.all.misc.clone.resolveGmsCoreVendorId
+import app.morphe.patches.all.misc.clone.rewriteGmsCoreVendorOccurrences
 import app.morphe.patches.all.misc.clone.setOrGetFallbackPackageName
 import app.morphe.patches.shared.misc.gms.EXTENSION_CLASS as GMS_SUPPORT_EXTENSION_CLASS
 import app.morphe.patches.shared.misc.settings.preference.BasePreference
@@ -85,10 +89,22 @@ import com.android.tools.smali.dexlib2.rewriter.RewriterModule
 import com.android.tools.smali.dexlib2.rewriter.Rewriters
 import com.android.tools.smali.dexlib2.writer.pool.DexPool
 
-private const val C2DM_PREFIX = "app.ytube.android.c2dm"
-private const val MICROG_BASE_PACKAGE_NAME = "app.ytube"
-private const val GMS_PREFIX = "app.ytube.android.gms"
+private const val BASE_MICROG_VENDOR = "app.ytube"
 private const val EMBEDDED_ACCOUNT_LABEL = "YouTube"
+
+private data class EmbeddedVendor(
+    val baseVendor: String,
+    val vendor: String,
+) {
+    val gmsPrefix: String = "$vendor.android.gms"
+    val c2dmPrefix: String = "$vendor.android.c2dm"
+}
+
+private fun resolveEmbeddedVendor(): EmbeddedVendor {
+    val resolvedPackage = setOrGetFallbackPackageName(MORPHE_YOUTUBE_PACKAGE_NAME)
+    val vendor = resolveGmsCoreVendorId(BASE_MICROG_VENDOR, MORPHE_YOUTUBE_PACKAGE_NAME, resolvedPackage)
+    return EmbeddedVendor(BASE_MICROG_VENDOR, vendor)
+}
 
 private fun invokeArsclib(target: Any, name: String, vararg arguments: Any?): Any? {
     fun accepts(parameter: Class<*>, argument: Any?): Boolean {
@@ -153,7 +169,7 @@ private fun findArsclibPackage(tableBlock: Any, packageName: String): Any {
 }
 
 /** Rewrite a string resource that names a dependency class before resources are merged. */
-private fun rewriteEmbeddedClassNameString(packageBlock: Any, resourceName: String) {
+private fun rewriteEmbeddedClassNameString(packageBlock: Any, resourceName: String, resolvedVendor: String) {
     val resource = invokeArsclib(packageBlock, "getResource", "string", resourceName)
         ?: throw PatchException("Embedded MicroG string resource $resourceName is missing")
     val entries = invokeArsclib(resource, "iterator") as Iterator<*>
@@ -161,13 +177,13 @@ private fun rewriteEmbeddedClassNameString(packageBlock: Any, resourceName: Stri
         val entry = entries.next() ?: continue
         val value = invokeArsclib(entry, "getResValue") ?: continue
         val className = invokeArsclib(value, "getDataAsString") as? String ?: continue
-        val relocatedName = relocateEmbeddedClassName(className)
+        val relocatedName = relocateEmbeddedClassName(className, resolvedVendor)
         if (relocatedName != className) invokeArsclib(entry, "setDataAsString", relocatedName)
     }
 }
 
 /** Relocate custom view tags in MicroG layouts to match the shaded dependency classes. */
-private fun rewriteEmbeddedToolbarLayout(bytes: ByteArray): ByteArray {
+private fun rewriteEmbeddedToolbarLayout(bytes: ByteArray, resolvedVendor: String): ByteArray {
     val documentClass = Class.forName("com.reandroid.arsc.chunk.xml.ResXmlDocument")
     val document = documentClass.getDeclaredConstructor().newInstance()
     invokeArsclib(document, "readBytes", ByteArrayInputStream(bytes))
@@ -180,7 +196,7 @@ private fun rewriteEmbeddedToolbarLayout(bytes: ByteArray): ByteArray {
         val targetName = if (name == "com.google.android.material.appbar.MaterialToolbar") {
             "androidx.appcompat.widget.Toolbar"
         } else name
-        val relocated = relocateEmbeddedClassName(targetName)
+        val relocated = relocateEmbeddedClassName(targetName, resolvedVendor)
         if (relocated != name) {
             invokeArsclib(element, "setName", relocated)
             changed = true
@@ -194,7 +210,7 @@ private fun rewriteEmbeddedToolbarLayout(bytes: ByteArray): ByteArray {
             val attributeName = invokeArsclib(attribute, "getName") as? String ?: continue
             if (attributeName != "name" && attributeName != "class") continue
             val value = invokeArsclib(attribute, "getDataAsString") as? String ?: continue
-            val relocatedValue = relocateEmbeddedClassName(value)
+            val relocatedValue = relocateEmbeddedClassName(value, resolvedVendor)
             if (relocatedValue != value) {
                 invokeArsclib(attribute, "setDataAsString", relocatedValue)
                 changed = true
@@ -248,6 +264,27 @@ private fun configureEmbeddedAccountLabel(packageBlock: Any, appName: String): E
     return EmbeddedAccountLabelRewrite(authenticatorPath, gmsAppNameId, googleAccountLabelId)
 }
 
+private fun rewriteEmbeddedXmlVendorStrings(bytes: ByteArray, resolvedVendor: String): ByteArray {
+    val documentClass = Class.forName("com.reandroid.arsc.chunk.xml.ResXmlDocument")
+    val document = documentClass.getDeclaredConstructor().newInstance()
+    invokeArsclib(document, "readBytes", ByteArrayInputStream(bytes))
+    val pool = invokeArsclib(document, "getStringPool") ?: return bytes
+    val items = invokeArsclib(pool, "iterator") as Iterator<*>
+    var changed = false
+    while (items.hasNext()) {
+        val item = items.next() ?: continue
+        val value = invokeArsclib(item, "get") as? String ?: continue
+        val rewritten = rewriteGmsCoreVendorOccurrences(value, resolvedVendor)
+        if (rewritten != value) {
+            invokeArsclib(item, "set", rewritten, true)
+            changed = true
+        }
+    }
+    if (!changed) return bytes
+    invokeArsclib(document, "refreshFull")
+    return invokeArsclib(document, "getBytes") as ByteArray
+}
+
 private fun rewriteEmbeddedAuthenticatorLabelReference(
     bytes: ByteArray,
     rewrite: EmbeddedAccountLabelRewrite,
@@ -297,7 +334,7 @@ private fun rewriteEmbeddedAuthenticatorLabelReference(
 private const val EMBEDDED_SHADED_PREFIX = "org.microg.gms.embedded.shaded."
 
 /** Keep platform and MicroG entry points stable; isolate bundled libraries and GMS API models. */
-private fun shouldRelocateEmbeddedClass(className: String): Boolean {
+private fun shouldRelocateEmbeddedClass(className: String, resolvedVendor: String): Boolean {
     val name = className.removePrefix("L").removeSuffix(";").replace('/', '.')
     return name.isNotEmpty() && !name.startsWith("[") &&
         !name.startsWith("android.") && !name.startsWith("java.") &&
@@ -306,18 +343,20 @@ private fun shouldRelocateEmbeddedClass(className: String): Boolean {
         !name.startsWith("org.xmlpull.") && !name.startsWith("org.xml.sax.") &&
         !name.startsWith("org.w3c.") && !name.startsWith("org.chromium.support_lib_boundary.") &&
         !name.startsWith("org.json.") &&
-        !name.startsWith("org.microg.") && !name.startsWith("$MICROG_BASE_PACKAGE_NAME.") &&
+        !name.startsWith("org.microg.") &&
+        !BASE_GMS_CORE_VENDOR_IDS.any { name.startsWith("$it.") || name == it } &&
+        !name.startsWith("$resolvedVendor.") && name != resolvedVendor &&
         // YouTube ships classes under this namespace too. Leaving MicroG's SafeParcelable
         // models here makes its GetServiceRequest CREATOR resolve YouTube's Scope.CREATOR,
         // whose type is incompatible with MicroG's SafeParcelableCreatorAndWriter contract.
         (!name.startsWith("com.google.android.gms.") || name.startsWith("com.google.android.gms.common."))
 }
 
-private fun relocateEmbeddedClassName(className: String): String {
+private fun relocateEmbeddedClassName(className: String, resolvedVendor: String): String {
     val normalized = className.removePrefix("L").removeSuffix(";").replace('/', '.')
     // Keep Android drawable/layout tags such as vector, selector, and shape unchanged.
     if (!normalized.contains('.')) return className
-    if (!shouldRelocateEmbeddedClass(normalized)) return className
+    if (!shouldRelocateEmbeddedClass(normalized, resolvedVendor)) return className
     return EMBEDDED_SHADED_PREFIX + normalized
 }
 
@@ -350,7 +389,7 @@ private fun openBundledResource(group: String, name: String): InputStream {
     return connection.inputStream
 }
 /** Import every activity and alias declared by the bundled MicroG runtime manifest. */
-private fun mergeEmbeddedActivities(application: XmlElement) {
+private fun mergeEmbeddedActivities(application: XmlElement, resolvedVendor: String) {
     val manifestStream = openBundledResource("embedded", "microg-runtime-components.xml")
 
     val factory = DocumentBuilderFactory.newInstance().apply {
@@ -362,7 +401,7 @@ private fun mergeEmbeddedActivities(application: XmlElement) {
 
     fun normalizedValue(name: String, value: String): String {
         var normalized = value
-            .replace("\${basePackageName}", MICROG_BASE_PACKAGE_NAME)
+            .replace("\${basePackageName}", resolvedVendor)
             // Match the standard MicroG build flavor, which keeps the launcher alias enabled.
             .replace("\${launcherIconEnabled}", "false")
         if (name == "android:name" || name == "android:targetActivity") {
@@ -372,7 +411,7 @@ private fun mergeEmbeddedActivities(application: XmlElement) {
                 else -> normalized
             }
         }
-        return normalized
+        return rewriteGmsCoreVendorOccurrences(normalized, resolvedVendor)
     }
 
     fun copyAttributes(target: XmlElement, source: Element) {
@@ -467,26 +506,48 @@ private fun remapEmbeddedResourceValue(value: EncodedValue): EncodedValue = when
     else -> value
 }
 
-private fun relocateEmbeddedDex(bytes: ByteArray, output: File): ByteArray {
+private fun relocateEmbeddedDex(bytes: ByteArray, output: File, vendor: EmbeddedVendor): ByteArray {
     val input = DexBackedDexFile.fromInputStream(Opcodes.getDefault(), ByteArrayInputStream(bytes))
     val rewriter = DexRewriter(object : RewriterModule() {
+        fun rewriteVendorString(value: String): String {
+            var rewritten = when (value) {
+                "androidx.work.workdb" -> "androidx.work.workdc"
+                "com.google" -> vendor.vendor
+                else -> value
+            }
+            rewritten = rewriteGmsCoreVendorOccurrences(rewritten, vendor.vendor)
+            return rewritten
+        }
+
+        override fun getEncodedValueRewriter(rewriters: Rewriters): Rewriter<EncodedValue> {
+            val defaultRewriter = super.getEncodedValueRewriter(rewriters)
+            return Rewriter { value ->
+                when (value) {
+                    is com.android.tools.smali.dexlib2.iface.value.StringEncodedValue -> {
+                        val remapped = remapEmbeddedResourceValue(value)
+                        val original = (remapped as? com.android.tools.smali.dexlib2.iface.value.StringEncodedValue)?.value
+                        val rewritten = original?.let(::rewriteVendorString)
+                        if (rewritten != null && rewritten != original) {
+                            com.android.tools.smali.dexlib2.immutable.value.ImmutableStringEncodedValue(rewritten)
+                        } else remapped
+                    }
+                    else -> {
+                        val remapped = remapEmbeddedResourceValue(value)
+                        defaultRewriter.rewrite(remapped)
+                    }
+                }
+            }
+        }
+
         override fun getInstructionRewriter(rewriters: Rewriters): Rewriter<Instruction> {
             val defaultRewriter = super.getInstructionRewriter(rewriters)
             return Rewriter { instruction ->
                 val oldString = if (instruction is ReferenceInstruction && instruction.referenceType == ReferenceType.STRING) {
                     (instruction.reference as StringReference).string
                 } else null
-                val newString = when (oldString) {
-                    // WorkManager otherwise opens the host YouTube database, which may use a
-                    // different schema version. Keep MicroG's scheduler state in its own DB.
-                    "androidx.work.workdb" -> "androidx.work.workdc"
-                    // GmsCoreSupportPatch rewrites the host's account type to the vendor namespace. Keep
-                    // MicroG's inlined AuthConstants.DEFAULT_ACCOUNT_TYPE in sync with it.
-                    "com.google" -> MICROG_BASE_PACKAGE_NAME
-                    else -> null
-                }
+                val newString = oldString?.let(::rewriteVendorString)
                 when {
-                    newString != null && instruction is OneRegisterInstruction -> {
+                    newString != null && newString != oldString && instruction is OneRegisterInstruction -> {
                         // Preserve the original instruction width so branch and try offsets remain valid.
                         val newName = ImmutableStringReference(newString)
                         if (instruction.opcode == Opcode.CONST_STRING_JUMBO) {
@@ -518,13 +579,18 @@ private fun relocateEmbeddedDex(bytes: ByteArray, output: File): ByteArray {
                 val rewritten = defaultRewriter.rewrite(field)
                 val initialValue = rewritten.initialValue
                 val remapped = if (initialValue == null) null else remapEmbeddedResourceValue(initialValue)
-                if (remapped === initialValue) rewritten
+                val remappedString = (remapped as? com.android.tools.smali.dexlib2.iface.value.StringEncodedValue)?.value
+                    ?.let(::rewriteVendorString)
+                val finalValue = if (remappedString != null && remapped is com.android.tools.smali.dexlib2.iface.value.StringEncodedValue && remappedString != remapped.value) {
+                    com.android.tools.smali.dexlib2.immutable.value.ImmutableStringEncodedValue(remappedString)
+                } else remapped
+                if (finalValue === initialValue) rewritten
                 else ImmutableField(
                     rewritten.definingClass,
                     rewritten.name,
                     rewritten.type,
                     rewritten.accessFlags,
-                    remapped,
+                    finalValue,
                     rewritten.annotations,
                     rewritten.hiddenApiRestrictions,
                 )
@@ -537,7 +603,7 @@ private fun relocateEmbeddedDex(bytes: ByteArray, output: File): ByteArray {
             if (!descriptor.startsWith("L") || !descriptor.endsWith(";")) type
             else {
                 val internalName = descriptor.substring(1, descriptor.length - 1)
-                if (shouldRelocateEmbeddedClass(internalName)) {
+                if (shouldRelocateEmbeddedClass(internalName, vendor.vendor)) {
                     "$arrayPrefix L${EMBEDDED_SHADED_PREFIX.replace('.', '/')}$internalName;".replace(" ", "")
                 } else type
             }
@@ -553,7 +619,11 @@ private fun addEmbeddedRuntimeManifest(
     appPackage: String,
     accountsAuthority: String,
     exportAccountsProvider: Boolean,
+    vendor: EmbeddedVendor,
 ) {
+    val c2dmPrefix = vendor.c2dmPrefix
+    val microgBasePackageName = vendor.vendor
+    val gmsPrefix = vendor.gmsPrefix
     resourceXml("AndroidManifest.xml").use { manifest ->
         val root = manifest.root
         val application = manifest.elements("application").first()
@@ -561,7 +631,7 @@ private fun addEmbeddedRuntimeManifest(
         // Keep all upstream MicroG activities and aliases available in the host. The curated
         // snapshot is generated from the bundled MicroG 7.4.0 manifest and retains their intent
         // filters, process, theme, export, and task settings.
-        mergeEmbeddedActivities(application)
+        mergeEmbeddedActivities(application, vendor.vendor)
 
         fun addPermission(name: String, protection: String) {
             if (manifest.elements("permission").none { it.attribute("android:name") == name }) {
@@ -575,11 +645,11 @@ private fun addEmbeddedRuntimeManifest(
             }
         }
 
-        addPermission("$C2DM_PREFIX.permission.RECEIVE", "normal")
-        addPermission("$C2DM_PREFIX.permission.SEND", "signature")
-        addPermission("$MICROG_BASE_PACKAGE_NAME.android.gtalkservice.permission.GTALK_SERVICE", "signature")
-        addPermission("$MICROG_BASE_PACKAGE_NAME.gms.STATUS_BROADCAST", "normal")
-        addPermission("$GMS_PREFIX.auth.permission.GOOGLE_ACCOUNT_CHANGE", "signature")
+        addPermission("$c2dmPrefix.permission.RECEIVE", "normal")
+        addPermission("$c2dmPrefix.permission.SEND", "signature")
+        addPermission("$microgBasePackageName.android.gtalkservice.permission.GTALK_SERVICE", "signature")
+        addPermission("$microgBasePackageName.gms.STATUS_BROADCAST", "normal")
+        addPermission("$gmsPrefix.auth.permission.GOOGLE_ACCOUNT_CHANGE", "signature")
         addPermission("$appPackage.permission.READ_SETTINGS", "signature")
         addPermission("$appPackage.permission.WRITE_SETTINGS", "signature")
         listOf(
@@ -602,9 +672,9 @@ private fun addEmbeddedRuntimeManifest(
             "android.permission.FOREGROUND_SERVICE_DATA_SYNC",
             "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
             "android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS",
-            "$MICROG_BASE_PACKAGE_NAME.android.gtalkservice.permission.GTALK_SERVICE",
-            "$MICROG_BASE_PACKAGE_NAME.gms.STATUS_BROADCAST",
-            "$GMS_PREFIX.auth.permission.GOOGLE_ACCOUNT_CHANGE",
+            "$microgBasePackageName.android.gtalkservice.permission.GTALK_SERVICE",
+            "$microgBasePackageName.gms.STATUS_BROADCAST",
+            "$gmsPrefix.auth.permission.GOOGLE_ACCOUNT_CHANGE",
         ).forEach { permission ->
             if (manifest.elements("uses-permission").none { it.attribute("android:name") == permission }) {
                 root.insertChild(application.index, "uses-permission") { setAttribute("android:name", permission) }
@@ -643,25 +713,25 @@ private fun addEmbeddedRuntimeManifest(
             }
         }
 
-        addService("org.microg.gms.checkin.CheckinService", true, action = "$GMS_PREFIX.checkin.BIND_TO_SERVICE")
+        addService("org.microg.gms.checkin.CheckinService", true, action = "$gmsPrefix.checkin.BIND_TO_SERVICE")
         application.elements("service").first { it.attribute("android:name") == "org.microg.gms.checkin.CheckinService" }
             .setAttribute("android:foregroundServiceType", "dataSync")
         addService("org.microg.gms.gcm.PushRegisterService", true, ":persistent")
         application.elements("service").first { it.attribute("android:name") == "org.microg.gms.gcm.PushRegisterService" }
             .appendChild("intent-filter") {
-                appendChild("action") { setAttribute("android:name", "$C2DM_PREFIX.intent.REGISTER") }
-                appendChild("action") { setAttribute("android:name", "$C2DM_PREFIX.intent.UNREGISTER") }
+                appendChild("action") { setAttribute("android:name", "$c2dmPrefix.intent.REGISTER") }
+                appendChild("action") { setAttribute("android:name", "$c2dmPrefix.intent.UNREGISTER") }
                 appendChild("category") { setAttribute("android:name", "android.intent.category.DEFAULT") }
             }
         addService("org.microg.gms.gcm.McsService", false, ":persistent")
         addService("org.microg.gms.gcm.GcmInGmsService", false, ":persistent")
-        addReceiver("org.microg.gms.gcm.PushRegisterReceiver", true, ":persistent", "$MICROG_BASE_PACKAGE_NAME.iid.TOKEN_REQUEST")
+        addReceiver("org.microg.gms.gcm.PushRegisterReceiver", true, ":persistent", "$microgBasePackageName.iid.TOKEN_REQUEST")
         addReceiver(
             "org.microg.gms.gcm.GcmRegistrationReceiver", false, ":persistent",
-            "$MICROG_BASE_PACKAGE_NAME.gms.gcm.CONNECTED", "$MICROG_BASE_PACKAGE_NAME.gms.gcm.REGISTER_ACCOUNT",
-            "$MICROG_BASE_PACKAGE_NAME.gms.gcm.REGISTER_ALL_ACCOUNTS", "$C2DM_PREFIX.intent.RECEIVE",
+            "$microgBasePackageName.gms.gcm.CONNECTED", "$microgBasePackageName.gms.gcm.REGISTER_ACCOUNT",
+            "$microgBasePackageName.gms.gcm.REGISTER_ALL_ACCOUNTS", "$c2dmPrefix.intent.RECEIVE",
         )
-        addReceiver("org.microg.gms.gcm.SendReceiver", true, ":persistent", "$MICROG_BASE_PACKAGE_NAME.android.gcm.intent.SEND")
+        addReceiver("org.microg.gms.gcm.SendReceiver", true, ":persistent", "$microgBasePackageName.android.gcm.intent.SEND")
         addReceiver("org.microg.gms.gcm.ServiceInfoReceiver", false, ":persistent")
         addReceiver(
             "org.microg.gms.gcm.TriggerReceiver", true, ":persistent",
@@ -669,7 +739,7 @@ private fun addEmbeddedRuntimeManifest(
             "android.intent.action.AIRPLANE_MODE",
             "android.net.conn.CONNECTIVITY_CHANGE",
             "android.net.conn.BACKGROUND_DATA_SETTING_CHANGED",
-            "$MICROG_BASE_PACKAGE_NAME.gms.gcm.RECONNECT",
+            "$microgBasePackageName.gms.gcm.RECONNECT",
             "android.intent.action.MY_PACKAGE_REPLACED",
             "android.intent.action.PACKAGE_RESTARTED",
         )
@@ -694,13 +764,13 @@ private fun addEmbeddedRuntimeManifest(
         }
 
         addService("com.google.android.gms.auth.GetToken", true)
-        addService("org.microg.gms.signin.SignInService", true, action = "$GMS_PREFIX.signin.service.START")
+        addService("org.microg.gms.signin.SignInService", true, action = "$gmsPrefix.signin.service.START")
         application.elements("service").first { it.attribute("android:name") == "org.microg.gms.signin.SignInService" }
             .appendChild("intent-filter") {
                 appendChild("action") { setAttribute("android:name", "com.google.android.gms.signin.service.START") }
                 appendChild("category") { setAttribute("android:name", "android.intent.category.DEFAULT") }
             }
-        addService("org.microg.gms.auth.signin.AuthSignInService", true, action = "$GMS_PREFIX.auth.api.signin.service.START")
+        addService("org.microg.gms.auth.signin.AuthSignInService", true, action = "$gmsPrefix.auth.api.signin.service.START")
         application.elements("service").first { it.attribute("android:name") == "org.microg.gms.auth.signin.AuthSignInService" }
             .appendChild("intent-filter") {
                 appendChild("action") { setAttribute("android:name", "com.google.android.gms.auth.api.signin.service.START") }
@@ -710,52 +780,52 @@ private fun addEmbeddedRuntimeManifest(
         addService("org.microg.gms.auth.credentials.CredentialsService", true)
         application.elements("service").first { it.attribute("android:name") == "org.microg.gms.auth.credentials.CredentialsService" }
             .appendChild("intent-filter") {
-                appendChild("action") { setAttribute("android:name", "$GMS_PREFIX.auth.api.credentials.service.START") }
+                appendChild("action") { setAttribute("android:name", "$gmsPrefix.auth.api.credentials.service.START") }
                 appendChild("action") { setAttribute("android:name", "com.google.android.gms.auth.api.credentials.service.START") }
             }
         addService("org.microg.gms.auth.proxy.AuthProxyService", true)
         application.elements("service").first { it.attribute("android:name") == "org.microg.gms.auth.proxy.AuthProxyService" }
             .appendChild("intent-filter") {
-                appendChild("action") { setAttribute("android:name", "$GMS_PREFIX.auth.service.START") }
+                appendChild("action") { setAttribute("android:name", "$gmsPrefix.auth.service.START") }
                 appendChild("action") { setAttribute("android:name", "com.google.android.gms.auth.service.START") }
             }
-        addService("org.microg.gms.auth.appcert.AppCertService", true, action = "$GMS_PREFIX.auth.be.appcert.AppCertService")
+        addService("org.microg.gms.auth.appcert.AppCertService", true, action = "$gmsPrefix.auth.be.appcert.AppCertService")
         application.elements("service").first { it.attribute("android:name") == "org.microg.gms.auth.appcert.AppCertService" }
             .appendChild("intent-filter") {
                 appendChild("action") { setAttribute("android:name", "com.google.android.gms.auth.be.appcert.AppCertService") }
                 appendChild("category") { setAttribute("android:name", "android.intent.category.DEFAULT") }
             }
-        addService("org.microg.gms.credential.CredentialManagerService", true, action = "$GMS_PREFIX.credential.manager.service.firstparty.START")
+        addService("org.microg.gms.credential.CredentialManagerService", true, action = "$gmsPrefix.credential.manager.service.firstparty.START")
         application.elements("service").first { it.attribute("android:name") == "org.microg.gms.credential.CredentialManagerService" }
             .appendChild("intent-filter") {
                 appendChild("action") { setAttribute("android:name", "com.google.android.gms.credential.manager.service.firstparty.START") }
                 appendChild("category") { setAttribute("android:name", "android.intent.category.DEFAULT") }
             }
-        addService("org.microg.gms.auth.credentials.identity.AuthorizationService", true, action = "$GMS_PREFIX.auth.api.identity.service.authorization.START")
+        addService("org.microg.gms.auth.credentials.identity.AuthorizationService", true, action = "$gmsPrefix.auth.api.identity.service.authorization.START")
         application.elements("service").first { it.attribute("android:name") == "org.microg.gms.auth.credentials.identity.AuthorizationService" }
             .appendChild("intent-filter") {
                 appendChild("action") { setAttribute("android:name", "com.google.android.gms.auth.api.identity.service.authorization.START") }
                 appendChild("category") { setAttribute("android:name", "android.intent.category.DEFAULT") }
             }
-        addService("org.microg.gms.auth.credentials.identity.IdentitySignInService", true, action = "$GMS_PREFIX.auth.api.identity.service.signin.START")
+        addService("org.microg.gms.auth.credentials.identity.IdentitySignInService", true, action = "$gmsPrefix.auth.api.identity.service.signin.START")
         application.elements("service").first { it.attribute("android:name") == "org.microg.gms.auth.credentials.identity.IdentitySignInService" }
             .appendChild("intent-filter") {
                 appendChild("action") { setAttribute("android:name", "com.google.android.gms.auth.api.identity.service.signin.START") }
                 appendChild("category") { setAttribute("android:name", "android.intent.category.DEFAULT") }
             }
-        addService("org.microg.gms.auth.folsom.KeyRetrievalService", true, action = "$GMS_PREFIX.auth.key.retrieval.service.START")
+        addService("org.microg.gms.auth.folsom.KeyRetrievalService", true, action = "$gmsPrefix.auth.key.retrieval.service.START")
         application.elements("service").first { it.attribute("android:name") == "org.microg.gms.auth.folsom.KeyRetrievalService" }
             .appendChild("intent-filter") {
                 appendChild("action") { setAttribute("android:name", "com.google.android.gms.auth.key.retrieval.service.START") }
                 appendChild("category") { setAttribute("android:name", "android.intent.category.DEFAULT") }
             }
-        addService("org.microg.gms.auth.account.data.AccountDataService", true, action = "$GMS_PREFIX.auth.account.data.service.START")
+        addService("org.microg.gms.auth.account.data.AccountDataService", true, action = "$gmsPrefix.auth.account.data.service.START")
         application.elements("service").first { it.attribute("android:name") == "org.microg.gms.auth.account.data.AccountDataService" }
             .appendChild("intent-filter") {
                 appendChild("action") { setAttribute("android:name", "com.google.android.gms.auth.account.data.service.START") }
                 appendChild("category") { setAttribute("android:name", "android.intent.category.DEFAULT") }
             }
-        addService("org.microg.gms.potokens.PoTokensService", true, action = "$GMS_PREFIX.potokens.service.START")
+        addService("org.microg.gms.potokens.PoTokensService", true, action = "$gmsPrefix.potokens.service.START")
         application.elements("service").first { it.attribute("android:name") == "org.microg.gms.potokens.PoTokensService" }
             .appendChild("intent-filter") {
                 appendChild("action") { setAttribute("android:name", "com.google.android.gms.potokens.service.START") }
@@ -782,13 +852,13 @@ private fun addEmbeddedRuntimeManifest(
                 }
             }
         }
-        addReceiver("org.microg.gms.auth.gcm.GcmReceiver", false, ":persistent", "$MICROG_BASE_PACKAGE_NAME.gms.gcm.MESSAGE_RECEIVE", "$MICROG_BASE_PACKAGE_NAME.gms.gcm.NOTIFY_COMPLETE")
+        addReceiver("org.microg.gms.auth.gcm.GcmReceiver", false, ":persistent", "$microgBasePackageName.gms.gcm.MESSAGE_RECEIVE", "$microgBasePackageName.gms.gcm.NOTIFY_COMPLETE")
         addService("org.microg.gms.auth.gcm.GcmReceiverService", false, ":persistent")
 
         if (application.elements("provider").none { it.attribute("android:name") == "org.microg.gms.gservices.GServicesProvider" }) {
             application.appendChild("provider") {
                 setAttribute("android:name", "org.microg.gms.gservices.GServicesProvider")
-                setAttribute("android:authorities", "$MICROG_BASE_PACKAGE_NAME.android.gsf.gservices")
+                setAttribute("android:authorities", "$microgBasePackageName.android.gsf.gservices")
                 setAttribute("android:exported", "true")
             }
         }
@@ -817,16 +887,16 @@ private fun addEmbeddedRuntimeManifest(
                 process?.let { setAttribute("android:process", it) }
             }
         }
-        addProvider("org.microg.gms.feeds.SubscribedFeedsProvider", "$MICROG_BASE_PACKAGE_NAME.android.gsf.subscribedfeeds", true)
-        addProvider("org.microg.gms.phenotype.ConfigurationProvider", "$GMS_PREFIX.phenotype", true)
-        addProvider("org.microg.gms.settings.GmsFileProvider", "$GMS_PREFIX.fileprovider", false, grantUriPermissions = true)
-        addProvider("org.microg.gms.chimera.ServiceProvider", "$GMS_PREFIX.chimera", true)
+        addProvider("org.microg.gms.feeds.SubscribedFeedsProvider", "$microgBasePackageName.android.gsf.subscribedfeeds", true)
+        addProvider("org.microg.gms.phenotype.ConfigurationProvider", "$gmsPrefix.phenotype", true)
+        addProvider("org.microg.gms.settings.GmsFileProvider", "$gmsPrefix.fileprovider", false, grantUriPermissions = true)
+        addProvider("org.microg.gms.chimera.ServiceProvider", "$gmsPrefix.chimera", true)
         application.elements("provider").first { it.attribute("android:name") == "org.microg.gms.settings.GmsFileProvider" }
             .appendChild("meta-data") {
                 setAttribute("android:name", "android.support.FILE_PROVIDER_PATHS")
                 setAttribute("android:resource", "@xml/file_provider_paths")
             }
-        addProvider("org.microg.gms.embedded.shaded.androidx.startup.InitializationProvider", "$MORPHE_YOUTUBE_PACKAGE_NAME.androidx-startup", false)
+        addProvider("org.microg.gms.embedded.shaded.androidx.startup.InitializationProvider", "$appPackage.androidx-startup", false)
         application.elements("provider").firstOrNull { it.attribute("android:name") == "org.microg.gms.embedded.shaded.androidx.startup.InitializationProvider" }
             ?.apply {
                 listOf(
@@ -852,7 +922,7 @@ private fun addEmbeddedRuntimeManifest(
                 appendChild("action") { setAttribute("android:name", "android.intent.action.PACKAGE_DATA_CLEARED") }
                 appendChild("data") { setAttribute("android:scheme", "package") }
             }
-        addService("org.microg.gms.phenotype.PhenotypeService", true, action = "$GMS_PREFIX.phenotype.service.START")
+        addService("org.microg.gms.phenotype.PhenotypeService", true, action = "$gmsPrefix.phenotype.service.START")
 
         fun addActivity(
             name: String,
@@ -896,8 +966,8 @@ private fun addEmbeddedRuntimeManifest(
         // implementation classes without declarations leaves the sign-in UI unreachable.
         addActivity(
             "org.microg.tools.AccountPickerActivity",
-            "$GMS_PREFIX.android.gms.common.account.CHOOSE_ACCOUNT",
-            "$GMS_PREFIX.android.gms.common.account.CHOOSE_ACCOUNT_USERTILE",
+            "$gmsPrefix.android.gms.common.account.CHOOSE_ACCOUNT",
+            "$gmsPrefix.android.gms.common.account.CHOOSE_ACCOUNT_USERTILE",
             "com.google.android.gms.common.account.CHOOSE_ACCOUNT",
             "com.google.android.gms.common.account.CHOOSE_ACCOUNT_USERTILE",
             theme = "@style/Theme.App.DayNight.Dialog.Alert.NoActionBar",
@@ -914,7 +984,7 @@ private fun addEmbeddedRuntimeManifest(
         addActivity("com.google.android.gms.auth.TokenActivity", process = ":ui")
         addActivity(
             "org.microg.gms.auth.signin.AuthSignInActivity",
-            "$GMS_PREFIX.android.gms.auth.GOOGLE_SIGN_IN",
+            "$gmsPrefix.android.gms.auth.GOOGLE_SIGN_IN",
             "com.google.android.gms.auth.GOOGLE_SIGN_IN",
             theme = "@style/Theme.App.DayNight.Dialog.Alert.NoActionBar",
             configChanges = "keyboardHidden|keyboard|orientation|screenSize",
@@ -922,14 +992,14 @@ private fun addEmbeddedRuntimeManifest(
         )
         addActivity(
             "org.microg.gms.auth.signin.AssistedSignInActivity",
-            "$GMS_PREFIX.android.gms.auth.api.credentials.ASSISTED_SIGNIN",
+            "$gmsPrefix.android.gms.auth.api.credentials.ASSISTED_SIGNIN",
             "com.google.android.gms.auth.api.credentials.ASSISTED_SIGNIN",
             theme = "@style/Theme.App",
             launchMode = "singleTask",
             configChanges = "keyboardHidden|keyboard|orientation|screenSize|smallestScreenSize|layoutDirection",
             process = ":ui",
         )
-        addActivity("org.microg.gms.auth.credentials.CredentialPickerActivity", "$GMS_PREFIX.android.gms.auth.api.credentials.PICKER", "com.google.android.gms.auth.api.credentials.PICKER", process = ":ui")
+        addActivity("org.microg.gms.auth.credentials.CredentialPickerActivity", "$gmsPrefix.android.gms.auth.api.credentials.PICKER", "com.google.android.gms.auth.api.credentials.PICKER", process = ":ui")
         addActivity("org.microg.gms.ui.UnpackingRedirectActivity", "com.google.android.gms.ui.UNPACKING_REDIRECT", theme = "@style/Theme.App.Translucent", excludeFromRecents = true, process = ":ui")
         addActivity("org.microg.gms.auth.credentials.identity.IdentityFidoProxyActivity", exported = false, theme = "@style/Theme.App.Translucent", excludeFromRecents = true, process = ":ui")
         addActivity("org.microg.gms.auth.credentials.identity.IdentityCredentialChooserActivity", exported = false, theme = "@style/Theme.App.Translucent", excludeFromRecents = true, process = ":ui")
@@ -950,17 +1020,17 @@ private fun addEmbeddedRuntimeManifest(
             }
         }
         addActivity(
-            "org.microg.gms.auth.login.LoginActivity", "$GMS_PREFIX.auth.login.LOGIN", "com.google.android.gms.auth.login.LOGIN",
+            "org.microg.gms.auth.login.LoginActivity", "$gmsPrefix.auth.login.LOGIN", "com.google.android.gms.auth.login.LOGIN",
             theme = "@style/Theme.App.Login", launchMode = "singleTask",
             configChanges = "uiMode|orientation|keyboardHidden|keyboard|screenSize",
             windowSoftInputMode = "adjustResize",
         )
         addActivity(
             "org.microg.gms.accountsettings.ui.MainActivity",
-            "$GMS_PREFIX.accountsettings.MY_ACCOUNT",
-            "$GMS_PREFIX.accountsettings.ACCOUNT_PREFERENCES_SETTINGS",
-            "$GMS_PREFIX.accountsettings.PRIVACY_SETTINGS",
-            "$GMS_PREFIX.accountsettings.SECURITY_SETTINGS",
+            "$gmsPrefix.accountsettings.MY_ACCOUNT",
+            "$gmsPrefix.accountsettings.ACCOUNT_PREFERENCES_SETTINGS",
+            "$gmsPrefix.accountsettings.PRIVACY_SETTINGS",
+            "$gmsPrefix.accountsettings.SECURITY_SETTINGS",
             "com.google.android.gms.accountsettings.MY_ACCOUNT",
             "com.google.android.gms.accountsettings.ACCOUNT_PREFERENCES_SETTINGS",
             "com.google.android.gms.accountsettings.PRIVACY_SETTINGS",
@@ -969,8 +1039,8 @@ private fun addEmbeddedRuntimeManifest(
         )
         addActivity(
             "org.microg.gms.accountsettings.ui.LoaderActivity",
-            "$GMS_PREFIX.accountsettings.action.VIEW_SETTINGS",
-            "$GMS_PREFIX.accountsettings.action.BROWSE_SETTINGS",
+            "$gmsPrefix.accountsettings.action.VIEW_SETTINGS",
+            "$gmsPrefix.accountsettings.action.BROWSE_SETTINGS",
             "com.google.android.gms.accountsettings.action.VIEW_SETTINGS",
             "com.google.android.gms.accountsettings.action.BROWSE_SETTINGS",
             theme = "@style/Theme.App.DayNight.Dialog.Alert.NoActionBar",
@@ -979,18 +1049,18 @@ private fun addEmbeddedRuntimeManifest(
         )
         application.elements("activity").first { it.attribute("android:name") == "org.microg.gms.accountsettings.ui.LoaderActivity" }
             .appendChild("intent-filter") {
-                appendChild("action") { setAttribute("android:name", "$GMS_PREFIX.accountsettings.action.BROWSE_SETTINGS") }
+                appendChild("action") { setAttribute("android:name", "$gmsPrefix.accountsettings.action.BROWSE_SETTINGS") }
                 appendChild("action") { setAttribute("android:name", "com.google.android.gms.accountsettings.action.BROWSE_SETTINGS") }
                 appendChild("category") { setAttribute("android:name", "android.intent.category.DEFAULT") }
                 appendChild("category") { setAttribute("android:name", "android.intent.category.BROWSABLE") }
             }
-        addActivity("com.google.android.gms.family.v2.manage.FamilyManagementActivity", "$GMS_PREFIX.family.v2.MANAGE")
-        addActivity("com.google.android.gms.family.v2.manage.DeleteMemberActivity", "$GMS_PREFIX.family.v2.DELETE_MEMBER")
+        addActivity("com.google.android.gms.family.v2.manage.FamilyManagementActivity", "$gmsPrefix.family.v2.MANAGE")
+        addActivity("com.google.android.gms.family.v2.manage.DeleteMemberActivity", "$gmsPrefix.family.v2.DELETE_MEMBER")
 
     }
 }
 
-private fun embeddedMicroGDexStreams(): Iterable<Supplier<InputStream>> {
+private fun embeddedMicroGDexStreams(vendor: EmbeddedVendor = resolveEmbeddedVendor()): Iterable<Supplier<InputStream>> {
     val dexArchive = inputStreamFromBundledResource("embedded", "microg-runtime-dex-ytube.bin")
         ?: throw PatchException("Embedded MicroG DEX payload is missing from this patch bundle")
 
@@ -1022,7 +1092,7 @@ private fun embeddedMicroGDexStreams(): Iterable<Supplier<InputStream>> {
     if (!relocatedDirectory.mkdirs()) throw PatchException("Could not create relocated MicroG DEX workspace")
 
     return dexFiles.sortedBy { it.first }.map { (index, bytes) ->
-        val relocated = relocateEmbeddedDex(bytes, relocatedDirectory.resolve("classes$index.dex"))
+        val relocated = relocateEmbeddedDex(bytes, relocatedDirectory.resolve("classes$index.dex"), vendor)
         Supplier { ByteArrayInputStream(relocated) }
     }
 }
@@ -1089,8 +1159,10 @@ private object GmsCorePresenceCheckFingerprint : Fingerprint(
  * out of the decoded resource workspace lets the patcher preserve it untouched while it encodes
  * YouTube's own changed resources.
  */
-private fun addMicroGResourcesToHostPackageTable() {
+private fun addMicroGResourcesToHostPackageTable(vendor: EmbeddedVendor) {
     val appPackage = setOrGetFallbackPackageName(MORPHE_YOUTUBE_PACKAGE_NAME)
+    val gmsPrefix = vendor.gmsPrefix
+    val microgBasePackageName = vendor.vendor
     val resourceArchive = openBundledResource("embedded", "microg-resources-ytube.bin")
 
     val tempRoot = fileWorkspace.resolve("embedded-microg-resource-merge")
@@ -1128,15 +1200,40 @@ private fun addMicroGResourcesToHostPackageTable() {
                 invokeArsclib(invokeArsclib(packageBlock, "getSpecStringPool")!!, "setKeepStringOrder", true)
             }
         }
-        val microGPackage = findArsclibPackage(tableBlock, GMS_PREFIX)
+        val microGPackage = findArsclibPackage(tableBlock, gmsPrefix)
         // Keep the embedded package name distinct from the host app package. Both packages share
         // the same APK; giving them the same name makes resource-package resolution ambiguous on
         // Android, which can prevent 0x80 theme/style resources from being applied at runtime.
-        invokeArsclib(microGPackage, "setName", GMS_PREFIX)
+        invokeArsclib(microGPackage, "setName", gmsPrefix)
+
+        // Rewrite embedded vendor strings in the table (global pool + package string resources).
+        run {
+            val pool = invokeArsclib(tableBlock, "getStringPool")
+            if (pool != null) {
+                val count = (invokeArsclib(pool, "size") as Number).toInt()
+                for (i in 0 until count) {
+                    val item = invokeArsclib(pool, "get", i) ?: continue
+                    val value = invokeArsclib(item, "get") as? String ?: continue
+                    val rewritten = rewriteGmsCoreVendorOccurrences(value, vendor.vendor)
+                    if (rewritten != value) invokeArsclib(item, "set", rewritten, true)
+                }
+            }
+            listOf("package_id", "var_authenticator_account_type", "var_contact_syncadapter_account_type").forEach { name ->
+                val res = invokeArsclib(microGPackage, "getResource", "string", name) ?: return@forEach
+                val entries = invokeArsclib(res, "iterator") as Iterator<*>
+                while (entries.hasNext()) {
+                    val entry = entries.next() ?: continue
+                    val rv = invokeArsclib(entry, "getResValue") ?: continue
+                    val data = invokeArsclib(rv, "getDataAsString") as? String ?: continue
+                    val rewritten = rewriteGmsCoreVendorOccurrences(data, vendor.vendor)
+                    if (rewritten != data) invokeArsclib(entry, "setDataAsString", rewritten)
+                }
+            }
+        }
         // CoordinatorLayout reflectively loads this behavior name from a string resource.
         // Relocate it with the DEX classes or the unshaded Material behavior is not a subclass
         // of MicroG's shaded CoordinatorLayout.Behavior and settings inflation crashes.
-        rewriteEmbeddedClassNameString(microGPackage, "appbar_scrolling_view_behavior")
+        rewriteEmbeddedClassNameString(microGPackage, "appbar_scrolling_view_behavior", vendor.vendor)
         val accountLabelRewrite = configureEmbeddedAccountLabel(microGPackage, EMBEDDED_ACCOUNT_LABEL)
         val specTypePairs = invokeArsclib(microGPackage, "listSpecTypePairs") as Iterable<*>
         for (specTypePair in specTypePairs) {
@@ -1170,7 +1267,8 @@ private fun addMicroGResourcesToHostPackageTable() {
                                 // AAPT2 resource archives use flattened names such as res/-1.xml,
                                 // so checking for res/layout misses dependency layouts entirely.
                                 if (entry.name.startsWith("res/") && entry.name.endsWith(".xml")) {
-                                    var xmlBytes = rewriteEmbeddedToolbarLayout(bytes)
+                                    var xmlBytes = rewriteEmbeddedXmlVendorStrings(bytes, vendor.vendor)
+                                    xmlBytes = rewriteEmbeddedToolbarLayout(xmlBytes, vendor.vendor)
                                     if (entry.name == accountLabelRewrite.path) {
                                         xmlBytes = rewriteEmbeddedAuthenticatorLabelReference(xmlBytes, accountLabelRewrite)
                                     }
@@ -1208,7 +1306,7 @@ private fun addMicroGResourcesToHostPackageTable() {
             ?.groupValues?.get(1)?.toIntOrNull(16)
         val packageName = Regex("\\bpackage\\s*=\\s*\"([^\"]+)\"").find(publicXml)
             ?.groupValues?.get(1)
-        if (packageId != 0x80 || packageName != GMS_PREFIX) {
+        if (packageId != 0x80 || packageName != gmsPrefix) {
             throw PatchException("Unexpected MicroG resource package: $packageName (0x${packageId?.toString(16) ?: "?"})")
         }
         microGAssetsDirectory = decodedRoot.resolve("root/assets")
@@ -1237,20 +1335,20 @@ private fun addMicroGResourcesToHostPackageTable() {
             }
         }
         val alreadyContainsMicroG = try {
-            findArsclibPackage(inputTableBlock, GMS_PREFIX)
+            findArsclibPackage(inputTableBlock, gmsPrefix)
             true
         } catch (_: PatchException) {
             false
         }
         if (alreadyContainsMicroG) {
-            throw PatchException("The patched APK already contains the MicroG resource package $GMS_PREFIX")
+            throw PatchException("The patched APK already contains the MicroG resource package $gmsPrefix")
         }
         invokeArsclib(inputTableBlock, "merge", microGTableBlock, false)
         invokeArsclib(inputTableBlock, "refresh")
-        val mergedMicroGPackage = findArsclibPackage(inputTableBlock, GMS_PREFIX)
+        val mergedMicroGPackage = findArsclibPackage(inputTableBlock, gmsPrefix)
         ensureEmbeddedAppCompatThemeAttrs(mergedMicroGPackage)
         if (invokeArsclib(mergedMicroGPackage, "getResource", "xml", "preferences_accounts") == null) {
-            throw PatchException("Embedded MicroG resource xml/preferences_accounts was not merged into $GMS_PREFIX")
+            throw PatchException("Embedded MicroG resource xml/preferences_accounts was not merged into $gmsPrefix")
         }
     }
 
@@ -1419,7 +1517,8 @@ private fun simplifySudFourColorProgressBar() {
 
 private val embeddedGmsCoreResourcePatch = resourcePatch {
     execute {
-        addMicroGResourcesToHostPackageTable()
+        val vendor = resolveEmbeddedVendor()
+        addMicroGResourcesToHostPackageTable(vendor)
         simplifySudFourColorProgressBar()
 
         val appPackage = setOrGetFallbackPackageName(MORPHE_YOUTUBE_PACKAGE_NAME)
@@ -1429,8 +1528,9 @@ private val embeddedGmsCoreResourcePatch = resourcePatch {
             appPackage = appPackage,
             accountsAuthority = accountsAuthority,
             exportAccountsProvider = false,
+            vendor = vendor,
         )
-        qualifyEmbeddedManifestResourceRefs(resourceContext)
+        qualifyEmbeddedManifestResourceRefs(resourceContext, vendor)
         resourceXml("AndroidManifest.xml").use { manifest ->
             val root = manifest.root
             listOf(
@@ -1449,16 +1549,17 @@ private val embeddedGmsCoreResourcePatch = resourcePatch {
     }
 }
 
-private fun qualifyEmbeddedManifestResourceRefs(resourceContext: Any) {
+private fun qualifyEmbeddedManifestResourceRefs(resourceContext: Any, vendor: EmbeddedVendor) {
     val resourceContextClass = resourceContext.javaClass
     val coder = resourceContextClass.getDeclaredField("resourceCoder").apply { isAccessible = true }.get(resourceContext)
     val workingDir = getResourceCoderField(coder, "workingDir") as? File ?: return
     val manifest = workingDir.resolve("AndroidManifest.xml")
     if (!manifest.isFile) return
+    val gmsPrefix = vendor.gmsPrefix
 
     val inputModule = invokeResourceCoder(coder, "inputModule") ?: return
     val inputTableBlock = invokeArsclib(inputModule, "getTableBlock") ?: return
-    val microGPackage = findArsclibPackage(inputTableBlock, GMS_PREFIX)
+    val microGPackage = findArsclibPackage(inputTableBlock, gmsPrefix)
 
     fun resolveNumericRef(value: String): String? {
         if (!value.startsWith("@") || value.startsWith("@0x") || value.startsWith("@android:")) return null
@@ -1469,7 +1570,7 @@ private fun qualifyEmbeddedManifestResourceRefs(resourceContext: Any) {
         } else {
             null to ref
         }
-        if (pkgName != null && pkgName != GMS_PREFIX) return null
+        if (pkgName != null && pkgName != gmsPrefix) return null
         val type = rest.substringBefore('/', "")
         val name = rest.substringAfter('/', "")
         if (type.isEmpty() || name.isEmpty()) return null
@@ -1484,10 +1585,11 @@ private fun qualifyEmbeddedManifestResourceRefs(resourceContext: Any) {
     if (updated != text) manifest.writeText(updated)
 }
 
-private fun rewriteEmbeddedMicroGPackageTargets(appPackage: String) {
+private fun rewriteEmbeddedMicroGPackageTargets(appPackage: String, vendor: EmbeddedVendor) {
     // With MicroG embedded in this app, package targets for MicroG services and broadcasts
     // must not route to a separate embedded GMS package. Only rewrite calls
     // currently targeting logical MicroG; leave Google auth identity and all other intents alone.
+    val gmsPrefixes = buildSet { add(vendor.gmsPrefix); add("${vendor.baseVendor}.android.gms"); BASE_GMS_CORE_VENDOR_IDS.forEach { add("$it.android.gms") } }
     methodCall(
         smali = "Landroid/content/Intent;->setPackage(Ljava/lang/String;)Landroid/content/Intent;",
     ).matchAllMethodIndicesForEach(requireMatches = false) { setPackageIndex ->
@@ -1504,7 +1606,7 @@ private fun rewriteEmbeddedMicroGPackageTargets(appPackage: String) {
                     reference.definingClass == "Lorg/microg/gms/common/Constants;" &&
                         reference.name == "GMS_PACKAGE_NAME" &&
                         reference.type == "Ljava/lang/String;"
-                is StringReference -> reference.string == GMS_PREFIX
+                is StringReference -> reference.string in gmsPrefixes
                 else -> false
             }
         } ?: return@matchAllMethodIndicesForEach
@@ -1981,6 +2083,9 @@ val embeddedGmsCorePatch = bytecodePatch(
 
     execute {
         val appPackage = setOrGetFallbackPackageName(MORPHE_YOUTUBE_PACKAGE_NAME)
+        val vendor = resolveEmbeddedVendor()
+        val gmsPrefix = vendor.gmsPrefix
+        val microgBasePackageName = vendor.vendor
 
         // Preserve the exact crash for diagnostics instead of losing it with the embedded :ui process.
         EmbeddedMicroGLoginOnCreateFingerprint.method.addInstruction(
@@ -2051,7 +2156,7 @@ val embeddedGmsCorePatch = bytecodePatch(
             "invoke-static { p0 }, Lapp/morphe/extension/shared/settings/preference/MicroGSettingsBridge;->fixAccountSettingsActivity(Ljava/lang/Object;)V",
         )
 
-        rewriteEmbeddedMicroGPackageTargets(appPackage)
+        rewriteEmbeddedMicroGPackageTargets(appPackage, vendor)
         relocateEmbeddedMicroGPreferencesToMicroGCategory()
         trimEmbeddedAccountsMoreOptions()
         fixEmbeddedCheckinForegroundService()
@@ -2084,10 +2189,10 @@ val embeddedGmsCorePatch = bytecodePatch(
 
 
         // Redirect explicit package-scoped GMS intents in embedded MicroG DEX to the host.
-        repairEmbeddedAccounts(appPackage, MICROG_BASE_PACKAGE_NAME)
+        repairEmbeddedAccounts(appPackage, microgBasePackageName)
 
         // Redirect explicit package-scoped GMS intents to the host package that contains the runtime.
-        val gmsCorePackage = GMS_PREFIX
+        val gmsCorePackage = gmsPrefix
         string(gmsCorePackage).matchAllMethodIndicesForEach(requireMatches = false) { index ->
             val register = getInstruction<OneRegisterInstruction>(index).registerA
             replaceInstruction(
@@ -2100,17 +2205,13 @@ val embeddedGmsCorePatch = bytecodePatch(
             )
         }
 
-        // Rewrite remaining embedded MicroG namespace strings to YouTube's namespace.
-        for (needle in listOf("app.ytube.android.gms", "app.ytube")) {
-            string(needle).matchAllMethodIndicesForEach(requireMatches = false) { index ->
+        // Rewrite remaining embedded/extension vendor strings to this app's resolved vendor.
+        val needles = (BASE_GMS_CORE_VENDOR_IDS + setOf(vendor.baseVendor, vendor.vendor)).distinct()
+        for (needle in needles) {
+            string(needle, StringComparisonType.CONTAINS).matchAllMethodIndicesForEach(requireMatches = false) { index ->
                 val instr = getInstruction<com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction>(index)
                 val ref = (getInstruction<com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction>(index).reference as com.android.tools.smali.dexlib2.iface.reference.StringReference).string
-                val newValue = when {
-                    ref == "app.ytube.android.gms" -> GMS_PREFIX
-                    ref == "app.ytube" -> MICROG_BASE_PACKAGE_NAME
-                    ref.startsWith("app.ytube.") -> MICROG_BASE_PACKAGE_NAME + ref.removePrefix("app.ytube")
-                    else -> ref
-                }
+                val newValue = rewriteGmsCoreVendorOccurrences(ref, vendor.vendor)
                 if (newValue != ref) {
                     replaceInstruction(
                         index,
