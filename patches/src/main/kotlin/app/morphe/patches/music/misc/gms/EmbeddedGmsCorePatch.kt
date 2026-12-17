@@ -294,7 +294,7 @@ private fun rewriteEmbeddedXmlVendorStrings(bytes: ByteArray, resolvedVendor: St
         val value = invokeArsclib(item, "get") as? String ?: continue
         val rewritten = rewriteGmsCoreVendorOccurrences(value, resolvedVendor)
         if (rewritten != value) {
-            invokeArsclib(item, "set", rewritten, true)
+            invokeArsclib(item, "set", rewritten)
             changed = true
         }
     }
@@ -1207,7 +1207,7 @@ private fun addMicroGResourcesToHostPackageTable(vendor: EmbeddedVendor) {
                     val item = invokeArsclib(pool, "get", i) ?: continue
                     val value = invokeArsclib(item, "get") as? String ?: continue
                     val rewritten = rewriteGmsCoreVendorOccurrences(value, vendor.vendor)
-                    if (rewritten != value) invokeArsclib(item, "set", rewritten, true)
+                    if (rewritten != value) invokeArsclib(item, "set", rewritten)
                 }
             }
             listOf("package_id", "var_authenticator_account_type", "var_contact_syncadapter_account_type").forEach { name ->
