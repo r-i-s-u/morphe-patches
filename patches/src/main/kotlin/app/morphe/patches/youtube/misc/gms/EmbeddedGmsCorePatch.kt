@@ -168,6 +168,24 @@ private fun findArsclibPackage(tableBlock: Any, packageName: String): Any {
     throw PatchException("Embedded MicroG resource table package $packageName is missing")
 }
 
+private fun findEmbeddedArsclibPackage(tableBlock: Any, vendor: EmbeddedVendor): Any {
+    val names = linkedSetOf(
+        vendor.gmsPrefix,
+        "${vendor.baseVendor}.android.gms",
+    ).apply {
+        BASE_GMS_CORE_VENDOR_IDS.forEach { add("$it.android.gms") }
+    }
+    var last: PatchException? = null
+    for (name in names) {
+        try {
+            return findArsclibPackage(tableBlock, name)
+        } catch (e: PatchException) {
+            last = e
+        }
+    }
+    throw last ?: PatchException("Embedded MicroG resource table package ${vendor.gmsPrefix} is missing")
+}
+
 /** Rewrite a string resource that names a dependency class before resources are merged. */
 private fun rewriteEmbeddedClassNameString(packageBlock: Any, resourceName: String, resolvedVendor: String) {
     val resource = invokeArsclib(packageBlock, "getResource", "string", resourceName)
@@ -1200,7 +1218,7 @@ private fun addMicroGResourcesToHostPackageTable(vendor: EmbeddedVendor) {
                 invokeArsclib(invokeArsclib(packageBlock, "getSpecStringPool")!!, "setKeepStringOrder", true)
             }
         }
-        val microGPackage = findArsclibPackage(tableBlock, gmsPrefix)
+        val microGPackage = findEmbeddedArsclibPackage(tableBlock, vendor)
         // Keep the embedded package name distinct from the host app package. Both packages share
         // the same APK; giving them the same name makes resource-package resolution ambiguous on
         // Android, which can prevent 0x80 theme/style resources from being applied at runtime.
@@ -1335,7 +1353,7 @@ private fun addMicroGResourcesToHostPackageTable(vendor: EmbeddedVendor) {
             }
         }
         val alreadyContainsMicroG = try {
-            findArsclibPackage(inputTableBlock, gmsPrefix)
+            findEmbeddedArsclibPackage(inputTableBlock, vendor)
             true
         } catch (_: PatchException) {
             false
@@ -1345,7 +1363,7 @@ private fun addMicroGResourcesToHostPackageTable(vendor: EmbeddedVendor) {
         }
         invokeArsclib(inputTableBlock, "merge", microGTableBlock, false)
         invokeArsclib(inputTableBlock, "refresh")
-        val mergedMicroGPackage = findArsclibPackage(inputTableBlock, gmsPrefix)
+        val mergedMicroGPackage = findEmbeddedArsclibPackage(inputTableBlock, vendor)
         ensureEmbeddedAppCompatThemeAttrs(mergedMicroGPackage)
         if (invokeArsclib(mergedMicroGPackage, "getResource", "xml", "preferences_accounts") == null) {
             throw PatchException("Embedded MicroG resource xml/preferences_accounts was not merged into $gmsPrefix")
@@ -1559,7 +1577,7 @@ private fun qualifyEmbeddedManifestResourceRefs(resourceContext: Any, vendor: Em
 
     val inputModule = invokeResourceCoder(coder, "inputModule") ?: return
     val inputTableBlock = invokeArsclib(inputModule, "getTableBlock") ?: return
-    val microGPackage = findArsclibPackage(inputTableBlock, gmsPrefix)
+    val microGPackage = findEmbeddedArsclibPackage(inputTableBlock, vendor)
 
     fun resolveNumericRef(value: String): String? {
         if (!value.startsWith("@") || value.startsWith("@0x") || value.startsWith("@android:")) return null
