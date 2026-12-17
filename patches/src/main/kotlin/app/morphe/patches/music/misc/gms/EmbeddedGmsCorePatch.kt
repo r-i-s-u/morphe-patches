@@ -1197,6 +1197,7 @@ private fun addMicroGResourcesToHostPackageTable(vendor: EmbeddedVendor) {
         // the same APK; giving them the same name makes resource-package resolution ambiguous on
         // Android, which can prevent 0x80 theme/style resources from being applied at runtime.
         invokeArsclib(microGPackage, "setName", gmsPrefix)
+        ensureEmbeddedAppCompatThemeAttrs(microGPackage)
 
         // Rewrite embedded vendor strings in the table (global pool + package string resources).
         run {
@@ -1551,7 +1552,22 @@ private fun qualifyEmbeddedManifestResourceRefs(resourceContext: Any, vendor: Em
 
     val inputModule = invokeResourceCoder(coder, "inputModule") ?: return
     val inputTableBlock = invokeArsclib(inputModule, "getTableBlock") ?: return
-    val microGPackage = findEmbeddedArsclibPackage(inputTableBlock, vendor)
+    val microGPackage = try {
+        findEmbeddedArsclibPackage(inputTableBlock, vendor)
+    } catch (_: PatchException) {
+        val packages = try {
+            invokeArsclib(inputTableBlock, "getPackages") as Iterator<*>
+        } catch (_: PatchException) {
+            val packageArray = invokeArsclib(inputTableBlock, "getPackageArray")!!
+            invokeArsclib(packageArray, "iterator") as Iterator<*>
+        }
+        var found: Any? = null
+        while (packages.hasNext()) {
+            val candidate = packages.next() ?: continue
+            if ((invokeArsclib(candidate, "getId") as? Number)?.toInt() == 0x80) { found = candidate; break }
+        }
+        found ?: throw PatchException("Embedded MicroG resource table package ${vendor.gmsPrefix} is missing")
+    }
 
     fun resolveNumericRef(value: String): String? {
         if (!value.startsWith("@") || value.startsWith("@0x") || value.startsWith("@android:")) return null
