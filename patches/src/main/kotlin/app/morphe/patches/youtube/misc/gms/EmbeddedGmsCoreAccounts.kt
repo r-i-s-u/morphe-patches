@@ -119,7 +119,7 @@ internal fun repairEmbeddedAccounts(appPackage: String, accountType: String) {
         )
     }.toTypedArray()
     replaceStrings(*replacements) { _, _, value ->
-        baseVendors.forEach { base ->
+        for (base in baseVendors) {
             val authority = "$base.android.gms.auth.accounts"
             when {
                 value == base -> return@replaceStrings accountType
@@ -129,7 +129,7 @@ internal fun repairEmbeddedAccounts(appPackage: String, accountType: String) {
             }
         }
         null
-    }
+        }
 
     addEmbeddedTokenConstructor()
 }
