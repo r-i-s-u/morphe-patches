@@ -1456,13 +1456,17 @@ private fun renameEmbeddedLibraryPackage(
     resolvedPackageName: String,
 ) {
     val libraryList = invokeArsclib(microGPackage, "getLibraryList") ?: return
-    val entries = invokeArsclib(libraryList, "entries") as? Iterator<*> ?: return
-    while (entries.hasNext()) {
-        val info = entries.next() ?: continue
-        val id = (invokeArsclib(info, "getId") as? Number)?.toInt()
-        val name = invokeArsclib(info, "getName") as? String
-        if (id == 0x80 || (originalPackageName != null && name == originalPackageName)) {
-            invokeArsclib(info, "setName", resolvedPackageName)
+    val blockCount = (invokeArsclib(libraryList, "size") as? Number)?.toInt() ?: return
+    for (blockIndex in 0 until blockCount) {
+        val block = invokeArsclib(libraryList, "get", blockIndex) ?: continue
+        val entryCount = (invokeArsclib(block, "size") as? Number)?.toInt() ?: continue
+        for (entryIndex in 0 until entryCount) {
+            val info = invokeArsclib(block, "get", entryIndex) ?: continue
+            val id = (invokeArsclib(info, "getId") as? Number)?.toInt()
+            val name = invokeArsclib(info, "getName") as? String
+            if (id == 0x80 || (originalPackageName != null && name == originalPackageName)) {
+                invokeArsclib(info, "setName", resolvedPackageName)
+            }
         }
     }
 }
@@ -1484,7 +1488,7 @@ private fun ensureEmbeddedAppCompatThemeAttrs(microGPackage: Any) {
 
         fun ensure(styleName: String, forceNoTitle: Boolean = true) {
             val resource = invokeArsclib(microGPackage, "getResource", "style", styleName) ?: return
-            val entry = invokeArsclib(resource, "getOrCreate", "") ?: invokeArsclib(resource, "get") ?: return
+            val entry = invokeArsclib(resource, "get") ?: return
             val bag = createBag.invoke(null, entry) ?: return
             val existing = bag as java.util.Map<*, *>
             if (!existing.containsKey(windowActionBar)) {
