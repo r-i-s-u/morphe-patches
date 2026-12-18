@@ -966,20 +966,19 @@ private fun addEmbeddedRuntimeManifest(
         )
         addActivity(
             "org.microg.gms.auth.AskPermissionActivity", exported = false,
-            theme = "@style/Theme.AppCompat.DayNight.Dialog", excludeFromRecents = true, process = ":ui",
+            theme = "@style/Theme.AppCompat.DayNight.Dialog", excludeFromRecents = true,
         )
         addActivity(
             "org.microg.gms.auth.AskPackageOverrideActivity", exported = false,
-            theme = "@style/Theme.App.Translucent", excludeFromRecents = true, process = ":ui",
+            theme = "@style/Theme.App.Translucent", excludeFromRecents = true,
         )
-        addActivity("com.google.android.gms.auth.TokenActivity", process = ":ui")
+        addActivity("com.google.android.gms.auth.TokenActivity")
         addActivity(
             "org.microg.gms.auth.signin.AuthSignInActivity",
             "$gmsPrefix.android.gms.auth.GOOGLE_SIGN_IN",
             "com.google.android.gms.auth.GOOGLE_SIGN_IN",
             theme = "@style/Theme.App.DayNight.Dialog.Alert.NoActionBar",
             configChanges = "keyboardHidden|keyboard|orientation|screenSize",
-            process = ":ui",
         )
         addActivity(
             "org.microg.gms.auth.signin.AssistedSignInActivity",
@@ -988,21 +987,20 @@ private fun addEmbeddedRuntimeManifest(
             theme = "@style/Theme.App",
             launchMode = "singleTask",
             configChanges = "keyboardHidden|keyboard|orientation|screenSize|smallestScreenSize|layoutDirection",
-            process = ":ui",
         )
-        addActivity("org.microg.gms.auth.credentials.CredentialPickerActivity", "$gmsPrefix.android.gms.auth.api.credentials.PICKER", "com.google.android.gms.auth.api.credentials.PICKER", process = ":ui")
-        addActivity("org.microg.gms.ui.UnpackingRedirectActivity", "com.google.android.gms.ui.UNPACKING_REDIRECT", theme = "@style/Theme.App.Translucent", excludeFromRecents = true, process = ":ui")
-        addActivity("org.microg.gms.auth.credentials.identity.IdentityFidoProxyActivity", exported = false, theme = "@style/Theme.App.Translucent", excludeFromRecents = true, process = ":ui")
-        addActivity("org.microg.gms.auth.credentials.identity.IdentityCredentialChooserActivity", exported = false, theme = "@style/Theme.App.Translucent", excludeFromRecents = true, process = ":ui")
-        addActivity("org.microg.gms.auth.credentials.provider.PublicKeyProxyActivity", exported = false, theme = "@style/Theme.App.Translucent", excludeFromRecents = true, process = ":ui")
-        addActivity("org.microg.gms.auth.credentials.provider.SignInProxyActivity", "org.microg.gms.auth.credentials.GOOGLE_ID_PROXY_INTENT", exported = false, theme = "@style/Theme.App.Translucent", excludeFromRecents = true, process = ":ui")
-        addActivity("org.microg.gms.auth.folsom.ui.GenericActivity", exported = false, process = ":ui")
-        addActivity("org.microg.gms.auth.consent.ConsentSignInActivity", exported = false, theme = "@style/Theme.AppCompat.DayNight.Dialog", excludeFromRecents = true, configChanges = "keyboardHidden|keyboard|orientation|screenSize", process = ":ui")
+        addActivity("org.microg.gms.auth.credentials.CredentialPickerActivity", "$gmsPrefix.android.gms.auth.api.credentials.PICKER", "com.google.android.gms.auth.api.credentials.PICKER")
+        addActivity("org.microg.gms.ui.UnpackingRedirectActivity", "com.google.android.gms.ui.UNPACKING_REDIRECT", theme = "@style/Theme.App.Translucent", excludeFromRecents = true)
+        addActivity("org.microg.gms.auth.credentials.identity.IdentityFidoProxyActivity", exported = false, theme = "@style/Theme.App.Translucent", excludeFromRecents = true)
+        addActivity("org.microg.gms.auth.credentials.identity.IdentityCredentialChooserActivity", exported = false, theme = "@style/Theme.App.Translucent", excludeFromRecents = true)
+        addActivity("org.microg.gms.auth.credentials.provider.PublicKeyProxyActivity", exported = false, theme = "@style/Theme.App.Translucent", excludeFromRecents = true)
+        addActivity("org.microg.gms.auth.credentials.provider.SignInProxyActivity", "org.microg.gms.auth.credentials.GOOGLE_ID_PROXY_INTENT", exported = false, theme = "@style/Theme.App.Translucent", excludeFromRecents = true)
+        addActivity("org.microg.gms.auth.folsom.ui.GenericActivity", exported = false)
+        addActivity("org.microg.gms.auth.consent.ConsentSignInActivity", exported = false, theme = "@style/Theme.AppCompat.DayNight.Dialog", excludeFromRecents = true, configChanges = "keyboardHidden|keyboard|orientation|screenSize")
         addActivity("org.microg.gms.accountaction.AccountActionActivity", theme = "@style/Theme.App.Login")
-        addActivity("org.microg.gms.ui.AskPushPermission", exported = false, theme = "@style/Theme.App.Translucent", excludeFromRecents = true, configChanges = "keyboardHidden|keyboard|orientation|screenSize", process = ":ui")
-        addActivity("org.microg.gms.ui.GoogleMoreFragment\$AsActivity", exported = false, process = ":ui")
-        addActivity("org.microg.gms.ui.SelfCheckFragment\$AsActivity", exported = false, process = ":ui")
-        addActivity("org.microg.gms.ui.SettingsDashboardActivity", exported = false, theme = "@style/Theme.App", process = ":ui")
+        addActivity("org.microg.gms.ui.AskPushPermission", exported = false, theme = "@style/Theme.App.Translucent", excludeFromRecents = true, configChanges = "keyboardHidden|keyboard|orientation|screenSize")
+        addActivity("org.microg.gms.ui.GoogleMoreFragment\$AsActivity", exported = false)
+        addActivity("org.microg.gms.ui.SelfCheckFragment\$AsActivity", exported = false)
+        addActivity("org.microg.gms.ui.SettingsDashboardActivity", exported = false, theme = "@style/Theme.App")
         if (application.elements("provider").none { it.attribute("android:name") == "org.microg.gms.auth.AccountContentProvider" }) {
             application.appendChild("provider") {
                 setAttribute("android:name", "org.microg.gms.auth.AccountContentProvider")
@@ -1036,7 +1034,6 @@ private fun addEmbeddedRuntimeManifest(
             "com.google.android.gms.accountsettings.action.BROWSE_SETTINGS",
             theme = "@style/Theme.App.DayNight.Dialog.Alert.NoActionBar",
             excludeFromRecents = true,
-            process = ":ui",
         )
         application.elements("activity").first { it.attribute("android:name") == "org.microg.gms.accountsettings.ui.LoaderActivity" }
             .appendChild("intent-filter") {
