@@ -125,18 +125,6 @@
             <category android:name="android.intent.category.DEFAULT" />
         </intent-filter>
     </activity>
-    <activity android:enabled="true" android:exported="true" android:label="Google Payments" android:theme="@style/Theme.AppCompat.DayNight.NoActionBar" android:name="org.microg.gms.wallet.pm.PurchaseManagerActivity" android:excludeFromRecents="true">
-        <intent-filter>
-            <action android:name="${basePackageName}.android.gms.wallet.firstparty.ACTION_PURCHASE_MANAGER" />
-            <category android:name="android.intent.category.DEFAULT" />
-        </intent-filter>
-    </activity>
-    <activity android:enabled="true" android:exported="false" android:label="Google Payments" android:theme="@style/Theme.AppCompat.DayNight.NoActionBar" android:name="org.microg.gms.wallet.activity.DelegatorActivity" android:excludeFromRecents="true">
-        <intent-filter>
-            <action android:name="${basePackageName}.android.gms.firstparty.ACTION_BENDER3" />
-            <category android:name="android.intent.category.DEFAULT" />
-        </intent-filter>
-    </activity>
     <activity android:name="com.google.android.gms.family.v2.manage.FamilyManagementActivity" android:exported="true" android:configChanges="screenSize|screenLayout|orientation">
         <intent-filter>
             <action android:name="${basePackageName}.android.gms.family.v2.MANAGE" />
