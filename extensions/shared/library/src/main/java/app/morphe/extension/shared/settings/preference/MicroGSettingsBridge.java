@@ -403,6 +403,13 @@ public final class MicroGSettingsBridge {
             if (web != null) target = web;
             if (target != null) {
                 target.setFitsSystemWindows(true);
+                // Ensure WebView fills the screen properly
+                if (target instanceof android.webkit.WebView) {
+                    android.webkit.WebView webView = (android.webkit.WebView) target;
+                    webView.setScrollBarStyle(android.view.View.SCROLLBARS_INSIDE_OVERLAY);
+                    webView.setVerticalScrollBarEnabled(false);
+                    webView.setHorizontalScrollBarEnabled(false);
+                }
                 final android.view.View finalTarget = target;
                 final int pl = finalTarget.getPaddingLeft();
                 final int pt = finalTarget.getPaddingTop();
@@ -418,7 +425,7 @@ public final class MicroGSettingsBridge {
                         if (resId > 0) top = v.getResources().getDimensionPixelSize(resId);
                     }
                     v.setPadding(pl + left, pt + top, pr + right, pb + bottom);
-                    return insets;
+                    return insets.consumeSystemWindowInsets();
                 });
                 finalTarget.post(finalTarget::requestApplyInsets);
             }
