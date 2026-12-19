@@ -2030,7 +2030,7 @@ private fun fixEmbeddedCheckinForegroundService() {
 
             const-string v0, "foreground-service"
             const-string v1, "Foreground"
-            const/4 v2, 0x3
+            const/4 v2, 0x5
             new-instance v3, Landroid/app/NotificationChannel;
             invoke-direct {v3, v0, v1, v2}, Landroid/app/NotificationChannel;-><init>(Ljava/lang/String;Ljava/lang/CharSequence;I)V
 
