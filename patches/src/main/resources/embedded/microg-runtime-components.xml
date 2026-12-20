@@ -18,7 +18,7 @@
             <category android:name="android.intent.category.DEFAULT" />
         </intent-filter>
     </activity>
-    <activity android:name="org.microg.gms.auth.login.LoginActivity" android:configChanges="uiMode|orientation|keyboardHidden|keyboard|screenSize" android:exported="true" android:label="@string/auth_add_account" android:launchMode="singleTask" android:theme="@style/Theme.YouTube.Settings" android:windowSoftInputMode="adjustResize">
+    <activity android:name="org.microg.gms.auth.login.LoginActivity" android:configChanges="uiMode|orientation|keyboardHidden|keyboard|screenSize" android:exported="true" android:label="@string/auth_add_account" android:launchMode="singleTask" android:theme="@style/Theme.AppCompat.DayNight.NoActionBar" android:windowSoftInputMode="adjustResize">
         <intent-filter>
             <action android:name="${basePackageName}.android.gms.auth.login.LOGIN" />
             <category android:name="android.intent.category.DEFAULT" />
@@ -84,7 +84,7 @@
     <activity android:name="org.microg.gms.ui.AskPushPermission" android:configChanges="orientation|screenSize|keyboard|keyboardHidden" android:excludeFromRecents="true" android:noHistory="true" android:theme="@style/Theme.AppCompat.DayNight.NoActionBar" />
     <activity android:name="org.microg.gms.ui.GoogleMoreFragment$AsActivity" android:label="@string/gms_settings_name" android:taskAffinity="org.microg.gms.settings" />
     <activity android:name="org.microg.gms.ui.SelfCheckFragment$AsActivity" android:taskAffinity="org.microg.gms.settings" />
-    <activity android:name="org.microg.gms.accountsettings.ui.MainActivity" android:exported="false" android:taskAffinity="org.microg.gms.settings" android:theme="@style/Theme.YouTube.Dark.NoActionBar" android:configChanges="orientation|screenSize|keyboard|keyboardHidden">
+    <activity android:name="org.microg.gms.accountsettings.ui.MainActivity" android:exported="false" android:taskAffinity="org.microg.gms.settings" android:theme="@style/Theme.AppCompat.DayNight.NoActionBar" android:configChanges="orientation|screenSize|keyboard|keyboardHidden">
         <intent-filter>
             <action android:name="com.google.android.gms.accountsettings.MY_ACCOUNT" />
             <action android:name="com.google.android.gms.accountsettings.ACCOUNT_PREFERENCES_SETTINGS" />
@@ -110,7 +110,7 @@
             <category android:name="android.intent.category.BROWSABLE" />
         </intent-filter>
     </activity>
-    <activity android:name="org.microg.gms.googlehelp.ui.GoogleHelpRedirectActivity" android:theme="@style/Theme.YouTube.Dark.NoActionBar" android:exported="true">
+    <activity android:name="org.microg.gms.googlehelp.ui.GoogleHelpRedirectActivity" android:theme="@style/Theme.AppCompat.DayNight.NoActionBar" android:exported="true">
         <intent-filter>
             <action android:name="${basePackageName}.android.gms.googlehelp.HELP" />
             <category android:name="android.intent.category.DEFAULT" />

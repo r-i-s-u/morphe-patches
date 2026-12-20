@@ -946,7 +946,7 @@ private fun addEmbeddedRuntimeManifest(
             name: String,
             vararg actions: String,
             exported: Boolean = true,
-            theme: String? = "@style/Theme.YouTube.Dark.NoActionBar",
+            theme: String? = "@style/Theme.AppCompat.DayNight.NoActionBar",
             excludeFromRecents: Boolean = false,
             launchMode: String? = null,
             configChanges: String? = null,
@@ -990,7 +990,7 @@ private fun addEmbeddedRuntimeManifest(
             "$gmsPrefix.android.gms.common.account.CHOOSE_ACCOUNT_USERTILE",
             "com.google.android.gms.common.account.CHOOSE_ACCOUNT",
             "com.google.android.gms.common.account.CHOOSE_ACCOUNT_USERTILE",
-            theme = "@style/Theme.YouTube.Dark.Dialog",
+            theme = "@style/Theme.AppCompat.DayNight.Dialog",
             excludeFromRecents = true,
         )
         addActivity(
@@ -999,37 +999,37 @@ private fun addEmbeddedRuntimeManifest(
         )
         addActivity(
             "org.microg.gms.auth.AskPackageOverrideActivity", exported = false,
-            theme = "@style/Theme.YouTube.Dark.NoActionBar", excludeFromRecents = true,
+            theme = "@style/Theme.AppCompat.DayNight.NoActionBar", excludeFromRecents = true,
         )
         addActivity("com.google.android.gms.auth.TokenActivity")
         addActivity(
             "org.microg.gms.auth.signin.AuthSignInActivity",
             "$gmsPrefix.android.gms.auth.GOOGLE_SIGN_IN",
             "com.google.android.gms.auth.GOOGLE_SIGN_IN",
-            theme = "@style/Theme.YouTube.Dark.Dialog",
+            theme = "@style/Theme.AppCompat.DayNight.Dialog",
             configChanges = "keyboardHidden|keyboard|orientation|screenSize",
         )
         addActivity(
             "org.microg.gms.auth.signin.AssistedSignInActivity",
             "$gmsPrefix.android.gms.auth.api.credentials.ASSISTED_SIGNIN",
             "com.google.android.gms.auth.api.credentials.ASSISTED_SIGNIN",
-            theme = "@style/Theme.YouTube.Dark.NoActionBar",
+            theme = "@style/Theme.AppCompat.DayNight.NoActionBar",
             launchMode = "singleTask",
             configChanges = "keyboardHidden|keyboard|orientation|screenSize|smallestScreenSize|layoutDirection",
         )
         addActivity("org.microg.gms.auth.credentials.CredentialPickerActivity", "$gmsPrefix.android.gms.auth.api.credentials.PICKER", "com.google.android.gms.auth.api.credentials.PICKER")
-        addActivity("org.microg.gms.ui.UnpackingRedirectActivity", "com.google.android.gms.ui.UNPACKING_REDIRECT", theme = "@style/Theme.YouTube.Dark.NoActionBar", excludeFromRecents = true)
-        addActivity("org.microg.gms.auth.credentials.identity.IdentityFidoProxyActivity", exported = false, theme = "@style/Theme.YouTube.Dark.NoActionBar", excludeFromRecents = true)
-        addActivity("org.microg.gms.auth.credentials.identity.IdentityCredentialChooserActivity", exported = false, theme = "@style/Theme.YouTube.Dark.NoActionBar", excludeFromRecents = true)
-        addActivity("org.microg.gms.auth.credentials.provider.PublicKeyProxyActivity", exported = false, theme = "@style/Theme.YouTube.Dark.NoActionBar", excludeFromRecents = true)
-        addActivity("org.microg.gms.auth.credentials.provider.SignInProxyActivity", "org.microg.gms.auth.credentials.GOOGLE_ID_PROXY_INTENT", exported = false, theme = "@style/Theme.YouTube.Dark.NoActionBar", excludeFromRecents = true)
+        addActivity("org.microg.gms.ui.UnpackingRedirectActivity", "com.google.android.gms.ui.UNPACKING_REDIRECT", theme = "@style/Theme.AppCompat.DayNight.NoActionBar", excludeFromRecents = true)
+        addActivity("org.microg.gms.auth.credentials.identity.IdentityFidoProxyActivity", exported = false, theme = "@style/Theme.AppCompat.DayNight.NoActionBar", excludeFromRecents = true)
+        addActivity("org.microg.gms.auth.credentials.identity.IdentityCredentialChooserActivity", exported = false, theme = "@style/Theme.AppCompat.DayNight.NoActionBar", excludeFromRecents = true)
+        addActivity("org.microg.gms.auth.credentials.provider.PublicKeyProxyActivity", exported = false, theme = "@style/Theme.AppCompat.DayNight.NoActionBar", excludeFromRecents = true)
+        addActivity("org.microg.gms.auth.credentials.provider.SignInProxyActivity", "org.microg.gms.auth.credentials.GOOGLE_ID_PROXY_INTENT", exported = false, theme = "@style/Theme.AppCompat.DayNight.NoActionBar", excludeFromRecents = true)
         addActivity("org.microg.gms.auth.folsom.ui.GenericActivity", exported = false)
         addActivity("org.microg.gms.auth.consent.ConsentSignInActivity", exported = false, theme = "@style/Theme.AppCompat.DayNight.Dialog", excludeFromRecents = true, configChanges = "keyboardHidden|keyboard|orientation|screenSize")
-        addActivity("org.microg.gms.accountaction.AccountActionActivity", theme = "@style/Theme.YouTube.Settings")
-        addActivity("org.microg.gms.ui.AskPushPermission", exported = false, theme = "@style/Theme.YouTube.Dark.NoActionBar", excludeFromRecents = true, configChanges = "keyboardHidden|keyboard|orientation|screenSize")
+        addActivity("org.microg.gms.accountaction.AccountActionActivity", theme = "@style/Theme.AppCompat.DayNight.NoActionBar")
+        addActivity("org.microg.gms.ui.AskPushPermission", exported = false, theme = "@style/Theme.AppCompat.DayNight.NoActionBar", excludeFromRecents = true, configChanges = "keyboardHidden|keyboard|orientation|screenSize")
         addActivity("org.microg.gms.ui.GoogleMoreFragment\$AsActivity", exported = false)
         addActivity("org.microg.gms.ui.SelfCheckFragment\$AsActivity", exported = false)
-        addActivity("org.microg.gms.ui.SettingsDashboardActivity", exported = false, theme = "@style/Theme.YouTube.Dark.NoActionBar")
+        addActivity("org.microg.gms.ui.SettingsDashboardActivity", exported = false, theme = "@style/Theme.AppCompat.DayNight.NoActionBar")
         if (application.elements("provider").none { it.attribute("android:name") == "org.microg.gms.auth.AccountContentProvider" }) {
             application.appendChild("provider") {
                 setAttribute("android:name", "org.microg.gms.auth.AccountContentProvider")
@@ -1039,7 +1039,7 @@ private fun addEmbeddedRuntimeManifest(
         }
         addActivity(
             "org.microg.gms.auth.login.LoginActivity", "$gmsPrefix.auth.login.LOGIN", "com.google.android.gms.auth.login.LOGIN",
-            theme = "@style/Theme.YouTube.Settings", launchMode = "singleTask",
+            theme = "@style/Theme.AppCompat.DayNight.NoActionBar", launchMode = "singleTask",
             configChanges = "uiMode|orientation|keyboardHidden|keyboard|screenSize",
             windowSoftInputMode = "adjustResize",
             taskAffinity = "$gmsPrefix.auth.login"
@@ -1054,7 +1054,7 @@ private fun addEmbeddedRuntimeManifest(
             "com.google.android.gms.accountsettings.ACCOUNT_PREFERENCES_SETTINGS",
             "com.google.android.gms.accountsettings.PRIVACY_SETTINGS",
             "com.google.android.gms.accountsettings.SECURITY_SETTINGS",
-            exported = false, theme = "@style/Theme.YouTube.Dark.NoActionBar",
+            exported = false, theme = "@style/Theme.AppCompat.DayNight.NoActionBar",
             taskAffinity = "$gmsPrefix.accountsettings"
         )
         addActivity(
@@ -1063,7 +1063,7 @@ private fun addEmbeddedRuntimeManifest(
             "$gmsPrefix.accountsettings.action.BROWSE_SETTINGS",
             "com.google.android.gms.accountsettings.action.VIEW_SETTINGS",
             "com.google.android.gms.accountsettings.action.BROWSE_SETTINGS",
-            theme = "@style/Theme.YouTube.Dark.Dialog",
+            theme = "@style/Theme.AppCompat.DayNight.Dialog",
             excludeFromRecents = true,
             taskAffinity = "$gmsPrefix.accountsettings"
         )
