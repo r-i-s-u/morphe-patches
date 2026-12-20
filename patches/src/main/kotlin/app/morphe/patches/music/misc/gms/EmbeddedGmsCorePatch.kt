@@ -925,6 +925,7 @@ private fun addEmbeddedRuntimeManifest(
             configChanges: String? = null,
             windowSoftInputMode: String? = null,
             process: String? = null,
+            taskAffinity: String? = null,
         ) {
             val activity = application.elements("activity")
                 .firstOrNull { it.attribute("android:name") == name }
@@ -938,6 +939,7 @@ private fun addEmbeddedRuntimeManifest(
                 configChanges?.let { setAttribute("android:configChanges", it) }
                 windowSoftInputMode?.let { setAttribute("android:windowSoftInputMode", it) }
                 process?.let { setAttribute("android:process", it) }
+                taskAffinity?.let { setAttribute("android:taskAffinity", it) }
                 val existingActions = elements("intent-filter")
                     .flatMap { it.elements("action") }
                     .mapNotNull { it.attribute("android:name") }
@@ -1013,6 +1015,7 @@ private fun addEmbeddedRuntimeManifest(
             theme = "@style/Theme.App.Login", launchMode = "singleTask",
             configChanges = "uiMode|orientation|keyboardHidden|keyboard|screenSize",
             windowSoftInputMode = "adjustResize",
+            taskAffinity = "$gmsPrefix.auth.login"
         )
         addActivity(
             "org.microg.gms.accountsettings.ui.MainActivity",
@@ -1025,6 +1028,7 @@ private fun addEmbeddedRuntimeManifest(
             "com.google.android.gms.accountsettings.PRIVACY_SETTINGS",
             "com.google.android.gms.accountsettings.SECURITY_SETTINGS",
             exported = false, theme = "@style/Theme.App",
+            taskAffinity = "$gmsPrefix.accountsettings"
         )
         addActivity(
             "org.microg.gms.accountsettings.ui.LoaderActivity",
@@ -1034,6 +1038,7 @@ private fun addEmbeddedRuntimeManifest(
             "com.google.android.gms.accountsettings.action.BROWSE_SETTINGS",
             theme = "@style/Theme.App.DayNight.Dialog.Alert.NoActionBar",
             excludeFromRecents = true,
+            taskAffinity = "$gmsPrefix.accountsettings"
         )
         application.elements("activity").first { it.attribute("android:name") == "org.microg.gms.accountsettings.ui.LoaderActivity" }
             .appendChild("intent-filter") {

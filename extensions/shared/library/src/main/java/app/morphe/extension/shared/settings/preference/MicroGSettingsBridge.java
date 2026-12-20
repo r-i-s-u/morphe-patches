@@ -424,7 +424,7 @@ public final class MicroGSettingsBridge {
                         int resId = v.getResources().getIdentifier("status_bar_height", "dimen", "android");
                         if (resId > 0) top = v.getResources().getDimensionPixelSize(resId);
                     }
-                    v.setPadding(pl + left, pt + top, pr + right, pb + bottom);
+                    v.setPadding(pl + left, top, pr + right, pb + bottom);
                     return insets.consumeSystemWindowInsets();
                 });
                 finalTarget.post(finalTarget::requestApplyInsets);
