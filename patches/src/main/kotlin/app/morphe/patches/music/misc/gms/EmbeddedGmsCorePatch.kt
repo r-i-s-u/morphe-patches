@@ -6,10 +6,12 @@ package app.morphe.patches.music.misc.gms
 
 import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.StringComparisonType
+import app.morphe.patcher.fieldAccess
 import app.morphe.patcher.methodCall
 import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
 import app.morphe.patcher.patch.PatchException
+import app.morphe.patcher.patch.classDefByOrNull
 import app.morphe.patcher.patch.mutableClassDefBy
 import app.morphe.patcher.patch.bytecodePatch
 import app.morphe.patcher.patch.fileWorkspace
@@ -63,22 +65,28 @@ import com.android.tools.smali.dexlib2.builder.MutableMethodImplementation
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction31c
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction31i
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction21c
+import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction22c
 import com.android.tools.smali.dexlib2.dexbacked.DexBackedDexFile
 import com.android.tools.smali.dexlib2.iface.Field
 import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.NarrowLiteralInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.Instruction
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.RegisterRangeInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.WideLiteralInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.formats.ArrayPayload
 import com.android.tools.smali.dexlib2.iface.instruction.formats.Instruction31i
 import com.android.tools.smali.dexlib2.iface.reference.FieldReference
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 import com.android.tools.smali.dexlib2.iface.reference.StringReference
+import com.android.tools.smali.dexlib2.iface.reference.TypeReference
 import com.android.tools.smali.dexlib2.iface.value.ArrayEncodedValue
 import com.android.tools.smali.dexlib2.iface.value.EncodedValue
 import com.android.tools.smali.dexlib2.iface.value.IntEncodedValue
 import com.android.tools.smali.dexlib2.immutable.ImmutableField
+import com.android.tools.smali.dexlib2.immutable.reference.ImmutableFieldReference
 import com.android.tools.smali.dexlib2.immutable.reference.ImmutableMethodReference
 import com.android.tools.smali.dexlib2.immutable.reference.ImmutableStringReference
 import com.android.tools.smali.dexlib2.immutable.value.ImmutableArrayEncodedValue
@@ -2116,6 +2124,279 @@ private fun patchEmbeddedPushStatus() {
     onDestroy.addInstruction(closeAllIdx, "invoke-static { p0 }, Lapp/morphe/extension/shared/settings/preference/MicroGPushStatus;->markDisconnected(Landroid/content/Context;)V")
 }
 
+
+private const val GOOGLE_HELP_TYPE = "Lcom/google/android/gms/googlehelp/GoogleHelp;"
+private const val ERROR_REPORT_TYPE = "Lcom/google/android/gms/feedback/ErrorReport;"
+private const val FAMILY_HELP_DATA_TYPE = "Lcom/google/android/gms/family/v2/model/HelpData;"
+private const val FAMILY_DELETE_FRAGMENT_TYPE =
+    "Lcom/google/android/gms/family/v2/manage/fragment/FamilyDeleteFragment;"
+private const val SHADED_SAFE_PARCELABLE_CREATOR_TYPE =
+    "Lorg/microg/gms/embedded/shaded/com/google/android/gms/common/internal/safeparcel/SafeParcelableCreatorAndWriter;"
+private const val PARCELABLE_CREATOR_TYPE = $$"Landroid/os/Parcelable$Creator;"
+
+private data class EmbeddedGoogleHelpField(val tag: Int, val type: String)
+
+/**
+ * Read the SafeParcelable field tags from the bundled MicroG [GoogleHelp] model.
+ *
+ * The embedded model is dropped by the patcher when the host app ships its own class with the same
+ * name, so read its field annotations from the relocated DEX written by [embeddedMicroGDexStreams].
+ */
+private fun readEmbeddedGoogleHelpFields(): Map<String, EmbeddedGoogleHelpField> {
+    val relocatedDirectory = fileWorkspace.resolve("embedded-microg-relocated-dex")
+    if (!relocatedDirectory.isDirectory) return emptyMap()
+    val dexFiles = relocatedDirectory.listFiles { file ->
+        file.isFile && file.name.matches(Regex("classes[0-9]+\\.dex"))
+    }?.sortedBy { file ->
+        file.name.removePrefix("classes").removeSuffix(".dex").toIntOrNull() ?: Int.MAX_VALUE
+    } ?: return emptyMap()
+
+    val fields = mutableMapOf<String, EmbeddedGoogleHelpField>()
+    for (dexFile in dexFiles) {
+        val parsed = dexFile.inputStream().buffered().use { input ->
+            DexBackedDexFile.fromInputStream(Opcodes.getDefault(), input)
+        }
+        val googleHelp = parsed.classes.firstOrNull { it.type == GOOGLE_HELP_TYPE } ?: continue
+        for (field in googleHelp.fields) {
+            val tag = field.annotations
+                .firstOrNull { it.type.endsWith("/SafeParcelable\$Field;") }
+                ?.elements
+                ?.firstOrNull { it.name == "value" }
+                ?.value
+                ?.let { it as? IntEncodedValue }
+                ?.value
+                ?: continue
+            fields[field.name] = EmbeddedGoogleHelpField(tag, field.type)
+        }
+        if (fields.isNotEmpty()) break
+    }
+    return fields
+}
+
+/**
+ * Resolve MicroG [GoogleHelp] field names to the host app's obfuscated field names.
+ *
+ * When both the host app and embedded MicroG declare `com.google.android.gms.googlehelp.GoogleHelp`,
+ * the patcher keeps the host class. Match fields by their SafeParcelable tags parsed from the host
+ * `writeToParcel` implementation instead of assuming stable obfuscated field names.
+ */
+private fun resolveEmbeddedGoogleHelpFieldRewrites(): Map<String, FieldReference> {
+    val googleHelp = classDefByOrNull(GOOGLE_HELP_TYPE) ?: return emptyMap()
+    // The embedded model survived the merge when its descriptive fields are still present.
+    if (googleHelp.fields.any { it.name == "appContext" || it.name == "errorReport" }) return emptyMap()
+
+    val writeToParcel = googleHelp.methods.firstOrNull { method ->
+        method.name == "writeToParcel" &&
+            method.returnType == "V" &&
+            method.parameterTypes == listOf("Landroid/os/Parcel;", "I")
+    } ?: return emptyMap()
+    val instructions = writeToParcel.implementation?.instructions?.toList() ?: return emptyMap()
+
+    val tagToStockField = mutableMapOf<Int, FieldReference>()
+    instructions.forEachIndexed { index, instruction ->
+        val reference = (instruction as? ReferenceInstruction)?.reference as? FieldReference
+            ?: return@forEachIndexed
+        if (reference.definingClass != GOOGLE_HELP_TYPE) return@forEachIndexed
+        val tag = (index - 1 downTo maxOf(0, index - 6)).firstNotNullOfOrNull { candidateIndex ->
+            val candidate = instructions[candidateIndex]
+            when (candidate.opcode) {
+                Opcode.CONST_4, Opcode.CONST_16, Opcode.CONST, Opcode.CONST_HIGH16 -> when (candidate) {
+                    is NarrowLiteralInstruction -> candidate.narrowLiteral
+                    is WideLiteralInstruction -> candidate.wideLiteral.toInt()
+                    else -> null
+                }
+                else -> null
+            }
+        } ?: return@forEachIndexed
+        tagToStockField[tag] = reference
+    }
+    if (tagToStockField.isEmpty()) return emptyMap()
+
+    val microFields = readEmbeddedGoogleHelpFields().toMutableMap()
+    // Fallback tags for the bundled MicroG model if its relocated DEX cannot be inspected.
+    if ("appContext" !in microFields) {
+        microFields["appContext"] = EmbeddedGoogleHelpField(2, "Ljava/lang/String;")
+    }
+    if ("uri" !in microFields) {
+        microFields["uri"] = EmbeddedGoogleHelpField(15, "Landroid/net/Uri;")
+    }
+    if ("errorReport" !in microFields) {
+        microFields["errorReport"] = EmbeddedGoogleHelpField(23, ERROR_REPORT_TYPE)
+    }
+
+    return microFields.mapNotNull { (microName, microField) ->
+        val stockField = tagToStockField[microField.tag] ?: return@mapNotNull null
+        // Some host fields use obfuscated types, so only rewrite fields whose type matches.
+        if (stockField.type != microField.type) return@mapNotNull null
+        microName to ImmutableFieldReference(GOOGLE_HELP_TYPE, stockField.name, stockField.type)
+    }.toMap()
+}
+
+/**
+ * The host [GoogleHelp] has no no-arg constructor. Rewrite MicroG's family help flow to use the
+ * host `GoogleHelp(String appContext)` constructor while keeping the loaded appContext register.
+ */
+private fun rewriteEmbeddedGoogleHelpNoArgConstructor() {
+    val googleHelp = classDefByOrNull(GOOGLE_HELP_TYPE) ?: return
+    if (googleHelp.methods.any { it.name == "<init>" && it.parameterTypes.isEmpty() }) return
+    if (googleHelp.methods.none { method ->
+            method.name == "<init>" &&
+                method.returnType == "V" &&
+                method.parameterTypes == listOf("Ljava/lang/String;")
+        }
+    ) return
+    if (classDefByOrNull(FAMILY_DELETE_FRAGMENT_TYPE) == null) return
+
+    val familyDelete = mutableClassDefBy(FAMILY_DELETE_FRAGMENT_TYPE)
+    val showHelpPage = familyDelete.methods.firstOrNull { method ->
+        method.name == "showHelpPage" && method.parameterTypes == listOf(FAMILY_HELP_DATA_TYPE)
+    } ?: return
+    val implementation = showHelpPage.implementation as? MutableMethodImplementation ?: return
+    val instructions = implementation.instructions
+    val stringConstructor = ImmutableMethodReference(
+        GOOGLE_HELP_TYPE,
+        "<init>",
+        listOf("Ljava/lang/String;"),
+        "V",
+    )
+    for (index in 0 until instructions.size - 2) {
+        val newInstance = instructions[index]
+        val newType = (newInstance as? ReferenceInstruction)?.reference as? TypeReference
+        if (newInstance.opcode != Opcode.NEW_INSTANCE || newType?.type != GOOGLE_HELP_TYPE) continue
+        val ctorCall = instructions[index + 1]
+        val ctorRef = (ctorCall as? ReferenceInstruction)?.reference as? MethodReference
+        if (ctorCall.opcode != Opcode.INVOKE_DIRECT || ctorRef?.definingClass != GOOGLE_HELP_TYPE ||
+            ctorRef.name != "<init>" || ctorRef.parameterTypes.isNotEmpty()
+        ) continue
+        val appContextLoad = instructions[index + 2]
+        val appContextRef = (appContextLoad as? ReferenceInstruction)?.reference as? FieldReference
+        if (appContextLoad.opcode != Opcode.IGET_OBJECT ||
+            appContextRef?.definingClass != FAMILY_HELP_DATA_TYPE ||
+            appContextRef.name != "appContext"
+        ) continue
+        val googleHelpRegister = (newInstance as? OneRegisterInstruction)?.registerA ?: continue
+        val appContextInstruction = appContextLoad as? TwoRegisterInstruction ?: continue
+        if (googleHelpRegister > 15 || appContextInstruction.registerA > 15) continue
+        implementation.replaceInstruction(
+            index + 1,
+            BuilderInstruction22c(
+                Opcode.IGET_OBJECT,
+                appContextInstruction.registerA,
+                appContextInstruction.registerB,
+                ImmutableFieldReference(
+                    FAMILY_HELP_DATA_TYPE,
+                    "appContext",
+                    "Ljava/lang/String;",
+                ),
+            ),
+        )
+        implementation.replaceInstruction(
+            index + 2,
+            BuilderInstruction35c(
+                Opcode.INVOKE_DIRECT,
+                2,
+                googleHelpRegister,
+                appContextInstruction.registerA,
+                0,
+                0,
+                0,
+                stringConstructor,
+            ),
+        )
+        return
+    }
+}
+
+private fun rewriteEmbeddedGoogleHelpReferences() {
+    val rewrites = resolveEmbeddedGoogleHelpFieldRewrites()
+    if (rewrites.isEmpty()) return
+
+    rewriteEmbeddedGoogleHelpNoArgConstructor()
+
+    val usedStockFields = mutableSetOf<String>()
+    fieldAccess(definingClass = GOOGLE_HELP_TYPE).matchAllMethodIndicesForEach(requireMatches = false) { index ->
+        val instruction = getInstruction<Instruction>(index)
+        val reference = (instruction as? ReferenceInstruction)?.reference as? FieldReference
+            ?: return@matchAllMethodIndicesForEach
+        if (reference.definingClass != GOOGLE_HELP_TYPE) return@matchAllMethodIndicesForEach
+        val stockField = rewrites[reference.name] ?: return@matchAllMethodIndicesForEach
+        if (reference.name == stockField.name && reference.type == stockField.type) {
+            return@matchAllMethodIndicesForEach
+        }
+        val newReference = ImmutableFieldReference(GOOGLE_HELP_TYPE, stockField.name, stockField.type)
+        val replacement = when (instruction) {
+            is TwoRegisterInstruction -> BuilderInstruction22c(
+                instruction.opcode,
+                instruction.registerA,
+                instruction.registerB,
+                newReference,
+            )
+            is OneRegisterInstruction -> BuilderInstruction21c(
+                instruction.opcode,
+                instruction.registerA,
+                newReference,
+            )
+            else -> throw PatchException("Unsupported GoogleHelp field instruction ${instruction.opcode}")
+        }
+        replaceInstruction(index, replacement)
+        usedStockFields += stockField.name
+    }
+
+    if (usedStockFields.isEmpty()) return
+    val mutableGoogleHelp = mutableClassDefBy(GOOGLE_HELP_TYPE)
+    val hiddenFlags = AccessFlags.PRIVATE.value or AccessFlags.PROTECTED.value
+    mutableGoogleHelp.fields.forEach { field ->
+        if (field.name in usedStockFields) {
+            field.setAccessFlags((field.accessFlags and hiddenFlags.inv()) or AccessFlags.PUBLIC.value)
+        }
+    }
+}
+
+/**
+ * The host app's [ErrorReport] replaces the embedded MicroG model but keeps the standard
+ * `CREATOR` field type. Rewrite binder stub references from the shaded SafeParcelable creator type
+ * to the host creator type.
+ */
+private fun rewriteEmbeddedErrorReportCreatorReference() {
+    val errorReport = classDefByOrNull(ERROR_REPORT_TYPE) ?: return
+    if (errorReport.fields.none { it.name == "CREATOR" && it.type == PARCELABLE_CREATOR_TYPE }) return
+    val stockCreator = ImmutableFieldReference(ERROR_REPORT_TYPE, "CREATOR", PARCELABLE_CREATOR_TYPE)
+    var rewritten = false
+    fieldAccess(
+        definingClass = ERROR_REPORT_TYPE,
+        name = "CREATOR",
+        type = SHADED_SAFE_PARCELABLE_CREATOR_TYPE,
+    ).matchAllMethodIndicesForEach(requireMatches = false) { index ->
+        val instruction = getInstruction<Instruction>(index)
+        val replacement = when (instruction) {
+            is TwoRegisterInstruction -> BuilderInstruction22c(
+                instruction.opcode,
+                instruction.registerA,
+                instruction.registerB,
+                stockCreator,
+            )
+            is OneRegisterInstruction -> BuilderInstruction21c(
+                instruction.opcode,
+                instruction.registerA,
+                stockCreator,
+            )
+            else -> throw PatchException(
+                "Unsupported ErrorReport.CREATOR field instruction ${instruction.opcode}",
+            )
+        }
+        replaceInstruction(index, replacement)
+        rewritten = true
+    }
+    if (!rewritten) return
+    val mutableErrorReport = mutableClassDefBy(ERROR_REPORT_TYPE)
+    val hiddenFlags = AccessFlags.PRIVATE.value or AccessFlags.PROTECTED.value
+    mutableErrorReport.fields.forEach { field ->
+        if (field.name == "CREATOR" && field.type == PARCELABLE_CREATOR_TYPE) {
+            field.setAccessFlags((field.accessFlags and hiddenFlags.inv()) or AccessFlags.PUBLIC.value)
+        }
+    }
+}
+
 @Suppress("unused")
 val embeddedGmsCorePatch = bytecodePatch(
     name = "Embedded GmsCore",
@@ -2138,6 +2419,9 @@ val embeddedGmsCorePatch = bytecodePatch(
         val vendor = resolveEmbeddedVendor()
         val gmsPrefix = vendor.gmsPrefix
         val microgBasePackageName = vendor.vendor
+
+        rewriteEmbeddedGoogleHelpReferences()
+        rewriteEmbeddedErrorReportCreatorReference()
 
         // Preserve the exact crash for diagnostics instead of losing it with the embedded :ui process.
         EmbeddedMicroGLoginOnCreateFingerprint.method.addInstruction(
