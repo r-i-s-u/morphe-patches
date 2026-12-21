@@ -137,7 +137,6 @@
             <category android:name="android.intent.category.DEFAULT" />
         </intent-filter>
     </activity>
-    <!-- FeedbackActivity not implemented in embedded MicroG; use MicroG's FeedbackService instead -->
-    <!-- <activity android:name="com.google.android.gms.feedback.FeedbackActivity" android:exported="true" android:excludeFromRecents="true" android:theme="@style/Theme.App" /> -->
+    <activity android:name="com.google.android.gms.feedback.FeedbackActivity" android:exported="true" android:excludeFromRecents="true" android:theme="@style/Theme.App" />
     <activity android:name="com.google.android.gms.credential.manager.PasswordManagerActivity" android:exported="true" android:excludeFromRecents="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 </application>
