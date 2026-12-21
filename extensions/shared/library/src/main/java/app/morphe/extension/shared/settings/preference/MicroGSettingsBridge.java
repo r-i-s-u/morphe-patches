@@ -323,16 +323,15 @@ public final class MicroGSettingsBridge {
         context.startActivity(intent);
     }
 
-    /** Opens embedded MicroG's Google Help URL immediately in an in-app browser (Custom Tab). */
-    public static void handleGoogleHelpRedirect(Object activityObj, Object googleHelpObj, Object inProductHelpWrapperObj) {
+    /** Opens the resolved help URL in an in-app browser (Custom Tab) and closes the redirect activity. */
+    public static void openHelpIntent(Object activityObj, Object intentObj) {
         try {
             if (!(activityObj instanceof android.app.Activity)) return;
             android.app.Activity activity = (android.app.Activity) activityObj;
-            String url = findHelpUrl(googleHelpObj);
-            if (url == null && inProductHelpWrapperObj != null) {
-                Object inProductHelp = readField(inProductHelpWrapperObj, "a");
-                if (inProductHelp == null) inProductHelp = inProductHelpWrapperObj;
-                url = findHelpUrl(findFieldOfType(inProductHelp, "com.google.android.gms.googlehelp.GoogleHelp"));
+            String url = null;
+            if (intentObj instanceof Intent) {
+                Uri data = ((Intent) intentObj).getData();
+                if (data != null) url = data.toString();
             }
             if (url != null && !url.isEmpty()) {
                 openInAppBrowser(activity, url);
@@ -345,59 +344,6 @@ public final class MicroGSettingsBridge {
                 }
             } catch (Throwable ignored) { }
         }
-    }
-
-    private static String findHelpUrl(Object googleHelp) {
-        if (googleHelp == null) return null;
-        Class<?> type = googleHelp.getClass();
-        while (type != null) {
-            for (java.lang.reflect.Field field : type.getDeclaredFields()) {
-                if (!Uri.class.isAssignableFrom(field.getType())) continue;
-                try {
-                    field.setAccessible(true);
-                    Object value = field.get(googleHelp);
-                    if (value instanceof Uri) {
-                        String url = value.toString();
-                        if (url != null && !url.isEmpty()) return url;
-                    }
-                } catch (Throwable ignored) { }
-            }
-            type = type.getSuperclass();
-        }
-        return null;
-    }
-
-    private static Object findFieldOfType(Object target, String typeName) {
-        if (target == null) return null;
-        Class<?> type = target.getClass();
-        while (type != null) {
-            for (java.lang.reflect.Field field : type.getDeclaredFields()) {
-                if (!typeName.equals(field.getType().getName())) continue;
-                try {
-                    field.setAccessible(true);
-                    return field.get(target);
-                } catch (Throwable ignored) { }
-            }
-            type = type.getSuperclass();
-        }
-        return null;
-    }
-
-    private static Object readField(Object target, String name) {
-        if (target == null) return null;
-        Class<?> type = target.getClass();
-        while (type != null) {
-            try {
-                java.lang.reflect.Field field = type.getDeclaredField(name);
-                field.setAccessible(true);
-                return field.get(target);
-            } catch (NoSuchFieldException ignored) {
-                type = type.getSuperclass();
-            } catch (Throwable ignored) {
-                return null;
-            }
-        }
-        return null;
     }
 
     private static void openInAppBrowser(android.app.Activity activity, String url) {

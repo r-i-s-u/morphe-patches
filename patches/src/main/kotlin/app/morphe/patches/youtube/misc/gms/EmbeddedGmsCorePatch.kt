@@ -2378,31 +2378,40 @@ private fun rewriteEmbeddedGoogleHelpNoArgConstructor() {
 }
 
 private fun rewriteEmbeddedGoogleHelpRedirect() {
-    val activity = mutableClassDefBy("Lorg/microg/gms/googlehelp/ui/GoogleHelpRedirectActivity;")
-    val onCreate = activity.methods.firstOrNull { method ->
-        method.name == "onCreate" && method.parameterTypes == listOf("Landroid/os/Bundle;")
+    val launcher = mutableClassDefBy("Lorg/microg/gms/googlehelp/ui/GoogleHelpRedirectActivity\$onCreate\$1;")
+    val invokeSuspend = launcher.methods.firstOrNull { method ->
+        method.name == "invokeSuspend" && method.parameterTypes == listOf("Ljava/lang/Object;")
     } ?: return
-    val implementation = onCreate.implementation as? MutableMethodImplementation ?: return
+    val implementation = invokeSuspend.implementation as? MutableMethodImplementation ?: return
     val instructions = implementation.instructions
     val startIndex = instructions.indexOfFirst { instruction ->
         val reference = (instruction as? ReferenceInstruction)?.reference as? MethodReference
         reference != null &&
-            reference.definingClass == "Lorg/microg/gms/embedded/shaded/androidx/lifecycle/z0;" &&
-            reference.name == "h"
+            reference.definingClass == "Landroid/content/Context;" &&
+            reference.name == "startActivity" &&
+            reference.parameterTypes == listOf("Landroid/content/Intent;") &&
+            reference.returnType == "V"
     }
     if (startIndex < 0) return
-    val endIndex = (startIndex until instructions.size).firstOrNull { index ->
-        val reference = (instructions[index] as? ReferenceInstruction)?.reference as? MethodReference
-        reference != null &&
-            reference.definingClass == "Lorg/microg/gms/embedded/shaded/androidx/lifecycle/w;" &&
-            reference.name == "b"
-    } ?: return
-    for (index in endIndex downTo startIndex) {
-        onCreate.removeInstruction(index)
-    }
-    onCreate.addInstruction(
+    val original = instructions[startIndex] as? FiveRegisterInstruction ?: return
+    if (original.registerCount != 2) return
+    implementation.replaceInstruction(
         startIndex,
-        "invoke-static {p0, v2, v3}, Lapp/morphe/extension/shared/settings/preference/MicroGSettingsBridge;->handleGoogleHelpRedirect(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)V",
+        BuilderInstruction35c(
+            Opcode.INVOKE_STATIC,
+            2,
+            original.registerC,
+            original.registerD,
+            0,
+            0,
+            0,
+            ImmutableMethodReference(
+                "Lapp/morphe/extension/shared/settings/preference/MicroGSettingsBridge;",
+                "openHelpIntent",
+                listOf("Ljava/lang/Object;", "Ljava/lang/Object;"),
+                "V",
+            ),
+        ),
     )
 }
 
