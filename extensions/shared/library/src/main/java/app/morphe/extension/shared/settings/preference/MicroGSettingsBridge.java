@@ -409,8 +409,10 @@ public final class MicroGSettingsBridge {
             String browserPackage = findCustomTabsBrowser(pm);
             if (browserPackage != null && !browserPackage.equals(activity.getPackageName())) {
                 intent.setPackage(browserPackage);
-                intent.putExtra("android.support.customtabs.extra.SESSION", (android.os.IBinder) null);
-                intent.putExtra("android.support.customtabs.extra.EXTRA_ENABLE_INSTANT_APPS", true);
+                android.os.Bundle customTabsExtras = new android.os.Bundle();
+                customTabsExtras.putBinder("android.support.customtabs.extra.SESSION", null);
+                customTabsExtras.putBoolean("android.support.customtabs.extra.EXTRA_ENABLE_INSTANT_APPS", true);
+                intent.putExtras(customTabsExtras);
             }
         } catch (Throwable ignored) { }
         try {
