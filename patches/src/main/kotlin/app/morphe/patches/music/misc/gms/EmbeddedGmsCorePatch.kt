@@ -822,6 +822,18 @@ private fun addEmbeddedRuntimeManifest(
                 appendChild("action") { setAttribute("android:name", "com.google.android.gms.potokens.service.START") }
                 appendChild("category") { setAttribute("android:name", "android.intent.category.DEFAULT") }
             }
+        addService("org.microg.gms.googlehelp.GoogleHelpService", true, action = "$gmsPrefix.googlehelp.service.GoogleHelpService.START")
+        application.elements("service").first { it.attribute("android:name") == "org.microg.gms.googlehelp.GoogleHelpService" }
+            .appendChild("intent-filter") {
+                appendChild("action") { setAttribute("android:name", "com.google.android.gms.googlehelp.service.GoogleHelpService.START") }
+                appendChild("category") { setAttribute("android:name", "android.intent.category.DEFAULT") }
+            }
+        addService("org.microg.gms.feedback.FeedbackService", true, action = "$gmsPrefix.feedback.internal.IFeedbackService")
+        application.elements("service").first { it.attribute("android:name") == "org.microg.gms.feedback.FeedbackService" }
+            .appendChild("intent-filter") {
+                appendChild("action") { setAttribute("android:name", "com.google.android.gms.feedback.internal.IFeedbackService") }
+                appendChild("category") { setAttribute("android:name", "android.intent.category.DEFAULT") }
+            }
         listOf(
             "PasswordAndPasskeyService" to "@xml/credentials_provider_passkey",
             "RemoteService" to "@xml/credentials_provider_remote",
