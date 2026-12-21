@@ -971,7 +971,7 @@ private fun addEmbeddedRuntimeManifest(
             name: String,
             vararg actions: String,
             exported: Boolean = true,
-            theme: String? = "@style/Theme.AppCompat.DayNight.NoActionBar",
+            theme: String? = "@style/Theme.App",
             excludeFromRecents: Boolean = false,
             launchMode: String? = null,
             configChanges: String? = null,
@@ -1024,7 +1024,7 @@ private fun addEmbeddedRuntimeManifest(
         )
         addActivity(
             "org.microg.gms.auth.AskPackageOverrideActivity", exported = false,
-            theme = "@style/Theme.AppCompat.DayNight.NoActionBar", excludeFromRecents = true,
+            theme = "@style/Theme.App", excludeFromRecents = true,
         )
         addActivity("com.google.android.gms.auth.TokenActivity")
         addActivity(
@@ -1038,23 +1038,23 @@ private fun addEmbeddedRuntimeManifest(
             "org.microg.gms.auth.signin.AssistedSignInActivity",
             "$gmsPrefix.android.gms.auth.api.credentials.ASSISTED_SIGNIN",
             "com.google.android.gms.auth.api.credentials.ASSISTED_SIGNIN",
-            theme = "@style/Theme.AppCompat.DayNight.NoActionBar",
+            theme = "@style/Theme.App",
             launchMode = "singleTask",
             configChanges = "keyboardHidden|keyboard|orientation|screenSize|smallestScreenSize|layoutDirection",
         )
         addActivity("org.microg.gms.auth.credentials.CredentialPickerActivity", "$gmsPrefix.android.gms.auth.api.credentials.PICKER", "com.google.android.gms.auth.api.credentials.PICKER")
-        addActivity("org.microg.gms.ui.UnpackingRedirectActivity", "com.google.android.gms.ui.UNPACKING_REDIRECT", theme = "@style/Theme.AppCompat.DayNight.NoActionBar", excludeFromRecents = true)
-        addActivity("org.microg.gms.auth.credentials.identity.IdentityFidoProxyActivity", exported = false, theme = "@style/Theme.AppCompat.DayNight.NoActionBar", excludeFromRecents = true)
-        addActivity("org.microg.gms.auth.credentials.identity.IdentityCredentialChooserActivity", exported = false, theme = "@style/Theme.AppCompat.DayNight.NoActionBar", excludeFromRecents = true)
-        addActivity("org.microg.gms.auth.credentials.provider.PublicKeyProxyActivity", exported = false, theme = "@style/Theme.AppCompat.DayNight.NoActionBar", excludeFromRecents = true)
-        addActivity("org.microg.gms.auth.credentials.provider.SignInProxyActivity", "org.microg.gms.auth.credentials.GOOGLE_ID_PROXY_INTENT", exported = false, theme = "@style/Theme.AppCompat.DayNight.NoActionBar", excludeFromRecents = true)
+        addActivity("org.microg.gms.ui.UnpackingRedirectActivity", "com.google.android.gms.ui.UNPACKING_REDIRECT", theme = "@style/Theme.App", excludeFromRecents = true)
+        addActivity("org.microg.gms.auth.credentials.identity.IdentityFidoProxyActivity", exported = false, theme = "@style/Theme.App", excludeFromRecents = true)
+        addActivity("org.microg.gms.auth.credentials.identity.IdentityCredentialChooserActivity", exported = false, theme = "@style/Theme.App", excludeFromRecents = true)
+        addActivity("org.microg.gms.auth.credentials.provider.PublicKeyProxyActivity", exported = false, theme = "@style/Theme.App", excludeFromRecents = true)
+        addActivity("org.microg.gms.auth.credentials.provider.SignInProxyActivity", "org.microg.gms.auth.credentials.GOOGLE_ID_PROXY_INTENT", exported = false, theme = "@style/Theme.App", excludeFromRecents = true)
         addActivity("org.microg.gms.auth.folsom.ui.GenericActivity", exported = false)
         addActivity("org.microg.gms.auth.consent.ConsentSignInActivity", exported = false, theme = "@style/Theme.AppCompat.DayNight.Dialog", excludeFromRecents = true, configChanges = "keyboardHidden|keyboard|orientation|screenSize")
-        addActivity("org.microg.gms.accountaction.AccountActionActivity", theme = "@style/Theme.AppCompat.DayNight.NoActionBar")
-        addActivity("org.microg.gms.ui.AskPushPermission", exported = false, theme = "@style/Theme.AppCompat.DayNight.NoActionBar", excludeFromRecents = true, configChanges = "keyboardHidden|keyboard|orientation|screenSize")
+        addActivity("org.microg.gms.accountaction.AccountActionActivity", theme = "@style/Theme.App")
+        addActivity("org.microg.gms.ui.AskPushPermission", exported = false, theme = "@style/Theme.App", excludeFromRecents = true, configChanges = "keyboardHidden|keyboard|orientation|screenSize")
         addActivity("org.microg.gms.ui.GoogleMoreFragment\$AsActivity", exported = false)
         addActivity("org.microg.gms.ui.SelfCheckFragment\$AsActivity", exported = false)
-        addActivity("org.microg.gms.ui.SettingsDashboardActivity", exported = false, theme = "@style/Theme.AppCompat.DayNight.NoActionBar")
+        addActivity("org.microg.gms.ui.SettingsDashboardActivity", exported = false, theme = "@style/Theme.App")
         if (application.elements("provider").none { it.attribute("android:name") == "org.microg.gms.auth.AccountContentProvider" }) {
             application.appendChild("provider") {
                 setAttribute("android:name", "org.microg.gms.auth.AccountContentProvider")
@@ -1064,10 +1064,9 @@ private fun addEmbeddedRuntimeManifest(
         }
         addActivity(
             "org.microg.gms.auth.login.LoginActivity", "$gmsPrefix.auth.login.LOGIN", "com.google.android.gms.auth.login.LOGIN",
-            theme = "@style/Theme.AppCompat.DayNight.NoActionBar", launchMode = "singleTask",
+            theme = "@style/Theme.App.Login", launchMode = "singleTop",
             configChanges = "uiMode|orientation|keyboardHidden|keyboard|screenSize",
             windowSoftInputMode = "adjustResize",
-            taskAffinity = "$gmsPrefix.auth.login"
         )
         addActivity(
             "org.microg.gms.accountsettings.ui.MainActivity",
@@ -1079,8 +1078,7 @@ private fun addEmbeddedRuntimeManifest(
             "com.google.android.gms.accountsettings.ACCOUNT_PREFERENCES_SETTINGS",
             "com.google.android.gms.accountsettings.PRIVACY_SETTINGS",
             "com.google.android.gms.accountsettings.SECURITY_SETTINGS",
-            exported = false, theme = "@style/Theme.AppCompat.DayNight.NoActionBar",
-            taskAffinity = "$gmsPrefix.accountsettings"
+            exported = false, theme = "@style/Theme.App",
         )
         addActivity(
             "org.microg.gms.accountsettings.ui.LoaderActivity",
@@ -1090,7 +1088,6 @@ private fun addEmbeddedRuntimeManifest(
             "com.google.android.gms.accountsettings.action.BROWSE_SETTINGS",
             theme = "@style/Theme.AppCompat.DayNight.Dialog",
             excludeFromRecents = true,
-            taskAffinity = "$gmsPrefix.accountsettings"
         )
         application.elements("activity").first { it.attribute("android:name") == "org.microg.gms.accountsettings.ui.LoaderActivity" }
             .appendChild("intent-filter") {
@@ -1549,14 +1546,17 @@ private fun ensureEmbeddedAppCompatThemeAttrs(microGPackage: Any) {
 
         fun ensure(styleName: String, forceNoTitle: Boolean = true) {
             val resource = invokeArsclib(microGPackage, "getResource", "style", styleName) ?: return
-            val entry = invokeArsclib(resource, "get") ?: return
-            val bag = createBag.invoke(null, entry) ?: return
-            val existing = bag as java.util.Map<*, *>
-            if (!existing.containsKey(windowActionBar)) {
-                put.invoke(bag, windowActionBar, createItem.invoke(null, boolType, 0))
-            }
-            if (forceNoTitle && !existing.containsKey(windowNoTitle)) {
-                put.invoke(bag, windowNoTitle, createItem.invoke(null, boolType, -1))
+            val entries = invokeArsclib(resource, "iterator") as? Iterator<*> ?: return
+            while (entries.hasNext()) {
+                val entry = entries.next() ?: continue
+                val bag = createBag.invoke(null, entry) ?: continue
+                val existing = bag as java.util.Map<*, *>
+                if (!existing.containsKey(windowActionBar)) {
+                    put.invoke(bag, windowActionBar, createItem.invoke(null, boolType, 0))
+                }
+                if (forceNoTitle && !existing.containsKey(windowNoTitle)) {
+                    put.invoke(bag, windowNoTitle, createItem.invoke(null, boolType, -1))
+                }
             }
         }
 
@@ -1569,6 +1569,47 @@ private fun ensureEmbeddedAppCompatThemeAttrs(microGPackage: Any) {
         ensure("Theme.App.DayNight.Dialog.Alert.NoActionBar")
         ensure("Theme.AppCompat.DayNight.Dialog", forceNoTitle = false)
         ensure("Theme.AppCompat.DayNight.Dialog.Alert", forceNoTitle = false)
+
+        // AppCompat's base themes do not define Material3 attributes such as
+        // colorSurfaceContainerHighest, which Material widgets like MaterialDivider resolve while
+        // inflating layouts. Copy the embedded Material attributes from Theme.Base into every
+        // activity/dialog theme that does not inherit it.
+        val sourceResource = invokeArsclib(microGPackage, "getResource", "style", "Theme.Base") ?: return
+        val sourceEntry = invokeArsclib(sourceResource, "get") ?: return
+        val sourceBag = createBag.invoke(null, sourceEntry) as? java.util.Map<*, *> ?: return
+        val materialItems = HashMap<Int, Pair<Any?, Int>>()
+        for (item in sourceBag.entrySet()) {
+            val attrId = item.key as? Int ?: continue
+            if ((attrId ushr 24) != 0x80) continue
+            val dataType = invokeArsclib(item.value, "getValueType") ?: continue
+            val data = (invokeArsclib(item.value, "getValue") as? Number)?.toInt() ?: continue
+            materialItems[attrId] = dataType to data
+        }
+
+        fun copyMaterialAttrs(styleName: String) {
+            val resource = invokeArsclib(microGPackage, "getResource", "style", styleName) ?: return
+            val entries = invokeArsclib(resource, "iterator") as? Iterator<*> ?: return
+            while (entries.hasNext()) {
+                val entry = entries.next() ?: continue
+                val bag = runCatching { createBag.invoke(null, entry) }.getOrNull() ?: continue
+                val existing = bag as java.util.Map<*, *>
+                for ((attrId, value) in materialItems) {
+                    if (existing.containsKey(attrId)) continue
+                    // StyleBagItem.create returns null for string-pool backed values such as
+                    // viewInflaterClass; those are not needed for attribute resolution.
+                    val item = runCatching { createItem.invoke(null, value.first, value.second) }.getOrNull() ?: continue
+                    runCatching { put.invoke(bag, attrId, item) }
+                }
+            }
+        }
+
+        copyMaterialAttrs("Theme.App")
+        copyMaterialAttrs("Theme.App.Login")
+        copyMaterialAttrs("Theme.AppCompat.DayNight.NoActionBar")
+        copyMaterialAttrs("Theme.AppCompat.DayNight.Dialog")
+        copyMaterialAttrs("Theme.AppCompat.DayNight.Dialog.Alert")
+        copyMaterialAttrs("Theme.App.DayNight.Dialog.Alert.NoActionBar")
+        copyMaterialAttrs("Theme.App.Translucent")
     } catch (_: Throwable) {
         // Best-effort hardening only; the package-name fix above is the primary mitigation.
     }
@@ -2336,6 +2377,35 @@ private fun rewriteEmbeddedGoogleHelpNoArgConstructor() {
     }
 }
 
+private fun rewriteEmbeddedGoogleHelpRedirect() {
+    val activity = mutableClassDefBy("Lorg/microg/gms/googlehelp/ui/GoogleHelpRedirectActivity;")
+    val onCreate = activity.methods.firstOrNull { method ->
+        method.name == "onCreate" && method.parameterTypes == listOf("Landroid/os/Bundle;")
+    } ?: return
+    val implementation = onCreate.implementation as? MutableMethodImplementation ?: return
+    val instructions = implementation.instructions
+    val startIndex = instructions.indexOfFirst { instruction ->
+        val reference = (instruction as? ReferenceInstruction)?.reference as? MethodReference
+        reference != null &&
+            reference.definingClass == "Lorg/microg/gms/embedded/shaded/androidx/lifecycle/z0;" &&
+            reference.name == "h"
+    }
+    if (startIndex < 0) return
+    val endIndex = (startIndex until instructions.size).firstOrNull { index ->
+        val reference = (instructions[index] as? ReferenceInstruction)?.reference as? MethodReference
+        reference != null &&
+            reference.definingClass == "Lorg/microg/gms/embedded/shaded/androidx/lifecycle/w;" &&
+            reference.name == "b"
+    } ?: return
+    for (index in endIndex downTo startIndex) {
+        onCreate.removeInstruction(index)
+    }
+    onCreate.addInstruction(
+        startIndex,
+        "invoke-static {p0, v2, v3}, Lapp/morphe/extension/shared/settings/preference/MicroGSettingsBridge;->handleGoogleHelpRedirect(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)V",
+    )
+}
+
 private fun rewriteEmbeddedGoogleHelpReferences() {
     val rewrites = resolveEmbeddedGoogleHelpFieldRewrites()
     if (rewrites.isEmpty()) return
@@ -2450,6 +2520,7 @@ val embeddedGmsCorePatch = bytecodePatch(
         val microgBasePackageName = vendor.vendor
 
         rewriteEmbeddedGoogleHelpReferences()
+        rewriteEmbeddedGoogleHelpRedirect()
         rewriteEmbeddedErrorReportCreatorReference()
 
         // Preserve the exact crash for diagnostics instead of losing it with the embedded :ui process.

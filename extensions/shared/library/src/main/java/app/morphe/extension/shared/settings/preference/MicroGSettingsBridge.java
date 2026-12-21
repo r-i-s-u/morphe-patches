@@ -298,8 +298,7 @@ public final class MicroGSettingsBridge {
             if ("pref_accounts_add".equals(key)) {
                 Intent intent = new Intent(context.getPackageName() + ".android.gms.auth.login.LOGIN");
                 intent.setComponent(new ComponentName(context.getPackageName(), "org.microg.gms.auth.login.LoginActivity"));
-                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                context.startActivity(intent);
+                startActivityInCurrentTask(context, intent);
             } else if ("pref_manage_accounts".equals(key)) {
                 Intent intent = new Intent(Settings.ACTION_SYNC_SETTINGS);
                 intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
@@ -307,6 +306,159 @@ public final class MicroGSettingsBridge {
             } else if ("pref_manage_history".equals(key)) openAccountSettings(context, 563);
             else if ("pref_your_data".equals(key)) openAccountSettings(context, 562);
         } catch (Exception ignored) { }
+    }
+
+    private static android.app.Activity findActivity(Context context) {
+        while (context instanceof android.content.ContextWrapper) {
+            if (context instanceof android.app.Activity) return (android.app.Activity) context;
+            context = ((android.content.ContextWrapper) context).getBaseContext();
+        }
+        return null;
+    }
+
+    private static void startActivityInCurrentTask(Context context, Intent intent) {
+        if (findActivity(context) == null) {
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        }
+        context.startActivity(intent);
+    }
+
+    /** Opens embedded MicroG's Google Help URL immediately in an in-app browser (Custom Tab). */
+    public static void handleGoogleHelpRedirect(Object activityObj, Object googleHelpObj, Object inProductHelpWrapperObj) {
+        try {
+            if (!(activityObj instanceof android.app.Activity)) return;
+            android.app.Activity activity = (android.app.Activity) activityObj;
+            String url = findHelpUrl(googleHelpObj);
+            if (url == null && inProductHelpWrapperObj != null) {
+                Object inProductHelp = readField(inProductHelpWrapperObj, "a");
+                if (inProductHelp == null) inProductHelp = inProductHelpWrapperObj;
+                url = findHelpUrl(findFieldOfType(inProductHelp, "com.google.android.gms.googlehelp.GoogleHelp"));
+            }
+            if (url != null && !url.isEmpty()) {
+                openInAppBrowser(activity, url);
+            }
+        } catch (Throwable ignored) {
+        } finally {
+            try {
+                if (activityObj instanceof android.app.Activity) {
+                    ((android.app.Activity) activityObj).finish();
+                }
+            } catch (Throwable ignored) { }
+        }
+    }
+
+    private static String findHelpUrl(Object googleHelp) {
+        if (googleHelp == null) return null;
+        Class<?> type = googleHelp.getClass();
+        while (type != null) {
+            for (java.lang.reflect.Field field : type.getDeclaredFields()) {
+                if (!Uri.class.isAssignableFrom(field.getType())) continue;
+                try {
+                    field.setAccessible(true);
+                    Object value = field.get(googleHelp);
+                    if (value instanceof Uri) {
+                        String url = value.toString();
+                        if (url != null && !url.isEmpty()) return url;
+                    }
+                } catch (Throwable ignored) { }
+            }
+            type = type.getSuperclass();
+        }
+        return null;
+    }
+
+    private static Object findFieldOfType(Object target, String typeName) {
+        if (target == null) return null;
+        Class<?> type = target.getClass();
+        while (type != null) {
+            for (java.lang.reflect.Field field : type.getDeclaredFields()) {
+                if (!typeName.equals(field.getType().getName())) continue;
+                try {
+                    field.setAccessible(true);
+                    return field.get(target);
+                } catch (Throwable ignored) { }
+            }
+            type = type.getSuperclass();
+        }
+        return null;
+    }
+
+    private static Object readField(Object target, String name) {
+        if (target == null) return null;
+        Class<?> type = target.getClass();
+        while (type != null) {
+            try {
+                java.lang.reflect.Field field = type.getDeclaredField(name);
+                field.setAccessible(true);
+                return field.get(target);
+            } catch (NoSuchFieldException ignored) {
+                type = type.getSuperclass();
+            } catch (Throwable ignored) {
+                return null;
+            }
+        }
+        return null;
+    }
+
+    private static void openInAppBrowser(android.app.Activity activity, String url) {
+        Uri uri = Uri.parse(url);
+        Intent intent = new Intent(Intent.ACTION_VIEW, uri);
+        intent.addCategory(Intent.CATEGORY_BROWSABLE);
+        try {
+            android.content.pm.PackageManager pm = activity.getPackageManager();
+            String browserPackage = findCustomTabsBrowser(pm);
+            if (browserPackage != null && !browserPackage.equals(activity.getPackageName())) {
+                intent.setPackage(browserPackage);
+                intent.putExtra("android.support.customtabs.extra.SESSION", (android.os.IBinder) null);
+                intent.putExtra("android.support.customtabs.extra.EXTRA_ENABLE_INSTANT_APPS", true);
+            }
+        } catch (Throwable ignored) { }
+        try {
+            activity.startActivity(intent);
+        } catch (Throwable first) {
+            try {
+                activity.startActivity(new Intent(Intent.ACTION_VIEW, uri));
+            } catch (Throwable ignored) { }
+        }
+    }
+
+    private static String findCustomTabsBrowser(android.content.pm.PackageManager pm) {
+        try {
+            Intent serviceIntent = new Intent("android.support.customtabs.action.CustomTabsService");
+            java.util.List<android.content.pm.ResolveInfo> services = pm.queryIntentServices(serviceIntent, 0);
+            if (services == null || services.isEmpty()) return null;
+            String defaultBrowser = null;
+            try {
+                Intent view = new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com"));
+                android.content.pm.ResolveInfo resolved = pm.resolveActivity(
+                        view, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY);
+                if (resolved != null && resolved.activityInfo != null) {
+                    defaultBrowser = resolved.activityInfo.packageName;
+                }
+            } catch (Throwable ignored) { }
+            if (defaultBrowser != null) {
+                for (android.content.pm.ResolveInfo info : services) {
+                    if (info.serviceInfo != null && defaultBrowser.equals(info.serviceInfo.packageName)) {
+                        return defaultBrowser;
+                    }
+                }
+            }
+            for (String preferred : new String[]{
+                    "com.android.chrome", "com.chrome.beta", "com.chrome.dev",
+                    "com.chrome.canary", "com.sec.android.app.sbrowser"}) {
+                for (android.content.pm.ResolveInfo info : services) {
+                    if (info.serviceInfo != null && preferred.equals(info.serviceInfo.packageName)) {
+                        return preferred;
+                    }
+                }
+            }
+            for (android.content.pm.ResolveInfo info : services) {
+                if (info.serviceInfo != null && info.serviceInfo.packageName != null) {
+                    return info.serviceInfo.packageName;
+                }
+            }
+        } catch (Throwable ignored) { }
+        return null;
     }
 
     public static void showLoginWebView(Object activity) {
@@ -415,19 +567,27 @@ public final class MicroGSettingsBridge {
                 final int pt = finalTarget.getPaddingTop();
                 final int pr = finalTarget.getPaddingRight();
                 final int pb = finalTarget.getPaddingBottom();
-                finalTarget.setOnApplyWindowInsetsListener((v, insets) -> {
-                    int top = insets.getSystemWindowInsetTop();
-                    int bottom = insets.getSystemWindowInsetBottom();
-                    int left = insets.getSystemWindowInsetLeft();
-                    int right = insets.getSystemWindowInsetRight();
-                    if (top == 0) {
-                        int resId = v.getResources().getIdentifier("status_bar_height", "dimen", "android");
-                        if (resId > 0) top = v.getResources().getDimensionPixelSize(resId);
+                finalTarget.setOnApplyWindowInsetsListener(new android.view.View.OnApplyWindowInsetsListener() {
+                    @Override
+                    public android.view.WindowInsets onApplyWindowInsets(android.view.View v, android.view.WindowInsets insets) {
+                        int top = insets.getSystemWindowInsetTop();
+                        int bottom = insets.getSystemWindowInsetBottom();
+                        int left = insets.getSystemWindowInsetLeft();
+                        int right = insets.getSystemWindowInsetRight();
+                        if (top == 0) {
+                            int resId = v.getResources().getIdentifier("status_bar_height", "dimen", "android");
+                            if (resId > 0) top = v.getResources().getDimensionPixelSize(resId);
+                        }
+                        v.setPadding(pl + left, top, pr + right, pb + bottom);
+                        return insets.consumeSystemWindowInsets();
                     }
-                    v.setPadding(pl + left, top, pr + right, pb + bottom);
-                    return insets.consumeSystemWindowInsets();
                 });
-                finalTarget.post(finalTarget::requestApplyInsets);
+                finalTarget.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        finalTarget.requestApplyInsets();
+                    }
+                });
             }
         } catch (Throwable ignored) {
         }
@@ -471,7 +631,6 @@ public final class MicroGSettingsBridge {
         // LoaderActivity checks this action literally.
         intent.setAction("app.music.android.gms.accountsettings.action.BROWSE_SETTINGS");
         intent.putExtra("extra.screenId", screenId);
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        context.startActivity(intent);
+        startActivityInCurrentTask(context, intent);
     }
 }
