@@ -10,7 +10,6 @@ package app.morphe.extension.shared.patches;
 import static app.morphe.extension.shared.StringRef.str;
 
 import android.app.Activity;
-import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 
@@ -43,9 +42,6 @@ public class PoTokenProviderPatch {
     private static final String PO_TOKEN_HELPER_PACKAGE_NAME = "app.morphe.pot.helper";
     private static final String PO_TOKEN_HELPER_SERVICE_ACTION = PO_TOKEN_HELPER_PACKAGE_NAME + PO_TOKEN_SERVICE_SUFFIX;
     private static final Uri PO_TOKEN_HELPER_CONTENT_AUTHORITIES;
-    private static final String EMBEDDED_SERVICE_ACTION_SUFFIX = ".potokens.service.START";
-    private static volatile Boolean embeddedProviderChecked;
-    private static volatile Boolean embeddedProviderAvailable;
     /**
      * The status YouTube sends once it no longer accepts the token of the app.
      */
@@ -78,30 +74,18 @@ public class PoTokenProviderPatch {
      * Injection point.
      */
     public static Uri overrideAuthorities(String serviceAction, Uri uri) {
-        if (useExternalPoTokenProvider(serviceAction)) {
-            // Prefer embedded provider if available
-            if (isEmbeddedPoTokenProviderAvailable()) {
-                String hostPackage = Utils.getContext().getPackageName();
-                return Uri.parse("content://" + hostPackage + ".pot.helper.chimera");
-            }
-            return PO_TOKEN_HELPER_CONTENT_AUTHORITIES;
-        }
-        return uri;
+        return useExternalPoTokenProvider(serviceAction)
+                ? PO_TOKEN_HELPER_CONTENT_AUTHORITIES
+                : uri;
     }
 
     /**
      * Injection point.
      */
     public static String overrideServiceAction(String serviceAction) {
-        if (useExternalPoTokenProvider(serviceAction)) {
-            // Prefer embedded provider if available
-            if (isEmbeddedPoTokenProviderAvailable()) {
-                String hostPackage = Utils.getContext().getPackageName();
-                return hostPackage + EMBEDDED_SERVICE_ACTION_SUFFIX;
-            }
-            return PO_TOKEN_HELPER_SERVICE_ACTION;
-        }
-        return serviceAction;
+        return useExternalPoTokenProvider(serviceAction)
+                ? PO_TOKEN_HELPER_SERVICE_ACTION
+                : serviceAction;
     }
 
     private static boolean useExternalPoTokenProvider(String serviceAction) {
@@ -114,11 +98,6 @@ public class PoTokenProviderPatch {
     private static boolean isPoTokenProviderAvailable() {
         // To minimize confusion, it works only when 'Spoof video streams' is turned off.
         if (!SpoofVideoStreamsPatch.isPatchIncluded() || !SharedYouTubeSettings.SPOOF_VIDEO_STREAMS.get()) {
-            // First check for embedded provider (preferred)
-            if (isEmbeddedPoTokenProviderAvailable()) {
-                return true;
-            }
-            // Fall back to external app
             try {
                 if (Utils.getContext().getPackageManager().getApplicationInfo(PO_TOKEN_HELPER_PACKAGE_NAME, 0).enabled) {
                     Logger.printDebug(() -> "App installed: " + PO_TOKEN_HELPER_PACKAGE_NAME);
@@ -128,35 +107,6 @@ public class PoTokenProviderPatch {
                 Logger.printDebug(() -> "App not installed: " + PO_TOKEN_HELPER_PACKAGE_NAME);
             }
         }
-        return false;
-    }
-
-    private static boolean isEmbeddedPoTokenProviderAvailable() {
-        if (embeddedProviderAvailable != null) {
-            return embeddedProviderAvailable;
-        }
-        try {
-            String hostPackage = Utils.getContext().getPackageName();
-            String embeddedAuthority = hostPackage + ".pot.helper.chimera";
-            String embeddedServiceAction = hostPackage + EMBEDDED_SERVICE_ACTION_SUFFIX;
-            
-            // Check if the embedded ServiceProvider is available
-            if (Utils.getContext().getPackageManager().resolveContentProvider(embeddedAuthority, 0) != null) {
-                // Check if the embedded PoTokensService is available
-                Intent intent = new Intent(embeddedServiceAction);
-                intent.setPackage(hostPackage);
-                if (Utils.getContext().getPackageManager().resolveService(intent, 0) != null) {
-                    Logger.printDebug(() -> "Embedded PoToken provider available: " + embeddedServiceAction);
-                    embeddedProviderChecked = true;
-                    embeddedProviderAvailable = true;
-                    return true;
-                }
-            }
-        } catch (Exception ex) {
-            Logger.printDebug(() -> "Embedded PoToken provider check failed", ex);
-        }
-        embeddedProviderChecked = true;
-        embeddedProviderAvailable = false;
         return false;
     }
 
@@ -172,13 +122,6 @@ public class PoTokenProviderPatch {
             helperInUse = inUse;
         }
         return inUse;
-    }
-
-    /**
-     * Check if the embedded PoToken provider is being used.
-     */
-    public static boolean isEmbeddedProviderInUse() {
-        return isHelperInUse() && isEmbeddedPoTokenProviderAvailable();
     }
 
     /**

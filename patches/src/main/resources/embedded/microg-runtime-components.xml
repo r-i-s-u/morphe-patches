@@ -140,20 +140,4 @@
     <!-- FeedbackActivity not implemented in embedded MicroG; use MicroG's FeedbackService instead -->
     <!-- <activity android:name="com.google.android.gms.feedback.FeedbackActivity" android:exported="true" android:excludeFromRecents="true" android:theme="@style/Theme.AppCompat.DayNight.NoActionBar" /> -->
     <activity android:name="com.google.android.gms.credential.manager.PasswordManagerActivity" android:exported="true" android:excludeFromRecents="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
-
-    <!-- PotHelper embedded PoToken provider -->
-    <provider
-        android:name="app.morphe.pot.helper.chimera.ServiceProvider"
-        android:authorities="${basePackageName}.pot.helper.chimera"
-        android:exported="true"
-        tools:ignore="ExportedContentProvider" />
-
-    <service
-        android:name="org.microg.gms.potokens.PoTokensService"
-        android:exported="true"
-        tools:ignore="ExportedService">
-        <intent-filter>
-            <action android:name="${basePackageName}.potokens.service.START" />
-        </intent-filter>
-    </service>
 </application>
