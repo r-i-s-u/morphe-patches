@@ -415,7 +415,11 @@ private fun openBundledResource(group: String, name: String): InputStream {
     return connection.inputStream
 }
 /** Import every activity and alias declared by the bundled MicroG runtime manifest. */
-private fun mergeEmbeddedActivities(application: XmlElement, resolvedVendor: String) {
+private fun mergeEmbeddedActivities(
+    application: XmlElement,
+    resolvedVendor: String,
+    resolveEmbeddedResource: (String) -> String,
+) {
     val manifestStream = openBundledResource("embedded", "microg-runtime-components.xml")
 
     val factory = DocumentBuilderFactory.newInstance().apply {
@@ -446,7 +450,7 @@ private fun mergeEmbeddedActivities(application: XmlElement, resolvedVendor: Str
             val attribute = attributes.item(index)
             val name = attribute.nodeName
             if (name.startsWith("android:")) {
-                target.setAttribute(name, normalizedValue(name, attribute.nodeValue))
+                target.setAttribute(name, resolveEmbeddedResource(normalizedValue(name, attribute.nodeValue)))
             }
         }
     }
@@ -646,6 +650,7 @@ private fun addEmbeddedRuntimeManifest(
     accountsAuthority: String,
     exportAccountsProvider: Boolean,
     vendor: EmbeddedVendor,
+    resolveEmbeddedResource: (String) -> String,
 ) {
     val c2dmPrefix = vendor.c2dmPrefix
     val microgBasePackageName = vendor.vendor
@@ -657,7 +662,7 @@ private fun addEmbeddedRuntimeManifest(
         // Keep all upstream MicroG activities and aliases available in the host. The curated
         // snapshot is generated from the bundled MicroG 7.4.0 manifest and retains their intent
         // filters, process, theme, export, and task settings.
-        mergeEmbeddedActivities(application, vendor.vendor)
+        mergeEmbeddedActivities(application, vendor.vendor, resolveEmbeddedResource)
 
         fun addPermission(name: String, protection: String) {
             if (manifest.elements("permission").none { it.attribute("android:name") == name }) {
@@ -980,7 +985,7 @@ private fun addEmbeddedRuntimeManifest(
             activity.apply {
                 setAttribute("android:name", name)
                 setAttribute("android:exported", exported.toString())
-                theme?.let { setAttribute("android:theme", it) }
+                theme?.let { setAttribute("android:theme", resolveEmbeddedResource(it)) }
                 if (excludeFromRecents) setAttribute("android:excludeFromRecents", "true")
                 launchMode?.let { setAttribute("android:launchMode", it) }
                 configChanges?.let { setAttribute("android:configChanges", it) }
@@ -1096,6 +1101,14 @@ private fun addEmbeddedRuntimeManifest(
             }
         addActivity("com.google.android.gms.family.v2.manage.FamilyManagementActivity", "$gmsPrefix.family.v2.MANAGE")
         addActivity("com.google.android.gms.family.v2.manage.DeleteMemberActivity", "$gmsPrefix.family.v2.DELETE_MEMBER")
+        // These AppCompat activities inherit a framework or host theme from the bundled manifest,
+        // which lacks the embedded AppCompat attributes and crashes in AppCompatDelegate.
+        addActivity("com.google.android.gms.wearable.consent.TermsOfServiceActivity")
+        addActivity(
+            "com.google.android.gms.credential.manager.PasswordManagerActivity",
+            theme = "@style/Theme.App.Translucent",
+            excludeFromRecents = true,
+        )
 
     }
 }
@@ -1595,13 +1608,14 @@ private val embeddedGmsCoreResourcePatch = resourcePatch {
         val appPackage = setOrGetFallbackPackageName(MORPHE_YOUTUBE_PACKAGE_NAME)
         // Keep the embedded account provider inside the host APK.
         val accountsAuthority = embeddedAccountsAuthority(appPackage)
+        val resolveEmbeddedResource = embeddedManifestResourceResolver(resourceContext, vendor)
         addEmbeddedRuntimeManifest(
             appPackage = appPackage,
             accountsAuthority = accountsAuthority,
             exportAccountsProvider = false,
             vendor = vendor,
+            resolveEmbeddedResource = resolveEmbeddedResource,
         )
-        qualifyEmbeddedManifestResourceRefs(resourceContext, vendor)
         resourceXml("AndroidManifest.xml").use { manifest ->
             val root = manifest.root
             listOf(
@@ -1620,16 +1634,14 @@ private val embeddedGmsCoreResourcePatch = resourcePatch {
     }
 }
 
-private fun qualifyEmbeddedManifestResourceRefs(resourceContext: Any, vendor: EmbeddedVendor) {
+private fun embeddedManifestResourceResolver(resourceContext: Any, vendor: EmbeddedVendor): (String) -> String {
     val resourceContextClass = resourceContext.javaClass
     val coder = resourceContextClass.getDeclaredField("resourceCoder").apply { isAccessible = true }.get(resourceContext)
-    val workingDir = getResourceCoderField(coder, "workingDir") as? File ?: return
-    val manifest = workingDir.resolve("AndroidManifest.xml")
-    if (!manifest.isFile) return
+    val inputModule = invokeResourceCoder(coder, "inputModule")
+        ?: return { value -> value }
+    val inputTableBlock = invokeArsclib(inputModule, "getTableBlock")
+        ?: return { value -> value }
     val gmsPrefix = vendor.gmsPrefix
-
-    val inputModule = invokeResourceCoder(coder, "inputModule") ?: return
-    val inputTableBlock = invokeArsclib(inputModule, "getTableBlock") ?: return
     val microGPackage = try {
         findEmbeddedArsclibPackage(inputTableBlock, vendor)
     } catch (_: PatchException) {
@@ -1644,31 +1656,22 @@ private fun qualifyEmbeddedManifestResourceRefs(resourceContext: Any, vendor: Em
             val candidate = packages.next() ?: continue
             if ((invokeArsclib(candidate, "getId") as? Number)?.toInt() == 0x80) { found = candidate; break }
         }
-        found ?: throw PatchException("Embedded MicroG resource table package ${vendor.gmsPrefix} is missing")
+        found ?: throw PatchException("Embedded MicroG resource table package $gmsPrefix is missing")
     }
 
-    fun resolveNumericRef(value: String): String? {
-        if (!value.startsWith("@") || value.startsWith("@0x") || value.startsWith("@android:")) return null
+    return resolver@{ value ->
+        if (!value.startsWith("@") || value.startsWith("@0x") || value.startsWith("@android:")) return@resolver value
         val ref = value.removePrefix("@")
-        val (pkgName, rest) = if (ref.contains(':')) {
-            val pkg = ref.substringBefore(':')
-            pkg to ref.substringAfter(':')
-        } else {
-            null to ref
-        }
-        if (pkgName != null && pkgName != gmsPrefix) return null
+        val pkgName = if (ref.contains(':')) ref.substringBefore(':') else null
+        if (pkgName != null && pkgName != gmsPrefix) return@resolver value
+        val rest = if (pkgName != null) ref.substringAfter(':') else ref
         val type = rest.substringBefore('/', "")
         val name = rest.substringAfter('/', "")
-        if (type.isEmpty() || name.isEmpty()) return null
-        val entry = invokeArsclib(microGPackage, "getResource", type, name) ?: return null
-        val id = (invokeArsclib(entry, "getResourceId") as? Number)?.toInt() ?: return null
-        return "@0x" + Integer.toHexString(id)
+        if (type.isEmpty() || name.isEmpty()) return@resolver value
+        val entry = invokeArsclib(microGPackage, "getResource", type, name) ?: return@resolver value
+        val id = (invokeArsclib(entry, "getResourceId") as? Number)?.toInt() ?: return@resolver value
+        "@0x" + Integer.toHexString(id)
     }
-
-    val text = manifest.readText()
-    var updated = Regex("""@(?:([A-Za-z0-9_.]+):)?([A-Za-z0-9_]+)/([A-Za-z0-9_.-]+)""")
-        .replace(text) { m -> resolveNumericRef(m.value) ?: m.value }
-    if (updated != text) manifest.writeText(updated)
 }
 
 private fun rewriteEmbeddedMicroGPackageTargets(appPackage: String, vendor: EmbeddedVendor) {
