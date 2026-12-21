@@ -2592,7 +2592,7 @@ val embeddedGmsCorePatch = bytecodePatch(
         }
         val refreshedImpl = accountSettingsOnCreate.implementation
             ?: throw PatchException("MicroG account settings MainActivity.onCreate has no implementation")
-        val accountSettingsReturnIndex = refreshedImpl.instructions.indexOfLast { it.opcode.name == "return-void" }
+        val accountSettingsReturnIndex = refreshedImpl.instructions.indexOfFirst { it.opcode.name == "return-void" }
         if (accountSettingsReturnIndex < 0) {
             throw PatchException("MicroG account settings MainActivity.onCreate return was not found")
         }

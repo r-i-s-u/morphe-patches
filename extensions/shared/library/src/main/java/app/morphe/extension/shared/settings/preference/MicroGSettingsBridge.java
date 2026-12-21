@@ -489,54 +489,49 @@ public final class MicroGSettingsBridge {
             android.view.Window window = activity.getWindow();
             if (window != null) {
                 android.view.View decor = window.getDecorView();
-                if (decor != null) decor.setFitsSystemWindows(true);
+                if (decor != null) decor.setFitsSystemWindows(false);
             }
             final android.view.View content = activity.findViewById(android.R.id.content);
             if (content instanceof android.view.ViewGroup) {
                 hideToolbars((android.view.ViewGroup) content);
             }
-            android.view.View target = content;
+            if (content != null) content.setFitsSystemWindows(false);
+            android.view.View root = content;
             if (content instanceof android.view.ViewGroup && ((android.view.ViewGroup) content).getChildCount() > 0) {
-                target = ((android.view.ViewGroup) content).getChildAt(0);
+                root = ((android.view.ViewGroup) content).getChildAt(0);
             }
             android.view.View web = findWebView(content);
-            if (web != null) target = web;
-            if (target != null) {
-                target.setFitsSystemWindows(true);
-                // Ensure WebView fills the screen properly
-                if (target instanceof android.webkit.WebView) {
-                    android.webkit.WebView webView = (android.webkit.WebView) target;
-                    webView.setScrollBarStyle(android.view.View.SCROLLBARS_INSIDE_OVERLAY);
-                    webView.setVerticalScrollBarEnabled(false);
-                    webView.setHorizontalScrollBarEnabled(false);
-                }
-                final android.view.View finalTarget = target;
-                final int pl = finalTarget.getPaddingLeft();
-                final int pt = finalTarget.getPaddingTop();
-                final int pr = finalTarget.getPaddingRight();
-                final int pb = finalTarget.getPaddingBottom();
-                finalTarget.setOnApplyWindowInsetsListener(new android.view.View.OnApplyWindowInsetsListener() {
-                    @Override
-                    public android.view.WindowInsets onApplyWindowInsets(android.view.View v, android.view.WindowInsets insets) {
-                        int top = insets.getSystemWindowInsetTop();
-                        int bottom = insets.getSystemWindowInsetBottom();
-                        int left = insets.getSystemWindowInsetLeft();
-                        int right = insets.getSystemWindowInsetRight();
-                        if (top == 0) {
-                            int resId = v.getResources().getIdentifier("status_bar_height", "dimen", "android");
-                            if (resId > 0) top = v.getResources().getDimensionPixelSize(resId);
-                        }
-                        v.setPadding(pl + left, top, pr + right, pb + bottom);
-                        return insets.consumeSystemWindowInsets();
-                    }
-                });
-                finalTarget.post(new Runnable() {
-                    @Override
-                    public void run() {
-                        finalTarget.requestApplyInsets();
-                    }
-                });
+            if (web instanceof android.webkit.WebView) {
+                android.webkit.WebView webView = (android.webkit.WebView) web;
+                webView.setFitsSystemWindows(false);
+                webView.setScrollBarStyle(android.view.View.SCROLLBARS_INSIDE_OVERLAY);
+                webView.setVerticalScrollBarEnabled(false);
+                webView.setHorizontalScrollBarEnabled(false);
             }
+            if (root == null) return;
+            root.setFitsSystemWindows(false);
+            final android.view.View rootView = root;
+            final int pl = rootView.getPaddingLeft();
+            final int pt = rootView.getPaddingTop();
+            final int pr = rootView.getPaddingRight();
+            final int pb = rootView.getPaddingBottom();
+            rootView.setOnApplyWindowInsetsListener(new android.view.View.OnApplyWindowInsetsListener() {
+                @Override
+                public android.view.WindowInsets onApplyWindowInsets(android.view.View v, android.view.WindowInsets insets) {
+                    int top = insets.getSystemWindowInsetTop();
+                    int bottom = insets.getSystemWindowInsetBottom();
+                    int left = insets.getSystemWindowInsetLeft();
+                    int right = insets.getSystemWindowInsetRight();
+                    v.setPadding(pl + left, pt + top, pr + right, pb + bottom);
+                    return insets.consumeSystemWindowInsets();
+                }
+            });
+            rootView.post(new Runnable() {
+                @Override
+                public void run() {
+                    rootView.requestApplyInsets();
+                }
+            });
         } catch (Throwable ignored) {
         }
     }
