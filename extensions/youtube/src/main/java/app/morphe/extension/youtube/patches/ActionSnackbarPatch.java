@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.Context;
 import android.os.Build;
 import android.view.Gravity;
+import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewParent;
@@ -16,6 +17,8 @@ import java.lang.reflect.Method;
 import java.util.Arrays;
 
 import app.morphe.extension.shared.Logger;
+import app.morphe.extension.shared.ResourceType;
+import app.morphe.extension.shared.ResourceUtils;
 import app.morphe.extension.shared.Utils;
 import app.morphe.extension.shared.ui.ActionSnackbar;
 import app.morphe.extension.youtube.settings.Settings;
@@ -29,6 +32,7 @@ import app.morphe.extension.youtube.settings.Settings;
 public final class ActionSnackbarPatch {
     private static final String APP_SNACKBAR_CLASS =
             "com.google.android.apps.youtube.app.common.ui.bottomui.AppSnackbar";
+    private static final String SNACKBAR_LAYOUT = "inset_snackbar";
     private static final int DURATION_MS = 5000;
     private static final int ACCESSIBLE_DURATION_MS = 20000;
 
@@ -36,26 +40,27 @@ public final class ActionSnackbarPatch {
     private static Session current;
 
     private static final ActionSnackbar.Presenter PRESENTER =
-            (context, message, actionLabel, onAction, onDismiss) -> {
+            (context, container, message, actionLabel, onAction, onDismiss) -> {
                 if (!Utils.isCurrentlyOnMainThread()) {
                     Utils.runOnMainThread(() -> {
-                        if (!showOnMainThread(context, message, actionLabel, onAction, onDismiss)
-                                && onDismiss != null) {
+                        if (!showOnMainThread(context, container, message, actionLabel,
+                                onAction, onDismiss) && onDismiss != null) {
                             onDismiss.run();
                         }
                     });
                     return true;
                 }
 
-                return showOnMainThread(context, message, actionLabel, onAction, onDismiss);
+                return showOnMainThread(context, container, message, actionLabel,
+                        onAction, onDismiss);
             };
 
     private ActionSnackbarPatch() {
     }
 
-    private static boolean showOnMainThread(Context context, CharSequence message,
-                                            CharSequence actionLabel, Runnable onAction,
-                                            Runnable onDismiss) {
+    private static boolean showOnMainThread(Context context, ViewGroup container,
+                                            CharSequence message, CharSequence actionLabel,
+                                            Runnable onAction, Runnable onDismiss) {
         if (Settings.HIDE_SNACKBAR.get()) {
             if (onDismiss != null) {
                 onDismiss.run();
@@ -63,14 +68,24 @@ public final class ActionSnackbarPatch {
             return true;
         }
 
-        return show(context, message, actionLabel, onAction, onDismiss);
+        return show(context, container, message, actionLabel, onAction, onDismiss);
     }
 
-    private static boolean show(Context context, CharSequence message, CharSequence actionLabel,
-                                Runnable onAction, Runnable onDismiss) {
+    private static boolean show(Context context, ViewGroup container, CharSequence message,
+                                CharSequence actionLabel, Runnable onAction,
+                                Runnable onDismiss) {
         Activity activity = Utils.findActivity(context);
-        ViewGroup root = activity == null ? null : activity.findViewById(android.R.id.content);
+        if (activity == null) {
+            return false;
+        }
+
+        // Nested preference screens are shown in their own dialog window. Attaching to the
+        // activity content would put the snackbar behind that dialog.
+        ViewGroup root = container != null
+                ? container
+                : activity.findViewById(android.R.id.content);
         if (root == null) {
+            Logger.printException(() -> "App snackbar has no container");
             return false;
         }
 
@@ -79,14 +94,8 @@ public final class ActionSnackbarPatch {
             current.finish(false);
         }
 
-        final View snackbar;
-        try {
-            Class<?> snackbarClass = Class.forName(
-                    APP_SNACKBAR_CLASS, true, context.getClassLoader());
-            Constructor<?> constructor = snackbarClass.getConstructor(Context.class);
-            snackbar = (View) constructor.newInstance(activity);
-        } catch (Throwable ex) {
-            Logger.printException(() -> "App snackbar creation failure", ex);
+        final View snackbar = createSnackbar(activity, root);
+        if (snackbar == null) {
             return false;
         }
 
@@ -98,6 +107,33 @@ public final class ActionSnackbarPatch {
         current = session;
         session.attach();
         return true;
+    }
+
+    private static View createSnackbar(Activity activity, ViewGroup root) {
+        // Prefer the layout YouTube itself inflates for its snackbar, which also applies the
+        // native background, elevation, margins and text colors.
+        try {
+            int layoutId = ResourceUtils.getIdentifier(
+                    activity, ResourceType.LAYOUT, SNACKBAR_LAYOUT);
+            if (layoutId != 0) {
+                View inflated = LayoutInflater.from(activity).inflate(layoutId, root, false);
+                if (inflated != null) {
+                    return inflated;
+                }
+            }
+        } catch (Throwable ex) {
+            Logger.printException(() -> "App snackbar inflation failure", ex);
+        }
+
+        try {
+            Class<?> snackbarClass = Class.forName(
+                    APP_SNACKBAR_CLASS, true, activity.getClassLoader());
+            Constructor<?> constructor = snackbarClass.getConstructor(Context.class);
+            return (View) constructor.newInstance(activity);
+        } catch (Throwable ex) {
+            Logger.printException(() -> "App snackbar creation failure", ex);
+            return null;
+        }
     }
 
     private static Method findMethod(Class<?> clazz, String preferredName, Class<?>... parameters) {
@@ -149,19 +185,28 @@ public final class ActionSnackbarPatch {
                 Method setContent = findMethod(view.getClass(), "d",
                         CharSequence.class, String.class, View.OnClickListener.class);
                 if (setContent == null) {
+                    Logger.printException(() -> "App snackbar content method not found");
                     return false;
                 }
                 String label = actionLabel == null ? "" : actionLabel.toString();
                 setContent.invoke(view, message, label,
                         (View.OnClickListener) v -> finish(true));
 
-                final int baseMarginBottom = dp(activity, 16);
-                final int marginHorizontal = dp(activity, 16);
-                FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT);
-                params.gravity = Gravity.BOTTOM;
-                params.setMargins(marginHorizontal, 0, marginHorizontal, baseMarginBottom);
+                final int baseMarginBottom;
+                ViewGroup.LayoutParams existing = view.getLayoutParams();
+                FrameLayout.LayoutParams params;
+                if (existing instanceof FrameLayout.LayoutParams frameParams) {
+                    params = frameParams;
+                    baseMarginBottom = params.bottomMargin;
+                } else {
+                    int margin = dp(activity, 8);
+                    params = new FrameLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT);
+                    params.gravity = Gravity.BOTTOM;
+                    params.setMargins(margin, margin, margin, margin);
+                    baseMarginBottom = margin;
+                }
                 view.setLayoutParams(params);
 
                 view.setOnApplyWindowInsetsListener((v, insets) -> {

@@ -3,10 +3,15 @@ package app.morphe.extension.shared.settings.preference;
 import android.accounts.Account;
 import android.accounts.AccountManager;
 import android.accounts.OnAccountsUpdateListener;
+import android.app.Activity;
+import android.app.Dialog;
 import android.content.Context;
 import android.os.Build;
 import android.preference.Preference;
+import android.preference.PreferenceScreen;
 import android.util.AttributeSet;
+import android.view.View;
+import android.view.ViewGroup;
 
 import app.morphe.extension.shared.Logger;
 import app.morphe.extension.shared.Utils;
@@ -76,6 +81,35 @@ public class MicroGAccountsCategory extends TitledPreferenceCategory {
         for (Account account : accounts) addPreference(new MicroGAccountPreference(context, account, this));
     }
 
+    /**
+     * Returns the root of the window that currently shows this category.
+     * <p>
+     * Nested preference screens are shown in their own dialog window. A snackbar added to the
+     * activity content would be behind that dialog and not visible.
+     */
+    private ViewGroup findSnackbarContainer(Context context) {
+        try {
+            for (Preference preference = this; preference != null; preference = preference.getParent()) {
+                if (preference instanceof PreferenceScreen screen) {
+                    Dialog dialog = screen.getDialog();
+                    if (dialog != null && dialog.isShowing()) {
+                        View content = dialog.findViewById(android.R.id.content);
+                        if (content instanceof ViewGroup group) {
+                            return group;
+                        }
+                    }
+                }
+            }
+        } catch (Exception ignored) { }
+
+        Activity activity = Utils.findActivity(context);
+        if (activity == null) {
+            return null;
+        }
+        View content = activity.findViewById(android.R.id.content);
+        return content instanceof ViewGroup group ? group : null;
+    }
+
     private static final class MicroGAccountPreference extends Preference {
         private final Account account;
         private final MicroGAccountsCategory owner;
@@ -103,6 +137,7 @@ public class MicroGAccountsCategory extends TitledPreferenceCategory {
             String message = "Account " + account.name + " removed";
             boolean shown = ActionSnackbar.show(
                     context,
+                    owner.findSnackbarContainer(context),
                     message,
                     "Undo",
                     null,
