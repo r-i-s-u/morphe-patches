@@ -153,5 +153,6 @@ public final class NativeSnackbarPatch {
      */
     public static void initialize() {
         Utils.setSnackbarPresenter(PRESENTER);
+        ActionSnackbarPatch.initialize();
     }
 }
