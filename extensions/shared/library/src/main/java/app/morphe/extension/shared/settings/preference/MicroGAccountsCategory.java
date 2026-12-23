@@ -26,6 +26,11 @@ import java.util.Set;
 public class MicroGAccountsCategory extends TitledPreferenceCategory {
     private AccountManager accountManager;
     private OnAccountsUpdateListener accountsListener;
+    private final Set<String> pendingRemovals = new HashSet<>();
+
+    private static String accountKey(Account account) {
+        return account.name + "\u0000" + account.type;
+    }
 
     public MicroGAccountsCategory(Context context) { super(context); }
     public MicroGAccountsCategory(Context context, AttributeSet attrs) { super(context, attrs); }
@@ -73,12 +78,30 @@ public class MicroGAccountsCategory extends TitledPreferenceCategory {
                 Account[] found = manager.getAccountsByType(accountType);
                 if (found.length == 0) continue;
                 for (Account account : found) {
-                    if (seen.add(account.name + "\u0000" + account.type)) accounts.add(account);
+                    if (seen.add(accountKey(account))) accounts.add(account);
                 }
                 break;
             } catch (Exception ignored) { }
         }
-        for (Account account : accounts) addPreference(new MicroGAccountPreference(context, account, this));
+
+        // Keep rows hidden while their removal is pending (or while the account manager still
+        // returns an account that was just removed). Forget keys once the account is gone.
+        pendingRemovals.retainAll(seen);
+        for (Account account : accounts) {
+            if (!pendingRemovals.contains(accountKey(account))) {
+                addPreference(new MicroGAccountPreference(context, account, this));
+            }
+        }
+    }
+
+    void markPendingRemoval(Account account) {
+        pendingRemovals.add(accountKey(account));
+        refresh();
+    }
+
+    void cancelPendingRemoval(Account account) {
+        pendingRemovals.remove(accountKey(account));
+        refresh();
     }
 
     /**
@@ -135,12 +158,15 @@ public class MicroGAccountsCategory extends TitledPreferenceCategory {
 
         private void removeWithUndo(Context context) {
             String message = "Account " + account.name + " removed";
+            // Update the list immediately. Undo restores the row without removing the account;
+            // timeout/dismiss removes the account while keeping the row hidden.
+            owner.markPendingRemoval(account);
             boolean shown = ActionSnackbar.show(
                     context,
                     owner.findSnackbarContainer(context),
                     message,
                     "Undo",
-                    null,
+                    () -> owner.cancelPendingRemoval(account),
                     () -> performRemoval(context)
             );
             if (!shown) {
