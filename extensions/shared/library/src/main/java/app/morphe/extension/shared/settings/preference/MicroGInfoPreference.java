@@ -109,25 +109,8 @@ public class MicroGInfoPreference extends Preference {
             String profile = (String) profileManager.getMethod("getProfile", Context.class).invoke(instance, context);
             if (profile != null && !profile.isEmpty()) {
                 detected = profile;
-                try {
-                    java.lang.reflect.Method getXml = profileManager.getMethod("getProfileXml", Context.class, String.class);
-                    Object parser = getXml.invoke(instance, context, profile);
-                    if (parser instanceof android.content.res.XmlResourceParser) {
-                        android.content.res.XmlResourceParser xml = (android.content.res.XmlResourceParser) parser;
-                        try {
-                            int event = xml.getEventType();
-                            while (event != org.xmlpull.v1.XmlPullParser.END_DOCUMENT) {
-                                if (event == org.xmlpull.v1.XmlPullParser.START_TAG && "profile".equals(xml.getName())) {
-                                    String n = xml.getAttributeValue(null, "name");
-                                    if (n != null && !n.isEmpty()) { detected = n; break; }
-                                }
-                                event = xml.next();
-                            }
-                        } finally {
-                            xml.close();
-                        }
-                    }
-                } catch (Throwable ignored) { }
+                String name = MicroGSettingsBridge.getProfileName(context, profile);
+                if (name != null && !name.isEmpty()) detected = name;
             }
         } catch (Throwable ignored) { }
         if (selected == null || selected.isEmpty()) selected = "auto";
@@ -200,12 +183,6 @@ public class MicroGInfoPreference extends Preference {
     }
 
     private static String resource(Context context, String name, String fallback, Object... args) {
-        int id = context.getResources().getIdentifier(name, "string", context.getPackageName());
-        if (id == 0) return fallback;
-        try {
-            return args.length == 0 ? context.getString(id) : context.getString(id, args);
-        } catch (Exception e) {
-            return fallback;
-        }
+        return MicroGSettingsBridge.getMicroGString(context, name, fallback, args);
     }
 }

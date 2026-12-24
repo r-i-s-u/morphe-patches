@@ -14,6 +14,16 @@ import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
 
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+
+import app.morphe.extension.shared.Utils;
+import app.morphe.extension.shared.theme.ThemeUtils;
+
 /** Bridge Morphe preference widgets to embedded MicroG's SettingsContract. */
 public final class MicroGSettingsBridge {
     private static final String TAG = "MicroGSettingsBridge";
@@ -197,99 +207,243 @@ public final class MicroGSettingsBridge {
         } catch (Exception ignored) { }
     }
 
-    public static void populateDeviceProfile(android.preference.ListPreference preference) {
-        Context context = preference.getContext();
-        java.util.ArrayList<String> values = new java.util.ArrayList<>();
-        java.util.ArrayList<String> entries = new java.util.ArrayList<>();
+    private static Object profileManagerInstance() throws Exception {
+        Class<?> profileManager = Class.forName("org.microg.gms.profile.ProfileManager");
+        return profileManager.getField("INSTANCE").get(null);
+    }
 
-        String autoName = "";
+    private static String getConfiguredProfile(Context context) {
         try {
             Class<?> profileManager = Class.forName("org.microg.gms.profile.ProfileManager");
-            Object instance = profileManager.getField("INSTANCE").get(null);
-            String profile = (String) profileManager.getMethod("getProfile", Context.class).invoke(instance, context);
-            if (profile != null && !profile.isEmpty()) {
-                autoName = profile;
-                try {
-                    java.lang.reflect.Method getXml = profileManager.getMethod("getProfileXml", Context.class, String.class);
-                    Object parser = getXml.invoke(instance, context, profile);
-                    if (parser instanceof android.content.res.XmlResourceParser) {
-                        android.content.res.XmlResourceParser xml = (android.content.res.XmlResourceParser) parser;
-                        try {
-                            int event = xml.getEventType();
-                            while (event != org.xmlpull.v1.XmlPullParser.END_DOCUMENT) {
-                                if (event == org.xmlpull.v1.XmlPullParser.START_TAG && "profile".equals(xml.getName())) {
-                                    String n = xml.getAttributeValue(null, "name");
-                                    if (n != null && !n.isEmpty()) { autoName = n; break; }
-                                }
-                                event = xml.next();
-                            }
-                        } finally {
-                            xml.close();
-                        }
-                    }
-                } catch (Throwable ignored) { }
+            Object value = profileManager.getMethod("getConfiguredProfile", Context.class)
+                    .invoke(profileManagerInstance(), context);
+            if (value instanceof String && !((String) value).isEmpty()) return (String) value;
+        } catch (Throwable ignored) { }
+        String value = getString(context, "pref_device_profile", "auto");
+        return value == null || value.isEmpty() ? "auto" : value;
+    }
+
+    private static String getAutoProfile(Context context) {
+        try {
+            Class<?> profileManager = Class.forName("org.microg.gms.profile.ProfileManager");
+            Object value = profileManager.getMethod("getAutoProfile", Context.class)
+                    .invoke(profileManagerInstance(), context);
+            if (value instanceof String) return (String) value;
+        } catch (Throwable ignored) { }
+        return "native";
+    }
+
+    private static boolean hasProfile(Context context, String profile) {
+        try {
+            Class<?> profileManager = Class.forName("org.microg.gms.profile.ProfileManager");
+            Object result = profileManager.getMethod("hasProfile", Context.class, String.class)
+                    .invoke(profileManagerInstance(), context, profile);
+            return result instanceof Boolean && (Boolean) result;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    public static String getProfileName(Context context, String profile) {
+        if (profile == null || profile.isEmpty()) return null;
+        try {
+            Class<?> profileManager = Class.forName("org.microg.gms.profile.ProfileManager");
+            Object value = profileManager.getMethod("getProfileName", Context.class, String.class)
+                    .invoke(profileManagerInstance(), context, profile);
+            if (value instanceof String && !((String) value).isEmpty()) return (String) value;
+        } catch (Throwable ignored) { }
+        // Embedded MicroG keeps its profile XMLs in resource package 0x80, while
+        // ProfileManager resolves them through the host package name. Read the XML by its
+        // resource ID directly so built-in profiles still get their official names.
+        return readProfileXmlName(context, profile);
+    }
+
+    private static String readProfileXmlName(Context context, String profile) {
+        int id = microGFieldId("com.google.android.gms.R$xml", "profile_" + profile.toLowerCase(Locale.US));
+        if (id == 0) return null;
+        android.content.res.XmlResourceParser xml = null;
+        try {
+            xml = context.getResources().getXml(id);
+            int event = xml.getEventType();
+            while (event != org.xmlpull.v1.XmlPullParser.END_DOCUMENT) {
+                if (event == org.xmlpull.v1.XmlPullParser.START_TAG && "profile".equals(xml.getName())) {
+                    String name = xml.getAttributeValue(null, "name");
+                    if (name != null && !name.isEmpty()) return name;
+                }
+                event = xml.next();
+            }
+        } catch (Throwable ignored) {
+        } finally {
+            if (xml != null) {
+                try { xml.close(); } catch (Throwable ignored) { }
+            }
+        }
+        return null;
+    }
+
+    private static List<String> profileNamesFromXml() {
+        LinkedHashSet<String> profiles = new LinkedHashSet<>();
+        try {
+            Class<?> xmlClass = Class.forName("com.google.android.gms.R$xml");
+            for (Field field : xmlClass.getDeclaredFields()) {
+                String name = field.getName();
+                if (name.startsWith("profile_") && name.length() > 8) {
+                    profiles.add(name.substring(8));
+                }
             }
         } catch (Throwable ignored) { }
-        if (autoName.isEmpty()) {
-            autoName = getString(context, "device_profile", "");
+        return new ArrayList<>(profiles);
+    }
+
+    public static void populateDeviceProfile(android.preference.ListPreference preference) {
+        Context context = preference.getContext();
+        List<String> values = new ArrayList<>();
+        List<String> entries = new ArrayList<>();
+
+        String configuredProfile = getConfiguredProfile(context);
+        String autoProfile = getAutoProfile(context);
+        String autoName;
+        if ("native".equals(autoProfile)) {
+            autoName = getMicroGString(context, "profile_name_native", "Native");
+        } else if ("real".equals(autoProfile)) {
+            autoName = getMicroGString(context, "profile_name_real", "Real");
+        } else {
+            autoName = getProfileName(context, autoProfile);
+            if (autoName == null || autoName.isEmpty()) autoName = autoProfile == null ? "" : autoProfile;
         }
 
         values.add("auto");
-        entries.add(autoName.isEmpty() ? "Auto" : "Auto \u2022 " + autoName);
+        entries.add(getMicroGString(context, "profile_name_auto", "Automatic: %s", autoName));
+        values.add("native");
+        entries.add(getMicroGString(context, "profile_name_native", "Native"));
+        values.add("real");
+        entries.add(getMicroGString(context, "profile_name_real", "Real"));
 
-        // Common built-ins / useful options.
-        addProfileOption(context, values, entries, "native", "Native");
-        addProfileOption(context, values, entries, "real", "Real");
-        addProfileOption(context, values, entries, "system", "System");
+        if (hasProfile(context, "system")) {
+            values.add("system");
+            String name = getProfileName(context, "system");
+            entries.add(getMicroGString(context, "profile_name_system", "System: %s",
+                    name == null ? "system" : name));
+        }
+        if (hasProfile(context, "user")) {
+            values.add("user");
+            String name = getProfileName(context, "user");
+            entries.add(getMicroGString(context, "profile_name_user", "Custom: %s",
+                    name == null ? "user" : name));
+        }
 
-        // Include current/custom selection if missing.
-        String current = getString(context, "pref_device_profile", "auto");
-        if (current == null || current.isEmpty()) current = "auto";
-        if (!values.contains(current)) {
-            values.add(current);
-            String label = current;
-            try {
-                Class<?> profileManager = Class.forName("org.microg.gms.profile.ProfileManager");
-                Object instance = profileManager.getField("INSTANCE").get(null);
-                java.lang.reflect.Method getXml = profileManager.getMethod("getProfileXml", Context.class, String.class);
-                Object parser = getXml.invoke(instance, context, current);
-                if (parser instanceof android.content.res.XmlResourceParser) {
-                    android.content.res.XmlResourceParser xml = (android.content.res.XmlResourceParser) parser;
-                    try {
-                        int event = xml.getEventType();
-                        while (event != org.xmlpull.v1.XmlPullParser.END_DOCUMENT) {
-                            if (event == org.xmlpull.v1.XmlPullParser.START_TAG && "profile".equals(xml.getName())) {
-                                String n = xml.getAttributeValue(null, "name");
-                                if (n != null && !n.isEmpty()) { label = n; break; }
-                            }
-                            event = xml.next();
-                        }
-                    } finally {
-                        xml.close();
-                    }
-                }
-            } catch (Throwable ignored) { }
-            entries.add(label);
+        for (String profile : profileNamesFromXml()) {
+            String name = getProfileName(context, profile);
+            if (name != null) {
+                values.add(profile);
+                entries.add(name);
+            }
         }
 
         preference.setEntryValues(values.toArray(new String[0]));
         preference.setEntries(entries.toArray(new CharSequence[0]));
-        preference.setValue(current);
-        preference.setSummary(entries.get(values.indexOf(current)));
+        preference.setValue(configuredProfile);
+        int selected = values.indexOf(configuredProfile);
+        preference.setSummary(selected >= 0 ? entries.get(selected) : "Unknown");
     }
 
-    private static void addProfileOption(Context context, java.util.List<String> values, java.util.List<String> entries, String value, String fallback) {
+    public static String formatGcmNetworkSummary(Context context, String key, String value) {
+        if (key == null || value == null) return null;
+        int stored;
         try {
-            Class<?> profileManager = Class.forName("org.microg.gms.profile.ProfileManager");
-            Object instance = profileManager.getField("INSTANCE").get(null);
-            java.lang.reflect.Method getResId = profileManager.getMethod("getProfileResId", Context.class, String.class);
-            Object resId = getResId.invoke(instance, context, value);
-            if (resId instanceof Integer && ((Integer) resId) == 0 && !"native".equals(value) && !"real".equals(value)) return;
-        } catch (Throwable ignored) {
-            // keep option
+            stored = Integer.parseInt(value.trim());
+        } catch (NumberFormatException ignored) {
+            return null;
         }
-        values.add(value);
-        entries.add(fallback);
+        if (stored == -1) {
+            return getMicroGString(context, "push_notifications_summary_off", "OFF");
+        }
+        if (stored == 0) {
+            String heartbeat = formatGcmHeartbeat(context, getGcmHeartbeatMs(context, key));
+            return getMicroGString(context, "push_notifications_summary_automatic",
+                    "ON / Automatic: %s", heartbeat);
+        }
+        String heartbeat = formatGcmHeartbeat(context, stored * 60000);
+        return getMicroGString(context, "push_notifications_summary_manual",
+                "ON / Manual: %s", heartbeat);
+    }
+
+    private static String formatGcmHeartbeat(Context context, int heartbeatMs) {
+        if (heartbeatMs < 120000) {
+            return getMicroGString(context, "push_notifications_summary_values_seconds",
+                    "%s seconds", String.valueOf(heartbeatMs / 1000));
+        }
+        return getMicroGString(context, "push_notifications_summary_values_minutes",
+                "%s minutes", String.valueOf(heartbeatMs / 60000));
+    }
+
+    private static int getGcmHeartbeatMs(Context context, String key) {
+        try {
+            Class<?> prefsClass = Class.forName("org.microg.gms.gcm.GcmPrefs");
+            Method get = prefsClass.getMethod("get", Context.class);
+            Object prefs = null;
+            try {
+                prefs = get.invoke(null, context);
+            } catch (Throwable ignored) { }
+            if (prefs == null) {
+                try {
+                    Object companion = prefsClass.getField("Companion").get(null);
+                    prefs = get.invoke(companion, context);
+                } catch (Throwable ignored) { }
+            }
+            if (prefs != null) {
+                Object value = prefsClass.getMethod("getHeartbeatMsFor", String.class)
+                        .invoke(prefs, key);
+                if (value instanceof Integer) return (Integer) value;
+            }
+        } catch (Throwable ignored) { }
+        int configured = 0;
+        try {
+            configured = Integer.parseInt(getString(context, key, "0").trim());
+        } catch (Throwable ignored) { }
+        if (configured > 0) return configured * 60000;
+        final String learntColumn;
+        if ("gcm_network_wifi".equals(key)) {
+            learntColumn = "gcm_learnt_wifi";
+        } else if ("gcm_network_other".equals(key)) {
+            learntColumn = "gcm_learnt_other";
+        } else {
+            learntColumn = "gcm_learnt_mobile";
+        }
+        long learnt = getLongValue(context, "gcm", learntColumn, 0L);
+        return learnt > 0 ? (int) learnt : 0;
+    }
+
+    private static int microGFieldId(String className, String fieldName) {
+        if (fieldName == null || fieldName.isEmpty()) return 0;
+        try {
+            Class<?> rClass = Class.forName(className);
+            Field field = rClass.getDeclaredField(fieldName);
+            field.setAccessible(true);
+            Object value = field.get(null);
+            if (value instanceof Integer) return (Integer) value;
+        } catch (Throwable ignored) { }
+        return 0;
+    }
+
+    public static String getMicroGString(Context context, String name, String fallback, Object... args) {
+        int id = microGFieldId("com.google.android.gms.R$string", name);
+        if (id == 0) {
+            try {
+                id = context.getResources().getIdentifier(name, "string", context.getPackageName());
+            } catch (Throwable ignored) { }
+        }
+        if (id != 0) {
+            try {
+                return args.length == 0 ? context.getString(id) : context.getString(id, args);
+            } catch (Throwable ignored) { }
+        }
+        if (args.length == 0) return fallback;
+        try {
+            return String.format(Locale.US, fallback, args);
+        } catch (Throwable ignored) {
+            return fallback;
+        }
     }
 
     public static void performClick(Context context, String key) {
@@ -423,16 +577,100 @@ public final class MicroGSettingsBridge {
         try {
             if (!(activityObj instanceof android.app.Activity)) return;
             android.app.Activity activity = (android.app.Activity) activityObj;
-            android.view.Window w = activity.getWindow();
-            if (w != null) {
-                w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
-                android.view.View decor = w.getDecorView();
-                if (decor != null) decor.setBackgroundColor(android.graphics.Color.TRANSPARENT);
+            final int backgroundColor = loginThemeBackgroundColor(activity);
+            final boolean darkIcons = !isDarkColor(backgroundColor);
+            android.view.Window window = activity.getWindow();
+            if (window != null) {
+                window.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(backgroundColor));
+                window.setStatusBarColor(backgroundColor);
+                window.setNavigationBarColor(backgroundColor);
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    window.setStatusBarContrastEnforced(false);
+                    window.setNavigationBarContrastEnforced(false);
+                }
+                final android.view.View decor = window.getDecorView();
+                if (decor != null) {
+                    decor.setBackgroundColor(backgroundColor);
+                    applyLoginSystemBarIcons(window, decor, darkIcons);
+                    decor.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            applyLoginSystemBarIcons(window, decor, darkIcons);
+                        }
+                    });
+                }
             }
-            android.view.View root = activity.findViewById(android.R.id.content);
-            if (root instanceof android.view.ViewGroup) {
-                ((android.view.ViewGroup) root).setBackgroundColor(android.graphics.Color.TRANSPARENT);
-                simplifyLoginLoading((android.view.ViewGroup) root);
+            final android.view.View root = activity.findViewById(android.R.id.content);
+            if (root != null) {
+                root.setBackgroundColor(backgroundColor);
+                if (root instanceof android.view.ViewGroup) {
+                    simplifyLoginLoading((android.view.ViewGroup) root, backgroundColor);
+                }
+            }
+            applyLoginWebViewTheme(root, backgroundColor);
+        } catch (Throwable ignored) { }
+    }
+
+    /** Uses the active Morphe theme colors instead of the device light/dark setting. */
+    private static int loginThemeBackgroundColor(android.app.Activity activity) {
+        try {
+            if (Utils.isContextSet()) return ThemeUtils.getAppBackgroundColor();
+        } catch (Throwable ignored) { }
+        int mode = activity.getResources().getConfiguration().uiMode
+                & android.content.res.Configuration.UI_MODE_NIGHT_MASK;
+        return mode == android.content.res.Configuration.UI_MODE_NIGHT_YES
+                ? android.graphics.Color.BLACK : android.graphics.Color.WHITE;
+    }
+
+    private static boolean isDarkColor(int color) {
+        int luma = (299 * android.graphics.Color.red(color)
+                + 587 * android.graphics.Color.green(color)
+                + 114 * android.graphics.Color.blue(color)) / 1000;
+        return luma < 128;
+    }
+
+    @SuppressWarnings("deprecation")
+    private static void applyLoginSystemBarIcons(android.view.Window window,
+                                                 android.view.View decor,
+                                                 boolean darkIcons) {
+        try {
+            int mask = 0;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                mask |= android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                mask |= android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            }
+            int flags = decor.getSystemUiVisibility();
+            flags = darkIcons ? (flags | mask) : (flags & ~mask);
+            decor.setSystemUiVisibility(flags);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                android.view.WindowInsetsController controller = window.getInsetsController();
+                if (controller != null) {
+                    int appearanceMask =
+                            android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                                    | android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                    controller.setSystemBarsAppearance(darkIcons ? appearanceMask : 0, appearanceMask);
+                }
+            }
+        } catch (Throwable ignored) { }
+    }
+
+    @SuppressWarnings("deprecation")
+    private static void applyLoginWebViewTheme(android.view.View root, int backgroundColor) {
+        android.view.View web = findWebView(root);
+        if (!(web instanceof android.webkit.WebView)) return;
+        android.webkit.WebView webView = (android.webkit.WebView) web;
+        webView.setBackgroundColor(backgroundColor);
+        final boolean dark = isDarkColor(backgroundColor);
+        try {
+            android.webkit.WebSettings settings = webView.getSettings();
+            if (Build.VERSION.SDK_INT >= 33) {
+                settings.setAlgorithmicDarkeningAllowed(dark);
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                settings.setForceDark(dark
+                        ? android.webkit.WebSettings.FORCE_DARK_ON
+                        : android.webkit.WebSettings.FORCE_DARK_OFF);
             }
         } catch (Throwable ignored) { }
     }
@@ -455,21 +693,22 @@ public final class MicroGSettingsBridge {
         } catch (Throwable ignored) { }
     }
 
-    private static boolean simplifyLoginLoading(android.view.ViewGroup group) {
+    private static boolean simplifyLoginLoading(android.view.ViewGroup group, int backgroundColor) {
         boolean keep = false;
         for (int i = 0; i < group.getChildCount(); i++) {
             android.view.View child = group.getChildAt(i);
             if (child instanceof android.webkit.WebView) {
                 child.setVisibility(android.view.View.VISIBLE);
+                child.setBackgroundColor(backgroundColor);
                 keep = true;
             } else if (child instanceof android.widget.ProgressBar) {
                 child.setVisibility(android.view.View.VISIBLE);
                 keep = true;
             } else if (child instanceof android.view.ViewGroup) {
-                boolean childKeep = simplifyLoginLoading((android.view.ViewGroup) child);
+                boolean childKeep = simplifyLoginLoading((android.view.ViewGroup) child, backgroundColor);
                 if (childKeep) {
                     child.setVisibility(android.view.View.VISIBLE);
-                    child.setBackgroundColor(android.graphics.Color.TRANSPARENT);
+                    child.setBackgroundColor(backgroundColor);
                     keep = true;
                 } else {
                     child.setVisibility(android.view.View.GONE);

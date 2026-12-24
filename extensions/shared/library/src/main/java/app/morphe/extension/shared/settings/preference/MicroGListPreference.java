@@ -40,6 +40,14 @@ public class MicroGListPreference extends CustomDialogListPreference {
 
     private void updateSummaryForValue(String value) {
         if (value == null) value = "";
+        String key = getKey();
+        if (key != null && key.startsWith("gcm_network_")) {
+            String summary = MicroGSettingsBridge.formatGcmNetworkSummary(getContext(), key, value);
+            if (summary != null) {
+                setSummary(summary);
+                return;
+            }
+        }
         CharSequence[] entries = getEntries();
         CharSequence[] values = getEntryValues();
         if (entries != null && values != null) {

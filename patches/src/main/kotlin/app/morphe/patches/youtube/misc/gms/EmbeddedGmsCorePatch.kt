@@ -2566,6 +2566,21 @@ val embeddedGmsCorePatch = bytecodePatch(
             "invoke-static { p0 }, Lapp/morphe/extension/shared/settings/preference/MicroGSettingsBridge;->showLoginWebView(Ljava/lang/Object;)V",
         )
 
+        // Keep the Morphe login theme when MicroG re-applies the system theme on config changes.
+        val loginConfigurationChanged = loginActivityClass.methods.firstOrNull { method ->
+            method.name == "onConfigurationChanged" && method.parameterTypes == listOf("Landroid/content/res/Configuration;")
+        } ?: throw PatchException("MicroG LoginActivity.onConfigurationChanged was not found")
+        val loginConfigurationChangedImpl = loginConfigurationChanged.implementation
+            ?: throw PatchException("MicroG LoginActivity.onConfigurationChanged has no implementation")
+        val loginConfigurationChangedReturn = loginConfigurationChangedImpl.instructions.indexOfLast { it.opcode.name == "return-void" }
+        if (loginConfigurationChangedReturn < 0) {
+            throw PatchException("MicroG LoginActivity.onConfigurationChanged return was not found")
+        }
+        loginConfigurationChanged.addInstruction(
+            loginConfigurationChangedReturn,
+            "invoke-static { p0 }, Lapp/morphe/extension/shared/settings/preference/MicroGSettingsBridge;->prepareLoginLoadingUi(Ljava/lang/Object;)V",
+        )
+
         // Remove toolbar and apply insets for the embedded account settings web activity.
         val accountSettingsMain = mutableClassDefBy("Lorg/microg/gms/accountsettings/ui/MainActivity;")
         val accountSettingsOnCreate = accountSettingsMain.methods.firstOrNull { method ->

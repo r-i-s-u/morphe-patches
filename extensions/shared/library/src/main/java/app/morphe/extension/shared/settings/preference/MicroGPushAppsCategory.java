@@ -188,7 +188,7 @@ public class MicroGPushAppsCategory extends TitledPreferenceCategory {
                 || packageName.equals("app.revanced.android.gms")
                 || packageName.equals("com.google.android.gms");
     }
-    private static String resource(Context context, String name, String fallback) { int id = context.getResources().getIdentifier(name, "string", context.getPackageName()); if (id == 0) return fallback; try { return context.getString(id); } catch (Exception e) { return fallback; } }
+    private static String resource(Context context, String name, String fallback) { return MicroGSettingsBridge.getMicroGString(context, name, fallback); }
     private static String readString(Object target, String fieldName) { try { Object value = target.getClass().getField(fieldName).get(target); return value == null ? "" : value.toString(); } catch (Exception e) { return ""; } }
     private static boolean readBoolean(Object target, String fieldName, boolean defaultValue) { try { return target.getClass().getField(fieldName).getBoolean(target); } catch (Exception e) { return defaultValue; } }
 }
