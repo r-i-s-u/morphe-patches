@@ -51,11 +51,18 @@ private object EmbeddedAangCoroutineFingerprint : Fingerprint(
     filters = listOf(string("45850855")),
 )
 
+// YouTube 21.50 moved the AANG availability check out of the suspend method into a synchronous boolean method.
+private object EmbeddedAangAvailabilityCheckFingerprint : Fingerprint(
+    returnType = "Z",
+    parameters = listOf(),
+    filters = listOf(string("45850855")),
+)
+
 internal fun repairEmbeddedAccounts(appPackage: String, accountType: String) {
     val providerLookup = EmbeddedAccountProviderLookupFingerprint.method
     val accountList = EmbeddedAangAccountListFingerprint.method
     val availability = EmbeddedAangAvailabilityFingerprint.method
-    val coroutine = EmbeddedAangCoroutineFingerprint.method
+    val coroutine = EmbeddedAangCoroutineFingerprint.methodOrNull
     if (!AccessFlags.STATIC.isSet(providerLookup.accessFlags) || AccessFlags.STATIC.isSet(accountList.accessFlags)) {
         throw PatchException("Unexpected embedded account lookup method signatures")
     }
@@ -98,13 +105,25 @@ internal fun repairEmbeddedAccounts(appPackage: String, accountType: String) {
             return-object v0
         """,
     )
-    coroutine.addInstructions(
-        0,
-        """
-            sget-object v0, Ljava/lang/Boolean;->FALSE:Ljava/lang/Boolean;
-            return-object v0
-        """,
-    )
+    if (coroutine != null) {
+        coroutine.addInstructions(
+            0,
+            """
+                sget-object v0, Ljava/lang/Boolean;->FALSE:Ljava/lang/Boolean;
+                return-object v0
+            """,
+        )
+    } else {
+        val availabilityCheck = EmbeddedAangAvailabilityCheckFingerprint.methodOrNull
+            ?: throw PatchException("Failed to match the embedded AANG account availability check")
+        availabilityCheck.addInstructions(
+            0,
+            """
+                const/4 v0, 0x0
+                return v0
+            """,
+        )
+    }
 
     // GmsCore support normally looks up the companion account type and authority.
     // Use the authenticator and provider registered by the embedded manifest instead.

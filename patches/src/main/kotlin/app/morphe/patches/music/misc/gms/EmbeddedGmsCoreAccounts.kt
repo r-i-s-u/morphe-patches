@@ -51,11 +51,21 @@ private object EmbeddedAangCoroutineFingerprint : Fingerprint(
     filters = listOf(string("45850855")),
 )
 
+// Newer YouTube versions moved the AANG availability check into a synchronous boolean method.
+private object EmbeddedAangAvailabilityCheckFingerprint : Fingerprint(
+    returnType = "Z",
+    parameters = listOf(),
+    filters = listOf(string("45850855")),
+)
+
 internal fun repairEmbeddedAccounts(appPackage: String, accountType: String) {
     val providerLookup = runCatching { EmbeddedAccountProviderLookupFingerprint.method }.getOrNull()
     val accountList = runCatching { EmbeddedAangAccountListFingerprint.method }.getOrNull()
     val availability = runCatching { EmbeddedAangAvailabilityFingerprint.method }.getOrNull()
     val coroutine = runCatching { EmbeddedAangCoroutineFingerprint.method }.getOrNull()
+    val availabilityCheck = if (coroutine == null) {
+        runCatching { EmbeddedAangAvailabilityCheckFingerprint.method }.getOrNull()
+    } else null
 
     val baseVendors = listOf(GMS_CORE_VENDOR_GROUP_ID, "app.ytube", accountType).distinct()
 
@@ -137,6 +147,14 @@ internal fun repairEmbeddedAccounts(appPackage: String, accountType: String) {
             """
                 sget-object v0, Ljava/lang/Boolean;->FALSE:Ljava/lang/Boolean;
                 return-object v0
+            """,
+        )
+    } else if (availabilityCheck != null) {
+        availabilityCheck.addInstructions(
+            0,
+            """
+                const/4 v0, 0x0
+                return v0
             """,
         )
     }
