@@ -5,10 +5,7 @@ import android.util.AttributeSet;
 
 @SuppressWarnings("deprecation")
 public class MicroGListPreference extends CustomDialogListPreference {
-    public MicroGListPreference(Context context) { super(context); init(context); }
     public MicroGListPreference(Context context, AttributeSet attrs) { super(context, attrs); init(context); }
-    public MicroGListPreference(Context context, AttributeSet attrs, int defStyleAttr) { super(context, attrs, defStyleAttr); init(context); }
-    public MicroGListPreference(Context context, AttributeSet attrs, int defStyleAttr, int defStyleRes) { super(context, attrs, defStyleAttr, defStyleRes); init(context); }
 
     private void init(Context context) {
         setPersistent(false);

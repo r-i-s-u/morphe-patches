@@ -32,10 +32,7 @@ public class MicroGAccountsCategory extends TitledPreferenceCategory {
         return account.name + "\u0000" + account.type;
     }
 
-    public MicroGAccountsCategory(Context context) { super(context); }
     public MicroGAccountsCategory(Context context, AttributeSet attrs) { super(context, attrs); }
-    public MicroGAccountsCategory(Context context, AttributeSet attrs, int defStyleAttr) { super(context, attrs, defStyleAttr); }
-    public MicroGAccountsCategory(Context context, AttributeSet attrs, int defStyleAttr, int defStyleRes) { super(context, attrs, defStyleAttr, defStyleRes); }
 
     @Override protected void onAttachedToActivity() {
         super.onAttachedToActivity();

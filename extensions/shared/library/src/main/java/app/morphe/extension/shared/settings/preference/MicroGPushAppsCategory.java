@@ -14,10 +14,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class MicroGPushAppsCategory extends TitledPreferenceCategory {
-    public MicroGPushAppsCategory(Context context) { super(context); }
     public MicroGPushAppsCategory(Context context, AttributeSet attrs) { super(context, attrs); }
-    public MicroGPushAppsCategory(Context context, AttributeSet attrs, int defStyleAttr) { super(context, attrs, defStyleAttr); }
-    public MicroGPushAppsCategory(Context context, AttributeSet attrs, int defStyleAttr, int defStyleRes) { super(context, attrs, defStyleAttr, defStyleRes); }
 
     @Override protected void onAttachedToActivity() { super.onAttachedToActivity(); refresh(); }
 
