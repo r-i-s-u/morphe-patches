@@ -50,6 +50,9 @@ import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction21c
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.immutable.reference.ImmutableStringReference
 
+private const val OLD_MICROG_ACTIVITY_CLASS_NAME =
+    "app.morphe.extension.shared.patches.OldMicroGActivity"
+
 /**
  * Old vendor id for maximum backwards compatibility.
  */
@@ -552,12 +555,6 @@ fun gmsCoreSupportBaseResourcePatch(
                     setAttribute("android:name", "$vendorId.android.gms.SPOOFED_PACKAGE_SIGNATURE")
                     setAttribute("android:value", spoofedPackageSignature)
                 }
-
-                // GmsCore presence detection in extension.
-                application.appendChild("meta-data") {
-                    setAttribute("android:name", "$vendorId.MICROG_PACKAGE_NAME")
-                    setAttribute("android:value", "$vendorId.android.gms")
-                }
             }
         }
 
@@ -593,9 +590,11 @@ fun gmsCoreSupportBaseResourcePatch(
 
                 // Allow the app to request uninstall of conflicting MicroG / GMS variants on Android 14+.
                 // The variants are made visible to the package manager by gmsCorePackageQueriesPatch.
-                // Also add the external PoToken provider app to the queries.
                 manifest.elements("queries").firstOrNull()?.let { queries ->
-                    queries.appendChild("package") { setAttribute("android:name", "app.morphe.pot.helper") }
+                    // Without this the app cannot find MicroG on Android 11+.
+                    queries.appendChild("package") {
+                        setAttribute("android:name", "$vendorId.android.gms")
+                    }
                     queries.parent!!.insertChild(queries.index + 1, "uses-permission") {
                         setAttribute("android:name", "android.permission.REQUEST_DELETE_PACKAGES")
                     }
@@ -603,8 +602,25 @@ fun gmsCoreSupportBaseResourcePatch(
             }
         }
 
+        /**
+         * Add the activity that is shown instead of the app if only MicroG 7 or older is installed.
+         */
+        fun addOldMicroGActivity() {
+            resourceXml("AndroidManifest.xml").use { manifest ->
+                manifest.elements("application").first().appendChild("activity") {
+                    setAttribute("android:name", OLD_MICROG_ACTIVITY_CLASS_NAME)
+                    setAttribute("android:exported", "false")
+                    // Closed when the user leaves it, so opening the app always checks MicroG again.
+                    setAttribute("android:excludeFromRecents", "true")
+                    setAttribute("android:noHistory", "true")
+                    setAttribute("android:theme", "@android:style/Theme.Translucent.NoTitleBar")
+                }
+            }
+        }
+
         patchManifest()
         addSpoofingMetadata()
+        addOldMicroGActivity()
 
         screen.addPreferences(
             IntentPreference(

@@ -1,17 +1,17 @@
 /*
  * Copyright 2026 Morphe.
  * https://github.com/MorpheApp/morphe-patches/pull/4576
+ * https://github.com/MorpheApp/morphe-patches/pull/6375
  *
  * See the included NOTICE file for GPLv3 Section 7 terms that apply to this code.
  */
 
 package app.morphe.extension.youtube.ambientlight;
 
+import static app.morphe.extension.youtube.shared.LithoDrawables.getDrawableView;
+
 import android.app.Activity;
-import android.content.BroadcastReceiver;
 import android.content.Context;
-import android.content.Intent;
-import android.content.IntentFilter;
 import android.content.res.Resources;
 import android.graphics.Bitmap;
 import android.graphics.BitmapShader;
@@ -30,10 +30,7 @@ import android.media.MediaCodec;
 import android.media.MediaFormat;
 import android.os.Build;
 import android.os.Handler;
-import android.os.HandlerThread;
 import android.os.Looper;
-import android.os.PowerManager;
-import android.os.Process;
 import android.os.SystemClock;
 import android.view.MotionEvent;
 import android.view.PixelCopy;
@@ -66,13 +63,18 @@ import app.morphe.extension.shared.Logger;
 import app.morphe.extension.shared.ResourceType;
 import app.morphe.extension.shared.ResourceUtils;
 import app.morphe.extension.shared.Utils;
+import app.morphe.extension.shared.patches.RenderNextElementsPatch;
 import app.morphe.extension.shared.settings.preference.SeekBarPreference;
 import app.morphe.extension.shared.theme.ThemeColorPatch;
 import app.morphe.extension.shared.theme.ThemeUtils;
+import app.morphe.extension.shared.ui.AfterAttached;
+import app.morphe.extension.shared.ui.ColorLuma;
+import app.morphe.extension.shared.ui.ViewParents;
 import app.morphe.extension.youtube.patches.AmbientModePatch;
-import app.morphe.extension.youtube.patches.FeedCardLayoutPatch;
+import app.morphe.extension.youtube.patches.utils.BackgroundHandler;
 import app.morphe.extension.youtube.settings.Settings;
 import app.morphe.extension.youtube.shared.PlayerType;
+import app.morphe.extension.youtube.shared.VideoSurfaces;
 
 /**
  * Fills the watch page around the player with the light of the video.
@@ -225,8 +227,7 @@ public final class AmbientLightController {
     }
 
     private static final Handler mainHandler = new Handler(Looper.getMainLooper());
-    @Nullable
-    private static Handler worker;
+    private static final BackgroundHandler worker = new BackgroundHandler("AmbientLight");
 
     private static WeakReference<ViewGroup> overlayRef = new WeakReference<>(null);
     private static WeakReference<View> videoRef = new WeakReference<>(null);
@@ -260,7 +261,7 @@ public final class AmbientLightController {
     /** Non-video or encoder codecs ignored on subsequent inputs. Guarded by {@link #codedLock}. */
     private static final Set<MediaCodec> otherCodecs = Collections.newSetFromMap(new WeakHashMap<>());
     private static final float INPUT_PEAK_DECAY = 0.98f;
-    /** Where the kind of a frame cannot be read, a frame this much larger than the peak is likely a cut. */
+    /** Where the frame type cannot be read, a frame this much larger than the peak is likely a cut. */
     private static final float LARGE_FRAME_RATIO = 2f;
     /** A coded frame of fewer bytes holds no new picture. */
     private static final int MIN_PICTURE_BYTES = 1_500;
@@ -358,6 +359,8 @@ public final class AmbientLightController {
     private static final int[] windowHoles = new int[8];
     private static final int[] windowBands = new int[6];
     private static final Rect windowHoleBounds = new Rect();
+    private static final Paint copiedLightPaint = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.DITHER_FLAG);
+    private static final Rect copiedLightBounds = new Rect();
     /** The newest light, for the window. Written by the worker thread. */
     @Nullable
     private static volatile Bitmap newestLightBitmap;
@@ -369,8 +372,6 @@ public final class AmbientLightController {
     private static volatile Layout shownLayout;
     private static volatile int shownBuffers;
 
-    /** The Ambient mode toggle of the player flyout menu, which turns the light off too. */
-    private static volatile boolean ambientModeToggle = true;
     private static volatile boolean seeThrough;
     /** The page scrolled or was laid out since it was last looked at for the blurred images of the thumbnails. */
     private static boolean thumbnailBlursUnchecked;
@@ -471,16 +472,8 @@ public final class AmbientLightController {
      * The overlay is attached a moment after the player comes back from the miniplayer, and
      * the player cannot be found before that.
      */
-    private static final View.OnAttachStateChangeListener overlayAttachListener = new View.OnAttachStateChangeListener() {
-        @Override
-        public void onViewAttachedToWindow(View overlay) {
-            mainHandler.post(AmbientLightController::onStateChanged);
-        }
-
-        @Override
-        public void onViewDetachedFromWindow(View overlay) {
-        }
-    };
+    private static final AfterAttached overlayAttachListener =
+            overlay -> mainHandler.post(AmbientLightController::onStateChanged);
 
     private static final Runnable restoreLight = () -> setDimmed(false);
     private static final Runnable fadeStep = AmbientLightController::stepFade;
@@ -490,12 +483,14 @@ public final class AmbientLightController {
     private static final Runnable windowLightRunnable = AmbientLightController::showNewestLight;
 
     /**
-     * Drawables that keep their color until they are mounted in the window of the watch page.
+     * Drawables that keep their color until they are mounted in the watch page.
      * Main thread.
      */
     private static final Map<Drawable, Boolean> pendingDrawables = new WeakHashMap<>();
     /** Drawables the light shows through. Main thread. */
     private static final Map<Drawable, Boolean> seeThroughDrawables = new WeakHashMap<>();
+    /** RenderNext views with a background of the page color, and if the light shows through it. Main thread. */
+    private static final Map<View, Boolean> renderNextViews = new WeakHashMap<>();
 
     /**
      * Injection point.
@@ -509,12 +504,7 @@ public final class AmbientLightController {
             controlsOverlay.addOnAttachStateChangeListener(overlayAttachListener);
             if (!observerRegistered) {
                 observerRegistered = true;
-                Utils.getContext().registerReceiver(new BroadcastReceiver() {
-                    @Override
-                    public void onReceive(Context context, Intent intent) {
-                        onStateChanged();
-                    }
-                }, new IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED));
+                AmbientModePatch.observeAmbientModeAllowed(AmbientLightController::onStateChanged);
                 PlayerType.getOnChange().addObserver(type -> onStateChanged());
             }
             mainHandler.post(updateRunnable);
@@ -535,16 +525,6 @@ public final class AmbientLightController {
     }
 
     /**
-     * Injection point. Called when the app resumes and whenever the toggle changes.
-     */
-    public static void setAmbientModeToggle(@Nullable Boolean enabled) {
-        if (!ENABLED || enabled == null || enabled == ambientModeToggle) return;
-
-        ambientModeToggle = enabled;
-        mainHandler.post(AmbientLightController::onStateChanged);
-    }
-
-    /**
      * Injection point.
      */
     public static int getLithoColor(Drawable drawable, int color) {
@@ -552,16 +532,25 @@ public final class AmbientLightController {
         final int feedGlowColor = PageAmbientColors.getLithoColor(drawable, color);
         if (feedGlowColor != color) return feedGlowColor;
 
-        if (!seeThrough) return color;
+        if (!ENABLED) return color;
 
         try {
+            // The colors of the page are not known before the first video is opened.
+            if (pageColor == 0) updatePageColors();
             final int replacement = AmbientLightMath.seeThroughColor(color, pageColor, appPageColor);
             if (replacement == color) return color;
-            // The cards of the feed card layout are a translucent fill, as on a page with Interface ambient colors.
-            // With the light theme they have the page color, and they stay opaque instead.
-            if (replacement == 0 && FeedCardLayoutPatch.cardBackgrounds.containsKey(drawable)) return color;
+            if (Looper.myLooper() != Looper.getMainLooper()) {
+                mainHandler.post(() -> pendingDrawables.put(drawable, Boolean.TRUE));
+                return color;
+            }
+            if (!seeThrough) {
+                // Litho can mount the drawable again in the watch page, as one of the comments of a feed card
+                // in the comment box of the video, and does not choose its color again if its bounds are the same.
+                pendingDrawables.put(drawable, Boolean.TRUE);
+                return color;
+            }
             Rect bounds = drawable.getBounds();
-            View host = hostOf(drawable);
+            View host = getDrawableView(drawable);
             if (replacement == 0 && bounds.width() < maxButtonWidth(host) && bounds.height() < buttonMaxHeight) {
                 return color;
             }
@@ -584,6 +573,74 @@ public final class AmbientLightController {
         } catch (Exception ex) {
             Logger.printException(() -> "getLithoColor failure", ex);
             return color;
+        }
+    }
+
+    /**
+     * Injection point.
+     *
+     * @param unit The RenderNext paint unit that draws a background.
+     * @return The color to draw the background with, as {@link #getLithoColor(Drawable, int)} does for Litho.
+     */
+    public static int getRenderNextColor(Object unit, int color) {
+        // The glow of the home and channel pages.
+        final int feedGlowColor = PageAmbientColors.getRenderNextColor(unit, color);
+        if (feedGlowColor != color) return feedGlowColor;
+
+        if (!ENABLED) return color;
+
+        try {
+            final int replacement = AmbientLightMath.seeThroughColor(color, pageColor, appPageColor);
+            if (replacement == color) {
+                PageAmbientColors.keepRenderNextColor(unit);
+                return color;
+            }
+            View view = RenderNextElementsPatch.getBackgroundView(unit);
+            if (view == null || Looper.myLooper() != Looper.getMainLooper()) return color;
+            if (!seeThrough) {
+                PageAmbientColors.keepRenderNextColor(unit);
+                return color;
+            }
+            Rect bounds = RenderNextElementsPatch.getBounds(view, unit);
+            if (replacement == 0 && (SeeThroughPage.keepsRenderNextBackground(view)
+                    || (bounds.width() < maxButtonWidth(view) && bounds.height() < buttonMaxHeight))) {
+                PageAmbientColors.keepRenderNextColor(unit);
+                return color;
+            }
+            if (!isInWatchPage(view)) {
+                renderNextViews.putIfAbsent(view, Boolean.FALSE);
+                PageAmbientColors.keepRenderNextColor(unit);
+                return color;
+            }
+            renderNextViews.put(view, Boolean.TRUE);
+            return PageAmbientColors.seeThroughRenderNextColor(view, unit, bounds, color, replacement);
+        } catch (Exception ex) {
+            Logger.printException(() -> "getRenderNextColor failure", ex);
+            return color;
+        }
+    }
+
+    private static boolean isInWatchPage(View view) {
+        View page = pageRef.get();
+        View root = rootRef.get();
+        if (page == null || root == null || view.getRootView() != root) return false;
+        return ViewParents.isInside(view, page);
+    }
+
+    /**
+     * Draws the RenderNext views again that entered or left the watch page.
+     */
+    private static void updateRenderNextViews() {
+        if (renderNextViews.isEmpty()) return;
+        for (Iterator<Map.Entry<View, Boolean>> iterator = renderNextViews.entrySet().iterator(); iterator.hasNext(); ) {
+            Map.Entry<View, Boolean> entry = iterator.next();
+            View view = entry.getKey();
+            if (view == null) continue;
+            final boolean inWatchPage = isInWatchPage(view);
+            if (entry.getValue() == inWatchPage) continue;
+            iterator.remove();
+            if (!inWatchPage) PageAmbientColors.clearRenderNextView(view);
+            RenderNextElementsPatch.invalidateWithLayers(view);
         }
     }
 
@@ -627,9 +684,8 @@ public final class AmbientLightController {
             PlayerType type = PlayerType.getCurrent();
             AmbientPlacement placement = Settings.ENHANCED_AMBIENT_MODE_PLACEMENT.get();
             final boolean allowedHere = AmbientLightPolicy.allowsPlacement(placement, type, active);
-            // Battery saver turns the light off like Ambient mode, unless that restriction is bypassed.
-            final boolean on = ambientModeToggle && allowedHere && !AmbientModePatch.bypassAmbientModeRestrictions(
-                    (PowerManager) Utils.getContext().getSystemService(Context.POWER_SERVICE));
+            // The toggle of the player flyout menu and battery saver turn the light off like Ambient mode.
+            final boolean on = allowedHere && AmbientModePatch.isAmbientModeAllowed();
             // The page content can be built before the light shows, and must be see-through already.
             // On its way to the miniplayer, the page fades out, and the light with it. On its way
             // back they fade in.
@@ -698,6 +754,7 @@ public final class AmbientLightController {
             pendingDrawables.put(drawable, Boolean.TRUE);
             chooseColorAgain(drawable);
         }
+        PageAmbientColors.restoreRenderNextViews(new ArrayList<>(), renderNextViews);
     }
 
     private static boolean start(boolean fromMiniplayer) {
@@ -792,7 +849,7 @@ public final class AmbientLightController {
         SeeThroughPage.restore();
         PageAmbientColors.fadeSeeThroughPageThumbnailBlurs(null);
         // The next video must not start from the black bars and colors of this one.
-        if (worker != null) worker.post(AmbientLightController::resetPicture);
+        postIfStarted(AmbientLightController::resetPicture);
     }
 
     /**
@@ -824,6 +881,7 @@ public final class AmbientLightController {
         try {
             if (!active) return;
             updateDrawables();
+            updateRenderNextViews();
             updateLayout();
             if (!active) return;
             if (!pageCleared) {
@@ -848,7 +906,7 @@ public final class AmbientLightController {
                 clearPage(now);
             } else if (thumbnailBlursUnchecked) {
                 // Litho mounts the images of a row while the list scrolls, without a layout, and the
-                // rows that replace the placeholders of a loading page come between two page scans.
+                // rows that replace the placeholders of a loading page come between two scans of the page.
                 thumbnailBlursUnchecked = false;
                 PageAmbientColors.fadeSeeThroughPageThumbnailBlurs(pageRef.get());
             }
@@ -872,15 +930,6 @@ public final class AmbientLightController {
         return isSliding() || SeeThroughPage.isPanelOverPlayer() || isPlayerPanelOverVideo(layout);
     }
 
-    @Nullable
-    private static View hostOf(Drawable drawable) {
-        Drawable.Callback callback = drawable.getCallback();
-        while (callback instanceof Drawable drawableCallback) {
-            callback = drawableCallback.getCallback();
-        }
-        return callback instanceof View view ? view : null;
-    }
-
     /**
      * Litho mounts a drawable again, also in another window of the app such as the comment box,
      * and keeps its color when its bounds stay the same. This runs before the watch page draws,
@@ -894,25 +943,25 @@ public final class AmbientLightController {
         // Drawables that left the watch page get their own color back, and wait to be mounted again.
         for (Iterator<Drawable> iterator = seeThroughDrawables.keySet().iterator(); iterator.hasNext(); ) {
             Drawable drawable = iterator.next();
-            View host = hostOf(drawable);
+            View host = getDrawableView(drawable);
             if (host == null || host.getRootView() != root) {
                 iterator.remove();
                 if (changed == null) changed = new ArrayList<>(4);
                 changed.add(drawable);
             }
         }
-        // Drawables that are mounted in another window keep their own color. A drawable can
-        // stay in a view that has left the window, as the comments closed with the back button,
-        // and it waits for that view to be in a window again.
+        // Drawables that are mounted elsewhere, such as in the feed or the window of a flyout menu, keep
+        // their own color, and wait as Litho can mount them in the watch page later. A drawable can
+        // also stay in a view that has left the window, as the comments closed with the back button.
         for (Iterator<Drawable> iterator = pendingDrawables.keySet().iterator(); iterator.hasNext(); ) {
             Drawable drawable = iterator.next();
-            View host = hostOf(drawable);
-            if (host == null || !host.isAttachedToWindow()) continue;
-            iterator.remove();
-            if (host.getRootView() == root) {
-                if (changed == null) changed = new ArrayList<>(4);
-                changed.add(drawable);
+            View host = getDrawableView(drawable);
+            if (host == null || !isInWatchPage(host)) {
+                continue;
             }
+            iterator.remove();
+            if (changed == null) changed = new ArrayList<>(4);
+            changed.add(drawable);
         }
 
         if (changed == null) return;
@@ -969,7 +1018,7 @@ public final class AmbientLightController {
         final int right = left + player.getWidth();
         final int bottom = top + player.getHeight();
         // While the page scrolls, the player gets shorter and crops the video, which keeps its size.
-        videoInWindow(video, layoutVideoBounds);
+        videoInWindow(video);
         layoutVideoBounds[0] = Math.max(layoutVideoBounds[0], left);
         layoutVideoBounds[1] = Math.max(layoutVideoBounds[1], top);
         layoutVideoBounds[2] = Math.min(layoutVideoBounds[2], right);
@@ -1073,7 +1122,7 @@ public final class AmbientLightController {
         if (!veiled) {
             veiled = true;
             showNewestLight();
-            if (worker != null) worker.post(AmbientLightController::syncWindowBitmap);
+            postIfStarted(AmbientLightController::syncWindowBitmap);
         }
         if (pinned) {
             if (unveilScheduled) {
@@ -1134,7 +1183,7 @@ public final class AmbientLightController {
                 // that layout can also draw after the surface was emptied, so this is checked
                 // again. A surface that cannot be emptied is replaced.
                 if (++clearRetries <= MAX_CLEAR_RETRIES) {
-                    worker().post(surface::clear);
+                    worker.get().post(surface::clear);
                     unveilScheduled = true;
                     mainHandler.postDelayed(unveilRunnable, SURFACE_SETTLE_MS);
                     return;
@@ -1165,7 +1214,7 @@ public final class AmbientLightController {
 
     /**
      * Notes where the window, as it is now, shows the light, and puts the surface back in view
-     * to be drawn for that. The surface is as large as the window, so one buffer holds all of
+     * to be drawn for that. The surface is as large as the window, so one buffer holds all
      * the light, and a new light is one draw. Main thread.
      */
     private static void placeSurface() {
@@ -1221,7 +1270,7 @@ public final class AmbientLightController {
             if (surface != null) {
                 surface.setTranslationX(0f);
             } else {
-                surface = new LightSurface(root.getContext(), AmbientLightController::requestFrame, worker());
+                surface = new LightSurface(root.getContext(), AmbientLightController::requestFrame, worker.get());
                 ((ViewGroup) root).addView(surface, 0, new FrameLayout.LayoutParams(root.getWidth(), root.getHeight()));
                 lightSurface = surface;
             }
@@ -1234,7 +1283,7 @@ public final class AmbientLightController {
         scheduleTick();
     }
 
-    private static void videoInWindow(View video, int[] out) {
+    private static void videoInWindow(View video) {
         video.getLocationInWindow(layoutVideoLocation);
         // Zooming the video scales a parent of the surface, and the surface keeps its size.
         float scaleX = 1f;
@@ -1245,10 +1294,10 @@ public final class AmbientLightController {
             scaleY *= scaled.getScaleY();
             view = scaled.getParent();
         }
-        out[0] = layoutVideoLocation[0];
-        out[1] = layoutVideoLocation[1];
-        out[2] = layoutVideoLocation[0] + Math.round(video.getWidth() * scaleX);
-        out[3] = layoutVideoLocation[1] + Math.round(video.getHeight() * scaleY);
+        layoutVideoBounds[0] = layoutVideoLocation[0];
+        layoutVideoBounds[1] = layoutVideoLocation[1];
+        layoutVideoBounds[2] = layoutVideoLocation[0] + Math.round(video.getWidth() * scaleX);
+        layoutVideoBounds[3] = layoutVideoLocation[1] + Math.round(video.getHeight() * scaleY);
     }
 
     private static void addRegion(List<Region> regions, int left, int top, int right, int bottom,
@@ -1258,7 +1307,9 @@ public final class AmbientLightController {
 
     private static void requestFrame() {
         redraw = true;
-        surfaceBuffers++;
+        // Only the main thread writes the count.
+        final int buffers = surfaceBuffers;
+        surfaceBuffers = buffers + 1;
         captureSoon();
     }
 
@@ -1328,13 +1379,12 @@ public final class AmbientLightController {
         }
     }
 
-    private static Handler worker() {
-        if (worker == null) {
-            HandlerThread thread = new HandlerThread("AmbientLight", Process.THREAD_PRIORITY_BACKGROUND);
-            thread.start();
-            worker = new Handler(thread.getLooper());
-        }
-        return worker;
+    /**
+     * Runs the action on the worker thread, or not at all if nothing was captured or drawn yet.
+     */
+    private static void postIfStarted(Runnable action) {
+        Handler handler = worker.getIfStarted();
+        if (handler != null) handler.post(action);
     }
 
     private static void capture(View video, Layout current) {
@@ -1349,10 +1399,10 @@ public final class AmbientLightController {
         captureOfCut = false;
         if (video instanceof SurfaceView) {
             // Before Android 14 the request blocks until the copy is finished.
-            worker().post(() -> copySurface((SurfaceView) video, bitmap, current));
+            worker.get().post(() -> copySurface((SurfaceView) video, bitmap, current));
         } else {
             ((TextureView) video).getBitmap(bitmap);
-            worker().post(() -> {
+            worker.get().post(() -> {
                 process(bitmap, current);
                 onCaptureEnded();
             });
@@ -1367,7 +1417,7 @@ public final class AmbientLightController {
         View video = videoRef.get();
         Layout current = layout;
         Bitmap bitmap = readback;
-        Handler handler = worker;
+        Handler handler = worker.getIfStarted();
         if (!(video instanceof SurfaceView surface) || current == null || !current.hasLight() || bitmap == null
                 || handler == null || captureFailures.get() >= CAPTURE_FAILURES_BEFORE_BACKOFF) return;
         if (!captureInFlight.compareAndSet(false, true)) {
@@ -1433,7 +1483,7 @@ public final class AmbientLightController {
                     captureFailures.incrementAndGet();
                 }
                 onCaptureEnded();
-            }, worker());
+            }, worker.get());
         } catch (IllegalArgumentException ex) {
             Logger.printDebug(() -> "Video surface went away during the capture");
             onCaptureFailed();
@@ -1485,7 +1535,7 @@ public final class AmbientLightController {
             }
 
             int kind = CodedFrame.UNKNOWN;
-            final String mime = state.readMime;
+            String mime = state.readMime;
             if (mime != null) {
                 if (size < MIN_PICTURE_BYTES) {
                     kind = CodedFrame.OTHER;
@@ -1685,7 +1735,7 @@ public final class AmbientLightController {
                     visibleLeft = Math.min(visibleRight, Math.max(visibleLeft, panel[2]));
                 }
             }
-            final float[] gridVideo = gridVideoScratch;
+            float[] gridVideo = gridVideoScratch;
             gridVideo[0] = visibleLeft * toGridX;
             gridVideo[1] = current.video()[1] * toGridY;
             gridVideo[2] = visibleRight * toGridX;
@@ -1759,8 +1809,9 @@ public final class AmbientLightController {
      * Worker thread. Ensures {@link #lightPaint} and {@link #newestLightBitmap} hold the latest light.
      */
     private static void ensureLightBitmap(int height) {
-        if (bitmapLightVersion == lightVersion && newestLightBitmap != null
-                && newestLightBitmap.getHeight() == height && lightPaint.getShader() != null) {
+        Bitmap bitmap = newestLightBitmap;
+        if (bitmapLightVersion == lightVersion && bitmap != null
+                && bitmap.getHeight() == height && lightPaint.getShader() != null) {
             return;
         }
         materializeLightBitmap(height);
@@ -1779,6 +1830,45 @@ public final class AmbientLightController {
         } catch (Exception ex) {
             Logger.printException(() -> "syncWindowBitmap failure", ex);
         }
+    }
+
+    /**
+     * Main thread. Gets the light that the surface shows now for {@link #drawSurfaceLight(Canvas)}.
+     *
+     * @param onChanged Called on the main thread if it is not the light that was drawn there before.
+     */
+    public static void copySurfaceLight(Runnable onChanged) {
+        if (!active || veiled) return;
+        final int version = newestLightBitmapVersion;
+        worker.get().post(() -> {
+            try {
+                Layout current = litLayout;
+                if (current == null || lightVersion == 0) return;
+                ensureLightBitmap(current.gridHeight());
+                if (newestLightBitmapVersion != version) mainHandler.post(onChanged);
+            } catch (Exception ex) {
+                Logger.printException(() -> "copySurfaceLight failure", ex);
+            }
+        });
+    }
+
+    /**
+     * Main thread. Draws the light of the surface under the window, for a copy of the window. Draws nothing while the
+     * window shows the light, as the copy then has it.
+     *
+     * @param canvas A canvas that starts where the window starts, filled with the page color.
+     */
+    public static void drawSurfaceLight(Canvas canvas) {
+        View root = rootRef.get();
+        Bitmap bitmap = newestLightBitmap;
+        if (!active || veiled || !pageCleared || root == null || bitmap == null
+                || bitmap.getHeight() != gridHeight(root)) {
+            return;
+        }
+        final float shown = shownStrength() / (float) FULL_STRENGTH;
+        copiedLightPaint.setAlpha(Math.round(255 * shown * (1 - shownCover(shown))));
+        copiedLightBounds.set(0, 0, root.getWidth(), root.getHeight());
+        canvas.drawBitmap(bitmap, null, copiedLightBounds, copiedLightPaint);
     }
 
     /**
@@ -1842,7 +1932,7 @@ public final class AmbientLightController {
         // The light of a window of another shape, as right after a rotation, cannot be shown.
         final boolean lit = root != null && shader != null && gridHeight != 0 && gridHeight == gridHeight(root);
         // A dimmed light shows what is under it. The bars of the player are not white on a light page.
-        final int under = onPage || AmbientLightMath.luma(pageColor) < 128 ? pageColor : Color.BLACK;
+        final int under = onPage || ColorLuma.of(pageColor) < 128 ? pageColor : Color.BLACK;
         // The surface gets the color, then the light at its strength, then the cover of the page.
         // That comes to the color with this much of the light over it.
         final float shown = shownStrength() / (float) FULL_STRENGTH;
@@ -1973,8 +2063,8 @@ public final class AmbientLightController {
         final int coverAlpha = Math.round(255 * shownCover(shown / (float) FULL_STRENGTH));
         final int coverColor = coverAlpha << 24 | (pageColor & 0xFFFFFF);
         // A dimmed light shows what is under it. The bars of the player are not white on a light page.
-        final int barColor = AmbientLightMath.luma(pageColor) < 128 ? pageColor : Color.BLACK;
-        final BatterySaving saving = saving();
+        final int barColor = ColorLuma.of(pageColor) < 128 ? pageColor : Color.BLACK;
+        BatterySaving saving = saving();
         final int version = lightVersion;
         final boolean newLight = version != steppedVersion;
         final boolean inSteps = saving.steps > 1 && !veiled && current == steppedLayout && !snapLight;
@@ -2005,7 +2095,7 @@ public final class AmbientLightController {
         final int run = ++stepRun;
         for (int step = 2; step <= saving.steps; step++) {
             final float share = step / (float) saving.steps;
-            worker().postDelayed(() -> {
+            worker.get().postDelayed(() -> {
                 if (run == stepRun) surface.step(share);
             }, (step - 1) * saving.captureInterval / saving.steps);
         }
@@ -2051,7 +2141,7 @@ public final class AmbientLightController {
         // A panel over the page, such as the comments, is there to be read.
         coverPanel = SeeThroughPage.hasPanel();
         int[] panel = current.panel();
-        final boolean darkPage = AmbientLightMath.luma(pageColor) < 128;
+        final boolean darkPage = ColorLuma.of(pageColor) < 128;
         if (!Settings.ENHANCED_AMBIENT_MODE_READABLE_TEXT.get() && !coverPanel) {
             wantedCover = 0f;
         } else if (panel != null) {
@@ -2100,9 +2190,11 @@ public final class AmbientLightController {
      * @return If the cover changed.
      */
     private static boolean stepCover() {
-        final float gap = wantedCover - cover;
+        // Only the worker thread writes the cover.
+        final float current = cover;
+        final float gap = wantedCover - current;
         if (Math.abs(gap) < COVER_SETTLED) return false;
-        cover += gap * COVER_EASING;
+        cover = current + gap * COVER_EASING;
         return true;
     }
 
@@ -2154,7 +2246,7 @@ public final class AmbientLightController {
         }
 
         if (veiled) invalidateWindowLight();
-        worker().post(AmbientLightController::presentFade);
+        worker.get().post(AmbientLightController::presentFade);
         if (next != targetScroll || nextEntry < FULL_STRENGTH) mainHandler.postDelayed(fadeStep, FADE_STEP_MS);
     }
 
@@ -2322,7 +2414,7 @@ public final class AmbientLightController {
     private static View findSurface(View view, float x, float y, @Nullable View best) {
         if (view.getVisibility() != View.VISIBLE) return best;
 
-        if ((view instanceof SurfaceView && !(view instanceof LightSurface)) || view instanceof TextureView) {
+        if (VideoSurfaces.isVideoSurface(view)) {
             int[] location = new int[2];
             view.getLocationInWindow(location);
             final boolean contains = x >= location[0] && x <= location[0] + view.getWidth()

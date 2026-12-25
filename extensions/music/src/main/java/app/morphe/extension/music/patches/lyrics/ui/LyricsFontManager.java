@@ -35,6 +35,7 @@ import app.morphe.extension.music.patches.lyrics.LyricsDirectories;
 import app.morphe.extension.music.settings.Settings;
 import app.morphe.extension.shared.Logger;
 import app.morphe.extension.shared.Utils;
+import app.morphe.extension.shared.utils.Folders;
 
 /**
  * Manages user-uploaded custom {@code .ttf} / {@code .otf} fonts for the lyrics panel
@@ -61,6 +62,7 @@ public final class LyricsFontManager {
     private static final int TAG_WDTH = 0x77647468; // 'wdth'
 
     private static volatile boolean initialized;
+    private static volatile int fontRevision;
     @Nullable
     private static volatile Typeface cachedMainTypeface;
     @Nullable
@@ -311,6 +313,7 @@ public final class LyricsFontManager {
                 return parseFontMetadata(bytes);
             }
         } catch (Throwable ex) {
+            Logger.printExceptionIfDebug(() -> "Could not read font: " + file, ex);
             return FontMetadata.INVALID;
         }
     }
@@ -386,9 +389,18 @@ public final class LyricsFontManager {
         }
     }
 
+    /**
+     * Monotonically incremented whenever the active lyrics font configuration reloads so cached
+     * layouts and word-sweep animators invalidate cleanly.
+     */
+    public static int revision() {
+        return fontRevision;
+    }
+
     /** Reloads the active custom font from disk (or clears caches when reset to default). */
     public static synchronized void reload(@Nullable Context context) {
         initialized = true;
+        fontRevision++;
         cachedMainTypeface = null;
         cachedRegularTypeface = null;
         cachedMetadata = null;
@@ -522,14 +534,7 @@ public final class LyricsFontManager {
             String targetName = STORED_FONT_BASENAME + ext;
             File targetFile = new File(dir, targetName);
             Files.move(tempFile.toPath(), targetFile.toPath(), StandardCopyOption.REPLACE_EXISTING);
-            File[] existing = dir.listFiles();
-            if (existing != null) {
-                for (File f : existing) {
-                    if (!f.equals(tempFile) && !f.equals(targetFile)) {
-                        Utils.deleteQuietly(f);
-                    }
-                }
-            }
+            Folders.deleteFiles(dir, name -> !name.equals(tempFile.getName()) && !name.equals(targetFile.getName()));
 
             String label = !meta.displayName().isEmpty()
                     ? meta.displayName()
@@ -549,15 +554,7 @@ public final class LyricsFontManager {
 
     /** Deletes the uploaded custom font and restores the default lyrics font. */
     public static synchronized void clearCustomFont(Context context) {
-        File dir = LyricsDirectories.directory(context, LyricsDirectories.FONT);
-        if (dir != null) {
-            File[] files = dir.listFiles();
-            if (files != null) {
-                for (File f : files) {
-                    Utils.deleteQuietly(f);
-                }
-            }
-        }
+        Folders.deleteFiles(LyricsDirectories.directory(context, LyricsDirectories.FONT));
         Settings.LYRICS_CUSTOM_FONT.resetToDefault();
         reload(context);
     }

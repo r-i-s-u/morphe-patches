@@ -18,13 +18,11 @@ import android.app.Activity;
 import android.app.Application;
 import android.content.Context;
 import android.content.Intent;
-import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.net.Uri;
 import android.os.Bundle;
 import android.preference.Preference;
-import android.preference.PreferenceManager;
 import android.util.AttributeSet;
 
 import androidx.annotation.NonNull;
@@ -36,25 +34,16 @@ import app.morphe.extension.shared.oauth2.object.AccessTokenData;
 import app.morphe.extension.shared.oauth2.object.ActivationCodeData;
 import app.morphe.extension.shared.oauth2.requests.OAuth2Requester;
 import app.morphe.extension.shared.patches.GmsCoreSupportPatch;
-import app.morphe.extension.shared.settings.Setting;
 import app.morphe.extension.shared.settings.SharedYouTubeSettings;
 import app.morphe.extension.shared.ui.CustomDialog;
+import app.morphe.extension.shared.utils.ActivityLifecycleAdapter;
 
 @SuppressWarnings({"unused", "deprecation"})
-public abstract class OAuth2Preference extends Preference implements Preference.OnPreferenceClickListener {
+public abstract class OAuth2Preference extends SelfUpdatingPreference implements Preference.OnPreferenceClickListener {
 
     {
         setOnPreferenceClickListener(this);
     }
-
-    private final SharedPreferences.OnSharedPreferenceChangeListener listener = (sharedPreferences, str) -> {
-        // Because this listener may run before the Morphe settings fragment updates Settings,
-        // this could show the prior config and not the current.
-        //
-        // Push this call to the end of the main run queue,
-        // so all other listeners are done and Settings is up to date.
-        Utils.runOnMainThread(this::updateUI);
-    };
 
     /**
      * How many times to try to get a refresh token after the user returns to the app.
@@ -87,8 +76,7 @@ public abstract class OAuth2Preference extends Preference implements Preference.
      * Callback when the app is resumed. Used to automatically finish the client side sign in process.
      */
     private final Application.ActivityLifecycleCallbacks ACTIVITY_LIFECYCLE_CALLBACKS
-            = new Application.ActivityLifecycleCallbacks() {
-
+            = new ActivityLifecycleAdapter() {
         public void onActivityResumed(@NonNull Activity activity) {
             // Check for auth approval when the app resumes.
             // This could be done in the background on a timer, but the Google update interval is
@@ -120,13 +108,6 @@ public abstract class OAuth2Preference extends Preference implements Preference.
                 }
             }
         }
-
-        public void onActivityCreated(@NonNull Activity a, @Nullable Bundle b) {}
-        public void onActivityStarted(@NonNull Activity a) {}
-        public void onActivityPaused(@NonNull Activity a) {}
-        public void onActivityStopped(@NonNull Activity a) {}
-        public void onActivitySaveInstanceState(@NonNull Activity a, @NonNull Bundle b) {}
-        public void onActivityDestroyed(@NonNull Activity a) {}
     };
 
     private void unregisterApplicationOnResumeCallback() {
@@ -136,16 +117,8 @@ public abstract class OAuth2Preference extends Preference implements Preference.
     }
 
     @Override
-    protected void onAttachedToHierarchy(PreferenceManager preferenceManager) {
-        super.onAttachedToHierarchy(preferenceManager);
-        updateUI();
-        Setting.preferences.preferences.registerOnSharedPreferenceChangeListener(listener);
-    }
-
-    @Override
     protected void onPrepareForRemoval() {
         super.onPrepareForRemoval();
-        Setting.preferences.preferences.unregisterOnSharedPreferenceChangeListener(listener);
         // Remove just in case the user never finished signing in.
         unregisterApplicationOnResumeCallback();
     }
@@ -155,7 +128,7 @@ public abstract class OAuth2Preference extends Preference implements Preference.
     }
 
     protected void updateUI(boolean currentlySignedIn) {
-        // With 'Sign in to Google apps', MicroG-RE gives out the token instead.
+        // With 'Sign in to Google apps', Morphe MicroG gives out the token instead.
         final boolean remoteAuthEnabled = GmsCoreSupportPatch.isRemoteAuthEnabled();
         final boolean isSettingEnabled = !remoteAuthEnabled && isSettingEnabled();
         setEnabled(isSettingEnabled);
@@ -173,27 +146,13 @@ public abstract class OAuth2Preference extends Preference implements Preference.
         setSummary(str(summaryKey));
     }
 
+    @Override
     protected void updateUI() {
         updateUI(isRefreshTokenSaved());
     }
 
-    public OAuth2Preference(Context context, AttributeSet attrs, int defStyleAttr, int defStyleRes) {
-        super(context, attrs, defStyleAttr, defStyleRes);
-        updateUI();
-    }
-
-    public OAuth2Preference(Context context, AttributeSet attrs, int defStyleAttr) {
-        super(context, attrs, defStyleAttr);
-        updateUI();
-    }
-
     public OAuth2Preference(Context context, AttributeSet attrs) {
         super(context, attrs);
-        updateUI();
-    }
-
-    public OAuth2Preference(Context context) {
-        super(context);
         updateUI();
     }
 

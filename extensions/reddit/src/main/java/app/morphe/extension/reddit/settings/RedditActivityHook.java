@@ -11,7 +11,6 @@ import static app.morphe.extension.shared.StringRef.str;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
-import android.app.Application;
 import android.app.Dialog;
 import android.app.DialogFragment;
 import android.app.FragmentManager;
@@ -61,6 +60,8 @@ import app.morphe.extension.shared.settings.search.AiSearchIconDrawable;
 import app.morphe.extension.shared.settings.search.BaseSearchViewController;
 import app.morphe.extension.shared.ui.Dim;
 import app.morphe.extension.shared.ui.LanguageDirection;
+import app.morphe.extension.shared.utils.ActivityLifecycleAdapter;
+import app.morphe.extension.shared.utils.ActivityUtils;
 import kotlin.jvm.functions.Function0;
 import kotlin.jvm.functions.Function1;
 import kotlin.jvm.functions.Function2;
@@ -282,7 +283,7 @@ public class RedditActivityHook {
      * @return A click handler that opens the Morphe settings.
      */
     public static Function0<Object> getSettingOnClick(Function0<?> original) {
-        final Activity rowActivity = findActivity(original);
+        Activity rowActivity = findActivity(original);
 
         // Must use anonymous declaration.
         // noinspection Convert2Lambda
@@ -329,34 +330,10 @@ public class RedditActivityHook {
     private static WeakReference<Activity> frontActivityRef = new WeakReference<>(null);
     private static boolean isTrackingActivities;
 
-    private static final class FrontActivityTracker implements Application.ActivityLifecycleCallbacks {
+    private static final class FrontActivityTracker extends ActivityLifecycleAdapter {
         @Override
         public void onActivityResumed(@NonNull Activity activity) {
             frontActivityRef = new WeakReference<>(activity);
-        }
-
-        @Override
-        public void onActivityCreated(@NonNull Activity activity, @Nullable Bundle state) {
-        }
-
-        @Override
-        public void onActivityStarted(@NonNull Activity activity) {
-        }
-
-        @Override
-        public void onActivityPaused(@NonNull Activity activity) {
-        }
-
-        @Override
-        public void onActivityStopped(@NonNull Activity activity) {
-        }
-
-        @Override
-        public void onActivitySaveInstanceState(@NonNull Activity activity, @NonNull Bundle state) {
-        }
-
-        @Override
-        public void onActivityDestroyed(@NonNull Activity activity) {
         }
     }
 
@@ -375,10 +352,6 @@ public class RedditActivityHook {
         }
     }
 
-    private static boolean isUsable(@Nullable Activity activity) {
-        return activity != null && !activity.isFinishing() && !activity.isDestroyed();
-    }
-
     /**
      * @return The activity that was resumed last, or the last created activity if it is gone.
      *         The last created activity can be destroyed, such as after backing out of a link
@@ -387,7 +360,7 @@ public class RedditActivityHook {
     @Nullable
     public static Activity getFrontActivity() {
         Activity front = frontActivityRef.get();
-        return isUsable(front) ? front : Utils.getActivity();
+        return ActivityUtils.isActive(front) ? front : Utils.getActivity();
     }
 
     /**
@@ -395,7 +368,7 @@ public class RedditActivityHook {
      */
     @Nullable
     private static Activity activityOrFront(@Nullable Activity activity) {
-        return isUsable(activity) ? activity : getFrontActivity();
+        return ActivityUtils.isActive(activity) ? activity : getFrontActivity();
     }
 
     /**
@@ -449,7 +422,7 @@ public class RedditActivityHook {
      */
     public static void showSettingsDialog(@Nullable Activity activity, boolean openSearch) {
         try {
-            if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
+            if (!ActivityUtils.isActive(activity)) {
                 Logger.printDebug(() -> "No activity to show the settings");
                 return;
             }

@@ -28,10 +28,8 @@ import org.json.JSONException;
 
 import java.io.File;
 import java.io.FileNotFoundException;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.lang.ref.WeakReference;
-import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -43,6 +41,10 @@ import app.morphe.extension.shared.Utils;
 import app.morphe.extension.shared.innertube.queue.PlaylistQueueRenderer.NavigationEndpoint;
 import app.morphe.extension.shared.innertube.queue.PlaylistQueueRenderer.Panel;
 import app.morphe.extension.shared.innertube.queue.PlaylistQueueRenderer.WatchEndpoint;
+import app.morphe.extension.shared.utils.ActivityLifecycleAdapter;
+import app.morphe.extension.shared.utils.ActivityUtils;
+import app.morphe.extension.shared.utils.AtomicFiles;
+import app.morphe.extension.youtube.patches.captions.CaptionsActive;
 import app.morphe.extension.youtube.patches.CommandRouterPatch;
 import app.morphe.extension.youtube.patches.CommandRouterPatch.CommandRouter;
 import app.morphe.extension.youtube.patches.MinimalMiniplayerPatch;
@@ -50,7 +52,7 @@ import app.morphe.extension.youtube.patches.MiniplayerPatch.MiniplayerType;
 import app.morphe.extension.youtube.patches.OpenShortsInRegularPlayerPatch.ShortsPlayerType;
 import app.morphe.extension.youtube.patches.OpenVideosFullscreenHookPatch;
 import app.morphe.extension.youtube.patches.VideoInformation;
-import app.morphe.extension.youtube.patches.captions.AutoCaptionsPatch.AutoCaptionsStyle;
+import app.morphe.extension.youtube.patches.captions.CaptionVisibility.AutoCaptionsStyle;
 import app.morphe.extension.youtube.patches.queue.NativePlaylistQueuePatch;
 import app.morphe.extension.youtube.settings.Settings;
 import app.morphe.extension.youtube.shared.PlayerType;
@@ -130,25 +132,21 @@ public final class PlaybackSessionPatch {
         AVAILABLE, TRANSITIONING, OPEN
     }
 
-    private static final Application.ActivityLifecycleCallbacks LIFECYCLE = new Application.ActivityLifecycleCallbacks() {
-        @Override public void onActivityCreated(@NonNull Activity activity, @Nullable Bundle state) {}
-        @Override public void onActivityStarted(@NonNull Activity activity) {}
+    private static final Application.ActivityLifecycleCallbacks LIFECYCLE = new ActivityLifecycleAdapter() {
         @Override public void onActivityResumed(@NonNull Activity activity) {
             if (activity == owner.get() && checkingStartup && startupDeadline == 0) {
                 startupDeadline = SystemClock.elapsedRealtime() + STARTUP_TIMEOUT_MS;
                 Utils.runOnMainThread(() -> restoreIfReady(activity));
             }
         }
+        // The patch requires YouTube 21.30+, which requires Android 10, so this is always called.
         @Override public void onActivityPrePaused(Activity activity) {
             // Flush while the activity still owns its player and playback clock.
             if (activity == owner.get()) save(true);
         }
-        // The patch requires YouTube 21.30+, which requires Android 10, so onActivityPrePaused is always called.
-        @Override public void onActivityPaused(@NonNull Activity activity) {}
         @Override public void onActivityStopped(@NonNull Activity activity) {
             if (activity == owner.get()) save(true);
         }
-        @Override public void onActivitySaveInstanceState(@NonNull Activity activity, @NonNull Bundle state) {}
         @Override public void onActivityDestroyed(@NonNull Activity activity) {
             if (activity == owner.get()) {
                 cancelStartup();
@@ -196,6 +194,7 @@ public final class PlaybackSessionPatch {
 
     static void initializeActivity(Activity activity, @Nullable Bundle state) {
         if (activity == owner.get()) return;
+        RestoredMiniplayerLabel.resetSplashScreenShowing();
         boolean firstActivity = !initialized;
         if (firstActivity) {
             storage = new AtomicFile(new File(activity.getNoBackupFilesDir(), "morphe_playback_session.json"));
@@ -247,7 +246,7 @@ public final class PlaybackSessionPatch {
 
     public static boolean restoreCaptionPreference(boolean original, CaptionSource source) {
         return restoreCaptionPreference(original, source, () -> Settings.HIDE_CAPTIONS_BUTTON.get()
-                || Settings.AUTO_CAPTIONS_STYLE.get() == AutoCaptionsStyle.BOTH_DISABLED);
+                || (CaptionsActive.captions() && Settings.AUTO_CAPTIONS_STYLE.get() == AutoCaptionsStyle.BOTH_DISABLED));
     }
 
     static boolean restoreCaptionPreference(boolean original, CaptionSource source, BooleanSupplier captionsHidden) {
@@ -268,7 +267,7 @@ public final class PlaybackSessionPatch {
     @Nullable
     private static PlaybackSessionSnapshot read() {
         try {
-            return PlaybackSessionSnapshot.fromJson(new String(storage.readFully(), StandardCharsets.UTF_8));
+            return PlaybackSessionSnapshot.fromJson(AtomicFiles.readText(storage));
         } catch (FileNotFoundException ex) {
             return null;
         } catch (IOException | JSONException | IllegalArgumentException ex) {
@@ -285,17 +284,12 @@ public final class PlaybackSessionPatch {
             saved = null;
             return;
         }
-        FileOutputStream stream = null;
         try {
-            byte[] bytes = snapshot.toJson().getBytes(StandardCharsets.UTF_8);
-            stream = storage.startWrite();
-            stream.write(bytes);
-            storage.finishWrite(stream);
+            AtomicFiles.writeText(storage, snapshot.toJson());
             saved = snapshot;
             Logger.printDebug(() -> "Saved " + describeSession(snapshot)
                     + " at " + snapshot.positionMilliseconds() + " ms");
         } catch (IOException | JSONException ex) {
-            if (stream != null) storage.failWrite(stream);
             Logger.printException(() -> "Could not save the playback session", ex);
         }
     }
@@ -537,7 +531,7 @@ public final class PlaybackSessionPatch {
         try {
             if (!checkingStartup || activity != owner.get()) return;
             var snapshot = saved;
-            if (!enabled() || snapshot == null || activity.isFinishing() || activity.isDestroyed()) {
+            if (!enabled() || snapshot == null || !ActivityUtils.isActive(activity)) {
                 cancelStartup();
                 return;
             }

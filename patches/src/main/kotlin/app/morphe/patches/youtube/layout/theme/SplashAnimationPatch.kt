@@ -25,8 +25,8 @@ import app.morphe.patches.shared.misc.lottie.LottieAnimationViewSetAnimationIntF
 import app.morphe.patches.shared.misc.lottie.lottieAnimationPatch
 import app.morphe.patches.shared.misc.settings.preference.BasePreference
 import app.morphe.patches.shared.misc.settings.preference.ListPreference
-import app.morphe.patches.shared.misc.settings.preference.NonInteractivePreference
 import app.morphe.patches.shared.misc.settings.preference.noTitleUnsortedPreferenceCategory
+import app.morphe.patches.shared.misc.settings.preference.seekBarPreference
 import app.morphe.patches.youtube.layout.seekbar.LottieSplashScreenFeatureFlagFingerprint
 import app.morphe.patches.youtube.layout.seekbar.LottieSplashScreenFeatureFlagLegacyFingerprint
 import app.morphe.patches.youtube.misc.extension.sharedExtensionPatch
@@ -85,11 +85,7 @@ val splashAnimationPatch = patch {
         )
 
         if (is_21_30_or_greater) {
-            splashPreferences += NonInteractivePreference(
-                key = "morphe_splash_screen_duration",
-                tag = "app.morphe.extension.shared.settings.preference.SeekBarPreference",
-                selectable = true
-            )
+            splashPreferences += seekBarPreference("morphe_splash_screen_duration", selectable = true)
         }
 
         PreferenceScreen.APPEARANCE.addPreferences(
@@ -322,6 +318,10 @@ val splashAnimationPatch = patch {
                         """
                     )
                 }
+                it.method.addInstruction(
+                    0,
+                    "invoke-static { }, $EXTENSION_CLASS->onSplashScreenRemoved()V"
+                )
             }
 
             // The Rive animation can be shown longer than the timeout of the app.

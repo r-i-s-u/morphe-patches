@@ -12,7 +12,10 @@ package app.morphe.extension.youtube.patches.components;
 
 import java.util.List;
 
+import app.morphe.extension.shared.Logger;
 import app.morphe.extension.shared.Utils;
+import app.morphe.extension.shared.innertube.utils.ProtoPath;
+import app.morphe.extension.shared.patches.RenderNextElementsPatch;
 import app.morphe.extension.shared.patches.components.BufferAsciiStrings;
 import app.morphe.extension.shared.patches.components.ByteArrayFilterGroup;
 import app.morphe.extension.shared.patches.components.ByteArrayFilterGroupList;
@@ -96,6 +99,12 @@ public final class PlayerFlyoutMenuComponentsFilter extends Filter {
             return List.of(Settings.HIDE_PLAYER_FLYOUT_QUALITY, Settings.HIDE_SETTINGS_BUTTON);
         }
     }
+
+    /**
+     * Path of the divider flag in the element of a menu item (overflow_menu_item.e). The divider item
+     * has the flag instead of the icon and text of an item, and draws the divider component (divider.e).
+     */
+    private static final int[] MENU_ITEM_DIVIDER_PATH = {1, 168777401, 5, 407694004, 15};
 
     private static boolean topFlyoutMenuVisible;
 
@@ -300,6 +309,12 @@ public final class PlayerFlyoutMenuComponentsFilter extends Filter {
                 return false; // Overflow menu is always the start of the path.
             }
 
+            if (RenderNextElementsPatch.isRenderNextContext(contextInterface) && isMenuItemDivider(buffer)) {
+                // RenderNext only has the root, whose buffer is the whole element. The divider item is then
+                // drawn with Litho, and its divider component is hidden there.
+                return true;
+            }
+
             // Verify that the open flyout menu is the first one and not the 'others'
             // one, by checking the filtering of its quality or speed button.
             // The path already starts with the overflow menu item, while the buffer
@@ -335,6 +350,20 @@ public final class PlayerFlyoutMenuComponentsFilter extends Filter {
             return flyoutMenuBufferGroupList.check(buffer).isFiltered();
         }
 
+        return false;
+    }
+
+    /**
+     * @param element The bytes of a menu item element (overflow_menu_item.e).
+     * @return If the element is the divider item, by its divider flag.
+     */
+    private static boolean isMenuItemDivider(byte[] element) {
+        try {
+            final int index = ProtoPath.findVarint(element, MENU_ITEM_DIVIDER_PATH);
+            return index >= 0 && element[index] != 0;
+        } catch (Exception ex) {
+            Logger.printException(() -> "isMenuItemDivider failure", ex);
+        }
         return false;
     }
 

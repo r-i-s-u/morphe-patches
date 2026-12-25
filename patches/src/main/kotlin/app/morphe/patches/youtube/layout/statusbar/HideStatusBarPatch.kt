@@ -12,12 +12,12 @@ import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
 import app.morphe.patcher.patch.patch
-import app.morphe.patcher.util.findFreeRegister
 import app.morphe.patches.shared.misc.settings.preference.SwitchPreference
 import app.morphe.patches.youtube.layout.buttons.navigation.translucentNavigationBarFeatureFlagsPatch
 import app.morphe.patches.youtube.misc.engagement.engagementPanelHookPatch
 import app.morphe.patches.youtube.misc.extension.sharedExtensionPatch
 import app.morphe.patches.youtube.misc.playertype.playerTypeHookPatch
+import app.morphe.patches.youtube.misc.playservice.is_20_51_or_greater
 import app.morphe.patches.youtube.misc.playservice.is_21_35_or_greater
 import app.morphe.patches.youtube.misc.playservice.is_21_49_or_greater
 import app.morphe.patches.youtube.misc.playservice.versionCheckPatch
@@ -25,11 +25,15 @@ import app.morphe.patches.youtube.misc.settings.PreferenceScreen
 import app.morphe.patches.youtube.misc.settings.settingsPatch
 import app.morphe.patches.youtube.shared.Constants.COMPATIBILITY_YOUTUBE
 import app.morphe.patches.youtube.shared.YouTubeActivityOnCreateFingerprint
+import app.morphe.util.findInstructionIndicesReversedOrThrow
 import app.morphe.util.insertLiteralOverride
 import app.morphe.util.setExtensionIsPatchIncluded
+import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.WideLiteralInstruction
 
 private const val EXTENSION_CLASS = "Lapp/morphe/extension/youtube/patches/HideStatusBarPatch;"
 
@@ -75,10 +79,41 @@ val hideStatusBarPatch = patch(
                 )
             }
 
-            // The status bar color that follows the scrolling top bar needs the edge to edge top bar.
-            // The same flag makes the top bar transparent, which the gradient at the top of the 'You' tab
-            // goes on below, so it is left on where the edge to edge top bar can't be turned off.
             if (is_21_35_or_greater) {
+                // The pages have their own flag to be laid out edge to edge. Read before the edge to edge
+                // top bar flag, with the same call, so the extension knows if the account has only one of them.
+                EdgeToEdgeTopBarFeatureFlagFingerprint.matchAll().forEach { match ->
+                    match.method.apply {
+                        findInstructionIndicesReversedOrThrow {
+                            (this as? WideLiteralInstruction)?.wideLiteral == EDGE_TO_EDGE_TOP_BAR_FEATURE_FLAG
+                        }.forEach { literalIndex ->
+                            val flagRegister = getInstruction<OneRegisterInstruction>(literalIndex).registerA
+                            // A few methods load the flag far from the call. They are skipped, other methods read it as well.
+                            val callIndex = (literalIndex + 1..literalIndex + 2).firstOrNull { index ->
+                                val call = getInstruction(index)
+                                call.opcode == Opcode.INVOKE_VIRTUAL
+                                        && (call as FiveRegisterInstruction).registerD == flagRegister
+                            } ?: return@forEach
+
+                            val call = getInstruction<FiveRegisterInstruction>(callIndex)
+                            val callMethod = getInstruction<ReferenceInstruction>(callIndex).reference
+                            addInstructions(
+                                callIndex,
+                                """
+                                    const-wide/32 v$flagRegister, $EDGE_TO_EDGE_PAGES_FEATURE_FLAG
+                                    invoke-virtual { v${call.registerC}, v${call.registerD}, v${call.registerE}, v${call.registerF} }, $callMethod
+                                    move-result v$flagRegister
+                                    invoke-static { v$flagRegister }, $EXTENSION_CLASS->setEdgeToEdgePages(Z)V
+                                    const-wide/32 v$flagRegister, $EDGE_TO_EDGE_TOP_BAR_FEATURE_FLAG
+                                """
+                            )
+                        }
+                    }
+                }
+
+                // The status bar color that follows the scrolling top bar needs the edge to edge top bar.
+                // The same flag makes the top bar transparent, which the gradient at the top of the 'You' tab
+                // goes on below, so it is left on where the edge to edge top bar can't be turned off.
                 StatusBarScrollColorFeatureFlagFingerprint.matchAll().forEach {
                     it.method.insertLiteralOverride(
                         it.instructionMatches.first().index,
@@ -138,6 +173,52 @@ val hideStatusBarPatch = patch(
             }
         }
 
+        // The player overlays in fullscreen make room for insets that can keep the height
+        // of the hidden status bar, or that were read before the screen was rotated.
+        PlayerOverlaysInsetsFingerprint.method.apply {
+            findInstructionIndicesReversedOrThrow(Opcode.RETURN_OBJECT).forEach { index ->
+                val register = getInstruction<OneRegisterInstruction>(index).registerA
+
+                addInstructions(
+                    index,
+                    """
+                        invoke-static { v$register }, $EXTENSION_CLASS->getPlayerOverlaysInsets(Landroid/graphics/Rect;)Landroid/graphics/Rect;
+                        move-result-object v$register
+                    """
+                )
+            }
+        }
+
+        // Without the edge to edge top bar, the layout of the window consumes the window insets,
+        // so the views of the player are not given new insets, and the player overlays keep
+        // the insets read when the player was created. The overlays then use the insets
+        // of the layout of the window, the same as 20.26 does without the edge to edge top bar.
+        if (is_20_51_or_greater && !is_21_49_or_greater) {
+            val windowLayoutInsetsField = SystemWindowInsetsChangedFingerprint.instructionMatches[2]
+                .getInstruction<ReferenceInstruction>().reference
+
+            PlayerOverlaysInsetsConstructorFingerprint.let {
+                it.method.apply {
+                    val ownerIndex = it.instructionMatches[3].index
+
+                    listOf(it.instructionMatches[5], it.instructionMatches[1]).forEach { match ->
+                        // Read each time, because the temporary registers can move the parameter registers.
+                        val ownerRegister = getInstruction<TwoRegisterInstruction>(ownerIndex).registerB
+                        val insetsRegister = getInstruction<OneRegisterInstruction>(match.index).registerA
+
+                        addInstructions(
+                            match.index + 1,
+                            """
+                                iget-object t0, v$ownerRegister, $windowLayoutInsetsField
+                                invoke-static { v$insetsRegister, t0 }, $EXTENSION_CLASS->getPlayerOverlaysInsetsSource(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
+                                move-result-object v$insetsRegister
+                            """
+                        )
+                    }
+                }
+            }
+        }
+
         // Without the edge to edge top bar, the views laid out with the window insets are not told
         // when the system UI changes, and they are laid out again only if the window insets change.
         // The views are told the same as with the edge to edge top bar, by sending a value to the subject
@@ -148,18 +229,16 @@ val hideStatusBarPatch = patch(
                 val notifyMethod = it.instructionMatches[3].getInstruction<ReferenceInstruction>().reference
                 val index = it.instructionMatches[4].index
                 val ownerRegister = getInstruction<FiveRegisterInstruction>(index).registerC
-                val subjectRegister = findFreeRegister(index + 1, ownerRegister)
-                val valueRegister = findFreeRegister(index + 1, ownerRegister, subjectRegister)
 
                 addInstructions(
                     index + 1,
                     """
                         invoke-static { }, $EXTENSION_CLASS->notifySystemUiChanged()Z
-                        move-result v$valueRegister
-                        if-eqz v$valueRegister, :skip
-                        iget-object v$subjectRegister, v$ownerRegister, $subjectField
-                        sget-object v$valueRegister, Ljava/lang/Boolean;->FALSE:Ljava/lang/Boolean;
-                        invoke-virtual { v$subjectRegister, v$valueRegister }, $notifyMethod
+                        move-result t0
+                        if-eqz t0, :skip
+                        iget-object t0, v$ownerRegister, $subjectField
+                        sget-object t1, Ljava/lang/Boolean;->FALSE:Ljava/lang/Boolean;
+                        invoke-virtual { t0, t1 }, $notifyMethod
                         :skip
                         nop
                     """
@@ -173,7 +252,7 @@ val hideStatusBarPatch = patch(
             it.method.apply {
                 val insetsRegister = it.instructionMatches.first()
                     .getInstruction<FiveRegisterInstruction>().registerC
-                val viewIndex = it.instructionMatches.last().index
+                val viewIndex = it.instructionMatches[1].index
                 val viewRegister = getInstruction<TwoRegisterInstruction>(viewIndex).registerA
 
                 addInstruction(

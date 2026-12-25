@@ -23,7 +23,7 @@ import org.jetbrains.annotations.Nullable;
 import java.util.List;
 import java.util.Map;
 import java.util.function.BiConsumer;
-import java.util.function.Function;
+import java.util.function.Consumer;
 
 import app.morphe.extension.shared.Logger;
 import app.morphe.extension.shared.ResourceType;
@@ -74,6 +74,12 @@ public class PlaylistPatch {
 
     @GuardedBy("itself")
     private static final BidiMap<String, String> lastVideoIds = new DualHashBidiMap<>();
+
+    /**
+     * Makes the queue edits run one at a time. Not {@link #lastVideoIds},
+     * because the edits wait for network requests and the main thread reads the video ids.
+     */
+    private static final Object queueEditLock = new Object();
 
     /**
      * Invoked by extension.
@@ -150,7 +156,7 @@ public class PlaylistPatch {
         for (QueueManager queueManager : queueManagerEntries) {
             mainLayout.addView(createItemLayout(context, queueManager.label, queueManager.drawableId, () -> {
                 dialog.dismiss();
-                queueManager.onClickAction.apply(context);
+                queueManager.onClickAction.accept(context);
             }));
         }
 
@@ -169,7 +175,7 @@ public class PlaylistPatch {
         final boolean currentPlayNext = playNext;
         String playingVideoId = PlayerType.getCurrent().isNoneOrHidden() ? "" : VideoInformation.getVideoId();
         Utils.runOnBackgroundThread(() -> {
-            synchronized (lastVideoIds) {
+            synchronized (queueEditLock) {
                 if (currentPlaylistId.isEmpty()) {
                     Pair<String, String> playlistIds = CreatePlaylistRequest.fetchRequestIfNeeded(
                             currentVideoId, AuthUtils.getRequestHeader()).getPlaylistId();
@@ -181,7 +187,9 @@ public class PlaylistPatch {
                             if (Settings.QUEUE_RESTORE.get()) {
                                 Settings.QUEUE_PLAYLIST_ID.save(createdPlaylistId);
                             }
-                            lastVideoIds.putIfAbsent(currentVideoId, setVideoId);
+                            synchronized (lastVideoIds) {
+                                lastVideoIds.putIfAbsent(currentVideoId, setVideoId);
+                            }
                             showSnackbar(fetchSucceededCreate);
                             Logger.printDebug(() -> "Queue created, playlistId: "
                                     + createdPlaylistId + ", setVideoId: " + setVideoId);
@@ -193,13 +201,18 @@ public class PlaylistPatch {
                     }
                     showSnackbar(fetchFailedCreate);
                 } else {
-                    String setVideoId = lastVideoIds.get(currentVideoId);
+                    String setVideoId;
+                    synchronized (lastVideoIds) {
+                        setVideoId = lastVideoIds.get(currentVideoId);
+                    }
                     String fetchedSetVideoId = EditPlaylistRequest.fetchRequestIfNeeded(currentVideoId,
                             currentPlaylistId, setVideoId, AuthUtils.getRequestHeader()).getResult();
                     Logger.printDebug(() -> "fetchedSetVideoId: " + fetchedSetVideoId);
                     if (remove) {
                         if ("".equals(fetchedSetVideoId)) {
-                            lastVideoIds.remove(currentVideoId, setVideoId);
+                            synchronized (lastVideoIds) {
+                                lastVideoIds.remove(currentVideoId, setVideoId);
+                            }
                             showSnackbar(fetchSucceededRemove);
                             if (openPlaylist) {
                                 openQueue(context, currentVideoId, openVideo, reload);
@@ -222,13 +235,16 @@ public class PlaylistPatch {
                             return;
                         }
 
-                        lastVideoIds.putIfAbsent(currentVideoId, fetchedSetVideoId);
+                        String predecessorSetVideoId;
+                        synchronized (lastVideoIds) {
+                            lastVideoIds.putIfAbsent(currentVideoId, fetchedSetVideoId);
+                            predecessorSetVideoId = playingVideoId.equals(currentVideoId)
+                                    ? null
+                                    : lastVideoIds.get(playingVideoId);
+                        }
                         Logger.printDebug(() -> "Video added, setVideoId: " + fetchedSetVideoId);
                         if (currentPlayNext) {
                             // After the playing video if it's in the queue, or else at the start of the queue.
-                            String predecessorSetVideoId = playingVideoId.equals(currentVideoId)
-                                    ? null
-                                    : lastVideoIds.get(playingVideoId);
                             EditPlaylistRequest.moveVideo(currentPlaylistId, fetchedSetVideoId,
                                     predecessorSetVideoId, AuthUtils.getRequestHeader());
                         }
@@ -367,90 +383,63 @@ public class PlaylistPatch {
                 "morphe_queue_add_to_queue",
                 "yt_outline_list_add_black_24",
                 "yt_outline_experimental_playlist_add_vd_theme_24",
-                context -> {
-                    fetchQueue(context, false, false, false, false, true);
-                    return null;
-                }
+                context -> fetchQueue(context, false, false, false, false, true)
         ),
         ADD_TO_QUEUE_AND_OPEN_QUEUE(
                 "morphe_queue_manager_add_to_queue_and_open_queue",
                 "yt_outline_list_add_black_24",
                 "yt_outline_experimental_playlist_add_vd_theme_24",
-                context -> {
-                    fetchQueue(context, false, true, false, false, true);
-                    return null;
-                }
+                context -> fetchQueue(context, false, true, false, false, true)
         ),
         ADD_TO_QUEUE_AND_PLAY_VIDEO(
                 "morphe_queue_manager_add_to_queue_and_play_video",
                 "yt_outline_list_play_arrow_black_24",
                 "yt_outline_experimental_playlist_vd_theme_24",
-                context -> {
-                    fetchQueue(context, false, true, true, false, true);
-                    return null;
-                }
+                context -> fetchQueue(context, false, true, true, false, true)
         ),
         ADD_TO_QUEUE_AND_RELOAD_VIDEO(
                 "morphe_queue_manager_add_to_queue_and_reload_video",
                 "yt_outline_arrow_circle_black_24",
                 "yt_outline_experimental_replay_vd_theme_24",
-                context -> {
-                    fetchQueue(context, false, true, true, true, true);
-                    return null;
-                }
+                context -> fetchQueue(context, false, true, true, true, true)
         ),
         REMOVE_FROM_QUEUE(
                 "morphe_queue_manager_remove_from_queue",
                 "yt_outline_trash_can_black_24",
                 "yt_outline_experimental_circle_slash_vd_theme_24",
-                context -> {
-                    fetchQueue(context, true, false, false, false, true);
-                    return null;
-                }
+                context -> fetchQueue(context, true, false, false, false, true)
         ),
         REMOVE_FROM_QUEUE_AND_OPEN_QUEUE(
                 "morphe_queue_manager_remove_from_queue_and_open_queue",
                 "yt_outline_trash_can_black_24",
                 "yt_outline_experimental_circle_slash_vd_theme_24",
-                context -> {
-                    fetchQueue(context, true, true, false, false, true);
-                    return null;
-                }
+                context -> fetchQueue(context, true, true, false, false, true)
         ),
         REMOVE_FROM_QUEUE_AND_RELOAD_VIDEO(
                 "morphe_queue_manager_remove_from_queue_and_reload_video",
                 "yt_outline_arrow_circle_black_24",
                 "yt_outline_experimental_replay_vd_theme_24",
-                context -> {
-                    fetchQueue(context, true, true, true, true, true);
-                    return null;
-                }
+                context -> fetchQueue(context, true, true, true, true, true)
         ),
         OPEN_QUEUE(
                 "morphe_queue_manager_open_queue",
                 "yt_outline_list_view_black_24",
                 "yt_outline_experimental_queue_vd_theme_24",
-                context -> {
-                    PlaylistPatch.openQueue(context);
-                    return null;
-                }
+                context -> PlaylistPatch.openQueue(context)
         ),
         SAVE_QUEUE(
                 "morphe_queue_manager_save_queue",
                 "yt_outline_bookmark_black_24",
                 "yt_outline_experimental_bookmark_vd_theme_24",
-                context -> {
-                    PlaylistPatch.saveToPlaylist(context);
-                    return null;
-                }
+                context -> PlaylistPatch.saveToPlaylist(context)
         );
 
         public final int drawableId;
         public final String label;
 
-        public final Function<Context, Void> onClickAction;
+        public final Consumer<Context> onClickAction;
 
-        QueueManager(String label, String icon, String boldIcon, Function<Context, Void> onClickAction) {
+        QueueManager(String label, String icon, String boldIcon, Consumer<Context> onClickAction) {
             this.drawableId = ResourceUtils.getIdentifier(ResourceType.DRAWABLE,
                     YouTubeActivityHook.USE_BOLD_ICONS ? boldIcon : icon);
             this.label = str(label);

@@ -17,6 +17,7 @@ import com.reddit.postdetail.refactor.events.PostUnitEvents;
 
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -26,8 +27,10 @@ import java.util.concurrent.ConcurrentHashMap;
 import app.morphe.extension.reddit.settings.Settings;
 import app.morphe.extension.reddit.utils.ComposeUtils;
 import app.morphe.extension.reddit.utils.ComposeUtils.MutableState;
+import app.morphe.extension.reddit.utils.PostIds;
 import app.morphe.extension.shared.Logger;
 import app.morphe.extension.shared.ResourceUtils;
+import app.morphe.extension.shared.Utils;
 import kotlin.jvm.functions.Function0;
 
 /**
@@ -80,6 +83,10 @@ public final class QuickButtonsPatch {
 
         private boolean isPostMenuAction() {
             return menuLabelNames.length > 0;
+        }
+
+        String[] getMenuLabelNames() {
+            return menuLabelNames;
         }
     }
 
@@ -159,6 +166,9 @@ public final class QuickButtonsPatch {
      */
     public interface FeedPostMenu {
         Object patch_getHandler();
+
+        @Nullable
+        Link patch_getLink();
     }
 
     /**
@@ -190,32 +200,64 @@ public final class QuickButtonsPatch {
         Link patch_getLink();
     }
 
+    public interface FeedMenuCallback {
+        /**
+         * @param done   If the menu item was run.
+         * @param linkId Post of the menu, if the item was run.
+         */
+        void onResult(boolean done, @Nullable String linkId);
+    }
+
+    private static final class FeedMenuRequest {
+        final String[] menuLabelNames;
+        final boolean hideMenu;
+        @Nullable
+        private FeedMenuCallback callback;
+
+        FeedMenuRequest(String[] menuLabelNames, @Nullable FeedMenuCallback callback) {
+            this.menuLabelNames = menuLabelNames;
+            this.hideMenu = callback != null;
+            this.callback = callback;
+        }
+
+        /**
+         * Calls the callback, only the first time this is called.
+         */
+        void finish(boolean done, @Nullable String linkId) {
+            FeedMenuCallback finished = callback;
+            callback = null;
+            if (finished != null) {
+                finished.onResult(done, linkId);
+            }
+        }
+    }
+
     /**
      * The action chosen by a click, until the app is ready to run it.
      */
-    private static final class PendingAction {
+    private static final class PendingAction<T> {
         /**
          * A share sheet or menu that fails to open must not run the action on a later click.
          */
         private static final long TIMEOUT_MILLISECONDS = 10_000;
 
         @Nullable
-        private QuickButton button;
+        private T action;
         private long clickTime;
 
-        synchronized void set(QuickButton button) {
-            this.button = button;
+        synchronized void set(T action) {
+            this.action = action;
             clickTime = SystemClock.elapsedRealtime();
         }
 
         synchronized boolean isPending() {
-            return button != null && !isExpired();
+            return action != null && !isExpired();
         }
 
         @Nullable
-        synchronized QuickButton take() {
-            QuickButton taken = button;
-            button = null;
+        synchronized T take() {
+            T taken = action;
+            action = null;
             return isExpired() ? null : taken;
         }
 
@@ -224,9 +266,9 @@ public final class QuickButtonsPatch {
         }
     }
 
-    private static final PendingAction pendingShareSheetAction = new PendingAction();
-    private static final PendingAction pendingFeedMenuAction = new PendingAction();
-    private static final PendingAction pendingPostDetailAction = new PendingAction();
+    private static final PendingAction<QuickButton> pendingShareSheetAction = new PendingAction<>();
+    private static final PendingAction<FeedMenuRequest> pendingFeedMenuAction = new PendingAction<>();
+    private static final PendingAction<QuickButton> pendingPostDetailAction = new PendingAction<>();
 
     /**
      * Clicks of the Repost and Share buttons of post pages, with the post ID when available.
@@ -235,7 +277,6 @@ public final class QuickButtonsPatch {
             Collections.synchronizedMap(new WeakHashMap<>());
 
     private static final int MAX_TRACKED_POSTS = 512;
-    private static final String POST_ID_PREFIX = "t3_";
 
     /**
      * @param awaitingSnapshot If the state came from a successful action and the post model
@@ -477,7 +518,7 @@ public final class QuickButtonsPatch {
         if (postId == null) {
             return null;
         }
-        return states.get(normalizePostId(postId)).patch_getValue() instanceof PostActionState state
+        return states.get(PostIds.withoutPrefix(postId)).patch_getValue() instanceof PostActionState state
                 && state.active();
     }
 
@@ -488,10 +529,6 @@ public final class QuickButtonsPatch {
             return detailPostId;
         }
         return target instanceof FeedPostClick feedClick ? feedClick.patch_getLinkId() : null;
-    }
-
-    private static String normalizePostId(String postId) {
-        return postId.startsWith(POST_ID_PREFIX) ? postId.substring(POST_ID_PREFIX.length()) : postId;
     }
 
     /**
@@ -560,7 +597,7 @@ public final class QuickButtonsPatch {
     private static Object runPostMenuAction(Function0<?> target, QuickButton button) {
         try {
             if (target instanceof FeedPostClick feedClick) {
-                pendingFeedMenuAction.set(button);
+                pendingFeedMenuAction.set(new FeedMenuRequest(button.menuLabelNames, null));
                 Object result = feedClick.patch_openPostMenu();
                 if (result == null) {
                     pendingFeedMenuAction.take();
@@ -578,44 +615,71 @@ public final class QuickButtonsPatch {
     }
 
     /**
+     * Opens the post menu and runs the item with one of the labels instead of showing the menu.
+     * Never shows the menu, even if it has no such item.
+     *
+     * @param callback Always called once, also if the menu fails to open.
+     */
+    static void runFeedPostMenuItem(Function0<?> openMenu, String[] menuLabelNames, FeedMenuCallback callback) {
+        FeedMenuRequest request = new FeedMenuRequest(menuLabelNames, callback);
+        pendingFeedMenuAction.set(request);
+        try {
+            openMenu.invoke();
+            Utils.runOnMainThreadDelayed(() -> request.finish(false, null), PendingAction.TIMEOUT_MILLISECONDS);
+        } catch (Exception ex) {
+            Logger.printException(() -> "runFeedPostMenuItem failure", ex);
+            pendingFeedMenuAction.take();
+            request.finish(false, null);
+        }
+    }
+
+    /**
      * Injection point. Called before the post menu of the feeds is shown.
      *
-     * @return If the chosen action was run, and the menu is not to be shown.
+     * @return If the menu is not to be shown.
      */
     public static boolean runFeedMenuAction(FeedPostMenu menu) {
-        try {
-            QuickButton button = pendingFeedMenuAction.take();
-            if (button == null) {
-                return false;
-            }
+        FeedMenuRequest request = pendingFeedMenuAction.take();
+        if (request == null) {
+            return false;
+        }
 
-            List<String> labels = new ArrayList<>(button.menuLabelNames.length);
-            for (String name : button.menuLabelNames) {
+        boolean done = false;
+        try {
+            List<String> labels = new ArrayList<>(request.menuLabelNames.length);
+            for (String name : request.menuLabelNames) {
                 labels.add(ResourceUtils.getString(name));
             }
 
             FeedPostMenuHandler handler = (FeedPostMenuHandler) menu.patch_getHandler();
             Map<?, ?> menuItems = handler.patch_getMenuItems();
-            if (menuItems == null) {
-                return false;
-            }
-
-            for (Map.Entry<?, ?> entry : menuItems.entrySet()) {
-                if (entry.getKey() instanceof Integer id
-                        && entry.getValue() instanceof FeedPostMenuItem item
-                        && (containsIgnoreCase(labels, item.patch_getText())
-                        || containsIgnoreCase(labels, item.patch_getContentDescription()))) {
-                    handler.patch_handleAction(id);
-                    return true;
+            if (menuItems != null) {
+                for (Map.Entry<?, ?> entry : menuItems.entrySet()) {
+                    if (entry.getKey() instanceof Integer id
+                            && entry.getValue() instanceof FeedPostMenuItem item
+                            && (containsIgnoreCase(labels, item.patch_getText())
+                            || containsIgnoreCase(labels, item.patch_getContentDescription()))) {
+                        handler.patch_handleAction(id);
+                        done = true;
+                        break;
+                    }
                 }
             }
 
-            Logger.printDebug(() -> "Post menu has no item for: " + button);
+            if (!done) {
+                Logger.printDebug(() -> "Post menu has no item for: " + Arrays.toString(request.menuLabelNames));
+            }
         } catch (Exception ex) {
             Logger.printException(() -> "runFeedMenuAction failure", ex);
         }
 
-        return false;
+        try {
+            Link link = done ? menu.patch_getLink() : null;
+            request.finish(done, link != null ? link.getKindWithId() : null);
+        } catch (Exception ex) {
+            Logger.printException(() -> "runFeedMenuAction callback failure", ex);
+        }
+        return done || request.hideMenu;
     }
 
     private static boolean containsIgnoreCase(List<String> labels, @Nullable String text) {
@@ -751,7 +815,7 @@ public final class QuickButtonsPatch {
         if (postId == null) {
             return;
         }
-        MutableState state = states.get(normalizePostId(postId));
+        MutableState state = states.get(PostIds.withoutPrefix(postId));
         synchronized (state) {
             // A model created before a successful request can arrive after its completion.
             if (!fromMutation && state.patch_getValue() instanceof PostActionState previous
@@ -799,7 +863,7 @@ public final class QuickButtonsPatch {
     }
 
     private static Object toggleFollow(Link link) {
-        String postId = normalizePostId(link.getId());
+        String postId = PostIds.withoutPrefix(link.getId());
         final boolean followed;
         if (followedPostStates.get(postId).patch_getValue() instanceof PostActionState state) {
             followed = state.active();

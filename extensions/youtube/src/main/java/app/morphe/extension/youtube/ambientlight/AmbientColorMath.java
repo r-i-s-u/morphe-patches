@@ -9,6 +9,8 @@ package app.morphe.extension.youtube.ambientlight;
 
 import androidx.annotation.Nullable;
 
+import app.morphe.extension.shared.Utils;
+
 /**
  * Color work of {@link ShortsAmbientColors} and {@link PageAmbientColors}, on ARGB ints.
  * It does not call {@link android.graphics.Color}, so it is fast for every pixel and can be
@@ -41,24 +43,10 @@ final class AmbientColorMath {
                 + Math.abs((first & 0xFF) - (second & 0xFF));
     }
 
-    static int mix(int from, int to, float fraction) {
-        if (fraction >= 1f) return to;
-        if (fraction <= 0f) return from;
-        return (mixChannel(from >>> 24, to >>> 24, fraction) << 24)
-                | (mixChannel(from >>> 16, to >>> 16, fraction) << 16)
-                | (mixChannel(from >>> 8, to >>> 8, fraction) << 8)
-                | mixChannel(from, to, fraction);
-    }
-
-    private static int mixChannel(int from, int to, float fraction) {
-        from &= 0xFF;
-        return Math.round(from + ((to & 0xFF) - from) * fraction);
-    }
-
     /** The color with its alpha scaled by the alpha given. */
     static int withAlpha(int color, int alpha) {
         alpha = clampByte(alpha) * (color >>> 24) / 255;
-        return (color & 0x00FFFFFF) | (alpha << 24);
+        return Utils.withAlpha(color, alpha);
     }
 
     private static int clampByte(int value) {
@@ -370,6 +358,16 @@ final class AmbientColorMath {
                 | clampByte(Math.round(blue / weight));
     }
 
+    /** The thumbnails of the feeds and the images below them are as wide as the page. */
+    static final float THUMBNAIL_WIDTH_FRACTION = 0.9f;
+    static final float MIN_THUMBNAIL_HEIGHT_FRACTION = 0.4f;
+    static final float MAX_BLUR_HEIGHT_FRACTION = 0.3f;
+    private static final float MIN_CHANNEL_BANNER_WIDTH_FRACTION = 0.85f;
+    private static final float MIN_CHANNEL_BANNER_HEIGHT_FRACTION = 0.12f;
+    private static final float MAX_CHANNEL_BANNER_HEIGHT_FRACTION = 0.45f;
+    private static final int MIN_AVATAR_ASPECT_TOLERANCE_PX = 4;
+    private static final int AVATAR_ASPECT_TOLERANCE_DIVISOR = 4;
+
     /**
      * The color of a Litho fill of the page color that the glow shows through.
      *
@@ -380,5 +378,40 @@ final class AmbientColorMath {
         // A drawable keeps the color it has when it is given the color 0, which transparent
         // black of the black theme would be.
         return (color & 0x00FFFFFF) | 1;
+    }
+
+    /**
+     * @param rowOffsetY Vertical offset of the background's view inside its list row, or negative if not in a list.
+     * @return If a RenderNext image inside {@code bg*} is a blurred card backdrop below a thumbnail slot
+     *         (rather than a channel banner or top header image).
+     */
+    static boolean isCardBlurImage(int bgLeft, int bgTop, int bgRight, int bgBottom,
+                                   int imgLeft, int imgTop, int imgRight, int imgBottom,
+                                   int rowOffsetY) {
+        final int bgWidth = bgRight - bgLeft;
+        final int width = imgRight - imgLeft;
+        final int height = imgBottom - imgTop;
+        if (bgWidth <= 0 || width <= 0 || height <= 0 || rowOffsetY < 0) return false;
+        if (imgLeft < bgLeft - 1 || imgTop < bgTop - 1 || imgRight > bgRight + 1 || imgBottom > bgBottom + 1) {
+            return false;
+        }
+        if (width < bgWidth * THUMBNAIL_WIDTH_FRACTION || height > width * MAX_BLUR_HEIGHT_FRACTION) {
+            return false;
+        }
+        return imgTop + rowOffsetY >= width * THUMBNAIL_WIDTH_FRACTION * MIN_THUMBNAIL_HEIGHT_FRACTION;
+    }
+
+    static boolean isChannelBanner(int width, int height, int pageWidth) {
+        return width >= pageWidth * MIN_CHANNEL_BANNER_WIDTH_FRACTION
+                && height >= width * MIN_CHANNEL_BANNER_HEIGHT_FRACTION
+                && height <= width * MAX_CHANNEL_BANNER_HEIGHT_FRACTION;
+    }
+
+    static boolean isChannelAvatar(int width, int height, int top, int minTop, int maxBottom,
+                                   int minSize, int maxSize) {
+        return width >= minSize && width <= maxSize && height >= minSize && height <= maxSize
+                && Math.abs(width - height) <= Math.max(MIN_AVATAR_ASPECT_TOLERANCE_PX,
+                        Math.min(width, height) / AVATAR_ASPECT_TOLERANCE_DIVISOR)
+                && top >= minTop && top + height <= maxBottom;
     }
 }

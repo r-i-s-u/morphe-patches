@@ -18,17 +18,19 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
+import java.util.Map;
 
 import app.morphe.extension.shared.Logger;
 import app.morphe.extension.shared.Utils;
+import app.morphe.extension.shared.utils.StreamUtils;
 
 @SuppressWarnings("unused")
 public class Requester {
@@ -142,6 +144,31 @@ public class Requester {
     }
 
     /**
+     * Sets the headers that have a value.
+     */
+    public static void setHeaders(HttpURLConnection connection, @Nullable Map<String, String> headers) {
+        if (headers == null) {
+            return;
+        }
+        for (Map.Entry<String, String> header : headers.entrySet()) {
+            String value = header.getValue();
+            if (value != null && !value.isEmpty()) {
+                connection.setRequestProperty(header.getKey(), value);
+            }
+        }
+    }
+
+    /**
+     * Sends the body of a request, with its length, which the connection then does not buffer.
+     */
+    public static void writeBody(HttpURLConnection connection, byte[] body) throws IOException {
+        connection.setFixedLengthStreamingMode(body.length);
+        try (OutputStream output = connection.getOutputStream()) {
+            output.write(body);
+        }
+    }
+
+    /**
      * Parse the {@link HttpURLConnection} response as a String.
      * This does not close the url connection. If further requests to this host are unlikely
      * in the near future, then instead use {@link #parseStringAndDisconnect(HttpURLConnection)}.
@@ -169,13 +196,7 @@ public class Requester {
      */
     public static byte[] parseBytes(HttpURLConnection connection) throws IOException {
         try (InputStream inputStream = connection.getInputStream()) {
-            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-            byte[] buffer = new byte[8192];
-            int read;
-            while ((read = inputStream.read(buffer)) > 0) {
-                bytes.write(buffer, 0, read);
-            }
-            return bytes.toByteArray();
+            return StreamUtils.readBytes(inputStream);
         }
     }
 

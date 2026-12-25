@@ -28,6 +28,12 @@ public final class LayoutComponentsFilter extends Filter {
     private static final String LIST_ITEM_EXTRA_DETAILS_PATH = "music_list_item_extra_details.e";
     private static final String TIMED_LYRICS_IDENTIFIER = "timed_lyrics";
     private static final String TOGGLE_BUTTON_PATH = "toggle_button.e";
+    private static final String LIKED_MUSIC_BROWSE_ID = "VLLM";
+    private static final String EPISODES_FOR_LATER_BROWSE_ID = "VLSE";
+    /**
+     * Browse id prefix of a channel. Artist pages are channels.
+     */
+    private static final String ARTIST_BROWSE_ID_PREFIX = "UC";
 
     /**
      * Resource id of the search box, resolved on first use.
@@ -39,7 +45,7 @@ public final class LayoutComponentsFilter extends Filter {
     private final StringFilterGroup lyricsTranslateButton;
 
     public LayoutComponentsFilter() {
-        final StringFilterGroup askForMusicShelf = new StringFilterGroup(
+        StringFilterGroup askForMusicShelf = new StringFilterGroup(
                 Settings.HIDE_ASK_FOR_MUSIC_SHELF,
                 "music_suggestion_card_carousel.e"
         );
@@ -50,22 +56,22 @@ public final class LayoutComponentsFilter extends Filter {
                 "music_download_button.e"
         );
 
-        final StringFilterGroup exploreShelf = new StringFilterGroup(
+        StringFilterGroup exploreShelf = new StringFilterGroup(
                 Settings.HIDE_EXPLORE_SHELF,
                 "entry_point_button_shelf.e"
         );
 
-        final StringFilterGroup gridShelves = new StringFilterGroup(
+        StringFilterGroup gridShelves = new StringFilterGroup(
                 Settings.HIDE_GRID_SHELVES,
                 "music_grid_item_carousel.e"
         );
 
-        final StringFilterGroup horizontalShelves = new StringFilterGroup(
+        StringFilterGroup horizontalShelves = new StringFilterGroup(
                 Settings.HIDE_HORIZONTAL_SHELVES,
                 "music_horizontal_shelf.e"
         );
 
-        final StringFilterGroup listShelves = new StringFilterGroup(
+        StringFilterGroup listShelves = new StringFilterGroup(
                 Settings.HIDE_LIST_SHELVES,
                 "music_list_item_carousel.e"
         );
@@ -83,22 +89,22 @@ public final class LayoutComponentsFilter extends Filter {
                 TOGGLE_BUTTON_PATH
         );
 
-        final StringFilterGroup newFromShelf = new StringFilterGroup(
+        StringFilterGroup newFromShelf = new StringFilterGroup(
                 Settings.HIDE_NEW_FROM_SHELF,
                 "music_action_card_shelf.e"
         );
 
-        final StringFilterGroup playlistShelves = new StringFilterGroup(
+        StringFilterGroup playlistShelves = new StringFilterGroup(
                 Settings.HIDE_PLAYLIST_SHELVES,
                 "music_container_card_shelf.e"
         );
 
-        final StringFilterGroup speedDialShelf = new StringFilterGroup(
+        StringFilterGroup speedDialShelf = new StringFilterGroup(
                 Settings.HIDE_SPEED_DIAL_SHELF,
                 "music_speed_dial_shelf.e"
         );
 
-        final StringFilterGroup yourDownloadsShelf = new StringFilterGroup(
+        StringFilterGroup yourDownloadsShelf = new StringFilterGroup(
                 Settings.HIDE_YOUR_DOWNLOADS_SHELF,
                 "music_downloads_shelf.e"
         );
@@ -172,9 +178,63 @@ public final class LayoutComponentsFilter extends Filter {
 
     /**
      * Injection point.
+     * Called when the bottom connection status bar ("No connection", "Back online") is inflated.
+     */
+    public static void hideNoConnectionBar(View view) {
+        Utils.hideViewUnderCondition(Settings.HIDE_NO_CONNECTION_BAR, view);
+    }
+
+    /**
+     * Injection point.
+     *
+     * @return If the offline "No connection" prompt should not be shown.
+     */
+    public static boolean hideOfflineMealbar() {
+        return Settings.HIDE_NO_CONNECTION_BAR.get();
+    }
+
+    /**
+     * Injection point.
      */
     public static void hideNewButton(View view) {
         Utils.hideViewByRemovingFromParentUnderCondition(Settings.HIDE_NEW_BUTTON, view);
+    }
+
+    /**
+     * @return If any of the options that hide Library items is on.
+     */
+    public static boolean isHideLibraryItemsEnabled() {
+        return Settings.HIDE_LIBRARY_ARTISTS.get()
+                || Settings.HIDE_LIBRARY_EPISODES_FOR_LATER.get()
+                || Settings.HIDE_LIBRARY_LIKED_MUSIC.get();
+    }
+
+    /**
+     * Called by the Library item filter of {@link app.morphe.extension.music.patches.PlaylistTagsPatch}.
+     *
+     * @param browseId The browse id of a Library list or grid item, or null if it has none.
+     * @return If the item should be hidden.
+     */
+    public static boolean hideLibraryItem(@Nullable String browseId) {
+        if (browseId == null) return false;
+
+        final boolean hide = switch (browseId) {
+            case EPISODES_FOR_LATER_BROWSE_ID -> Settings.HIDE_LIBRARY_EPISODES_FOR_LATER.get();
+            case LIKED_MUSIC_BROWSE_ID -> Settings.HIDE_LIBRARY_LIKED_MUSIC.get();
+            default -> browseId.startsWith(ARTIST_BROWSE_ID_PREFIX)
+                    && Settings.HIDE_LIBRARY_ARTISTS.get();
+        };
+        if (hide) {
+            Logger.printDebug(() -> "Hiding Library item: " + browseId);
+        }
+        return hide;
+    }
+
+    /**
+     * Injection point.
+     */
+    public static void hideFloatingPlayButton(View view) {
+        Utils.hideViewByRemovingFromParentUnderCondition(Settings.HIDE_FLOATING_PLAY_BUTTON, view);
     }
 
     /**

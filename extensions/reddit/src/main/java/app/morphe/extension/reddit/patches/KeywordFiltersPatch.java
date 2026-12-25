@@ -15,12 +15,13 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
 
 import app.morphe.extension.reddit.settings.Settings;
+import app.morphe.extension.reddit.utils.ListFilters;
+import app.morphe.extension.reddit.utils.PostIds;
 import app.morphe.extension.reddit.utils.RegexFilters;
 import app.morphe.extension.shared.Logger;
 import app.morphe.extension.shared.Utils;
@@ -45,8 +46,6 @@ public final class KeywordFiltersPatch {
     public interface FeedElement {
         String getLinkId();
     }
-
-    private static final String POST_ID_PREFIX = "t3_";
 
     private static final int TITLE = 0;
     private static final int TRANSLATED_TITLE = 1;
@@ -89,10 +88,6 @@ public final class KeywordFiltersPatch {
         return false;  // Modified during patching.
     }
 
-    private static String getFullId(String linkId) {
-        return linkId.startsWith(POST_ID_PREFIX) ? linkId : POST_ID_PREFIX + linkId;
-    }
-
     private static void setText(FeedElement element, int textIndex, @Nullable String text) {
         setText(element.getLinkId(), textIndex, text);
     }
@@ -102,7 +97,7 @@ public final class KeywordFiltersPatch {
         if (linkId == null || text == null || FILTERS.getPatterns().isEmpty()) return;
 
         synchronized (POSTS) {
-            getPost(getFullId(linkId)).texts[textIndex] = text;
+            getPost(PostIds.withPrefix(linkId)).texts[textIndex] = text;
         }
     }
 
@@ -231,17 +226,15 @@ public final class KeywordFiltersPatch {
             List<Pattern> patterns = FILTERS.getPatterns();
             if (patterns.isEmpty()) return links;
 
-            List<Object> filtered = new ArrayList<>(links.size());
-            for (Object item : links) {
+            return ListFilters.removeIf(links, item -> {
                 if (item instanceof Link link && !isShown(link.getKindWithId())
                         && (RegexFilters.matches(patterns, link.getTitle())
                         || RegexFilters.matches(patterns, link.getSelftext()))) {
                     Logger.printDebug(() -> "Hiding post: " + link.getKindWithId());
-                    continue;
+                    return true;
                 }
-                filtered.add(item);
-            }
-            return filtered.size() == links.size() ? links : filtered;
+                return false;
+            });
         } catch (Exception ex) {
             Logger.printException(() -> "filterLinks failure", ex);
             return links;
@@ -256,19 +249,17 @@ public final class KeywordFiltersPatch {
             List<Pattern> patterns = FILTERS.getPatterns();
             if (patterns.isEmpty()) return elements;
 
-            List<Object> filtered = new ArrayList<>(elements.size());
-            for (Object element : elements) {
+            return ListFilters.removeIf(elements, element -> {
                 if (element instanceof FeedElement feedElement) {
                     String linkId = feedElement.getLinkId();
-                    if (linkId != null && isPostFiltered(patterns, getFullId(linkId))) {
+                    if (linkId != null && isPostFiltered(patterns, PostIds.withPrefix(linkId))) {
                         Logger.printDebug(() -> "Hiding post: " + linkId);
-                        continue;
+                        return true;
                     }
                     setShown(linkId);
                 }
-                filtered.add(element);
-            }
-            return filtered.size() == elements.size() ? elements : filtered;
+                return false;
+            });
         } catch (Exception ex) {
             Logger.printException(() -> "filterFeedElements failure", ex);
             return elements;
@@ -279,7 +270,7 @@ public final class KeywordFiltersPatch {
         if (linkId == null) return false;
 
         synchronized (POSTS) {
-            Post post = POSTS.get(getFullId(linkId));
+            Post post = POSTS.get(PostIds.withPrefix(linkId));
             return post != null && post.shown;
         }
     }
@@ -288,7 +279,7 @@ public final class KeywordFiltersPatch {
         if (linkId == null) return;
 
         synchronized (POSTS) {
-            getPost(getFullId(linkId)).shown = true;
+            getPost(PostIds.withPrefix(linkId)).shown = true;
         }
     }
 

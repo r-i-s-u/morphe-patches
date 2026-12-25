@@ -10,8 +10,6 @@ package app.morphe.extension.music.settings.preference;
 import android.content.Context;
 import android.util.AttributeSet;
 
-import androidx.annotation.Nullable;
-
 import app.morphe.extension.assistant.LyricsEmbeddingBridge;
 import app.morphe.extension.shared.settings.preference.BooleanSettingPreference;
 
@@ -22,20 +20,8 @@ import app.morphe.extension.shared.settings.preference.BooleanSettingPreference;
 @SuppressWarnings({"unused", "deprecation"})
 public final class LyricsEmbeddingFilterPreference extends BooleanSettingPreference {
 
-    public LyricsEmbeddingFilterPreference(Context context, AttributeSet attrs, int defStyleAttr, int defStyleRes) {
-        super(context, attrs, defStyleAttr, defStyleRes);
-    }
-
-    public LyricsEmbeddingFilterPreference(Context context, AttributeSet attrs, int defStyleAttr) {
-        super(context, attrs, defStyleAttr);
-    }
-
     public LyricsEmbeddingFilterPreference(Context context, AttributeSet attrs) {
         super(context, attrs);
-    }
-
-    public LyricsEmbeddingFilterPreference(Context context) {
-        super(context);
     }
 
     public LyricsEmbeddingFilterPreference(Context context,

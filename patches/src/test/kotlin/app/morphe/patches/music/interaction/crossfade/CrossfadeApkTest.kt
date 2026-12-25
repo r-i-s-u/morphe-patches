@@ -27,8 +27,8 @@ import app.morphe.patcher.patch.patch
 import app.morphe.patcher.util.getReference
 import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
 import app.morphe.patches.music.shared.MUSIC_PLAYBACK_CONTROLS_TIME_BAR_CLASS_TYPE
-import app.morphe.patches.music.shared.MdxMediaRouteButtonPerformClickFingerprint
 import app.morphe.patches.music.shared.MedialibPlayerSeekToFingerprint
+import app.morphe.patches.shared.MdxMediaRouteButtonPerformClickFingerprint
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.instruction.Instruction
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
@@ -108,6 +108,16 @@ class CrossfadeApkTest {
                 ?: fail("ExoPlayerImpl has no patch_seekTo bridge")
             val call = bridge.instructions.firstNotNullOf { it.getReference<MethodReference>() }
             assertEquals(seek.name, call.name, "The bridge calls BasePlayer.seekTo(positionMs)")
+        },
+        "audio session bridge reads the session" to {
+            val getter = AnnounceAudioSessionFingerprint.instructionMatches.first().methodReference
+            val implementation = classHierarchy(ExoPlayerImplFingerprint.originalClassDef.type)
+                .flatMap { it.methods }
+                .first { it.name == getter.name && it.returnType == "I" && it.parameterTypes.isEmpty() }
+            // ExoPlayer keeps the session as an Integer, unlike the values of its other int getters.
+            assertTrue(implementation.instructions.any {
+                it.getReference<MethodReference>()?.toString() == "Ljava/lang/Integer;->intValue()I"
+            }, "${getter.name} is not getAudioSessionId")
         },
         "pauseVideo bridge calls the hooked method" to {
             val medialib = classDefBy(StopVideoFingerprint.originalClassDef.type)

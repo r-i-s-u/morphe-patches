@@ -19,8 +19,11 @@ import app.morphe.patcher.patch.classDefBy
 import app.morphe.patcher.resource.ResourceType
 import app.morphe.patcher.resourceLiteral
 import app.morphe.patcher.string
+import app.morphe.patches.youtube.layout.hide.general.HideSubscribedChannelsBarConstructorFingerprint
 import app.morphe.patches.youtube.misc.navigation.SearchResultsFragmentOnCreateViewFingerprint
 import app.morphe.patches.youtube.misc.playservice.is_20_51_or_greater
+import app.morphe.patches.youtube.misc.playservice.is_21_16_or_greater
+import app.morphe.patches.youtube.misc.playservice.is_21_29_or_greater
 import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
 
@@ -325,8 +328,14 @@ internal object PaneFragmentOnStartFingerprint : Fingerprint(
     returnType = "V",
     parameters = listOf(),
     filters = paneFragmentOnStartPageStyleFilters() + listOf(
+        // Skips the listeners of the current page when the page is the Shorts player, for example.
+        opcode(Opcode.IF_NEZ),
         // Holder of the listeners.
-        fieldAccess(opcode = Opcode.IGET_OBJECT, definingClass = "this"),
+        fieldAccess(
+            opcode = Opcode.IGET_OBJECT,
+            definingClass = "this",
+            location = InstructionLocation.MatchAfterImmediately()
+        ),
         fieldAccess(opcode = Opcode.IGET_OBJECT, location = InstructionLocation.MatchAfterImmediately()),
         opcode(Opcode.CHECK_CAST, location = InstructionLocation.MatchAfterImmediately()),
         methodCall(
@@ -354,7 +363,13 @@ internal object PaneFragmentOnStart2149Fingerprint : Fingerprint(
     returnType = "V",
     parameters = listOf(),
     filters = paneFragmentOnStartPageStyleFilters() + listOf(
-        fieldAccess(opcode = Opcode.IGET_OBJECT, definingClass = "this"),
+        // Skips the listeners of the current page when the page is the Shorts player, for example.
+        opcode(Opcode.IF_NEZ),
+        fieldAccess(
+            opcode = Opcode.IGET_OBJECT,
+            definingClass = "this",
+            location = InstructionLocation.MatchAfterImmediately()
+        ),
         methodCall(
             opcode = Opcode.INVOKE_INTERFACE,
             parameters = { listOf(paneFragmentType) },
@@ -409,11 +424,13 @@ internal object PaneFragmentOnResumeBefore2051Fingerprint : Fingerprint(
     parameters = listOf(),
     filters = listOf(
         string("reel_watch_pager_fragment"),
+        // Skips the listeners when the page is the Shorts player.
+        opcode(Opcode.IF_NEZ, location = InstructionLocation.MatchAfterWithin(5)),
         // The navigator.
         fieldAccess(
             opcode = Opcode.IGET_OBJECT,
             definingClass = "this",
-            location = InstructionLocation.MatchAfterWithin(5)
+            location = InstructionLocation.MatchAfterImmediately()
         ),
         // The listeners of the current page.
         fieldAccess(opcode = Opcode.IGET_OBJECT, location = InstructionLocation.MatchAfterImmediately()),
@@ -497,7 +514,13 @@ internal object PaneFragmentOnStartLegacyFingerprint : Fingerprint(
     returnType = "V",
     parameters = listOf(),
     filters = listOf(
-        fieldAccess(opcode = Opcode.IGET_OBJECT, definingClass = "this"),
+        // Skips the listeners of the current page when the page is the Shorts player, for example.
+        opcode(Opcode.IF_NEZ),
+        fieldAccess(
+            opcode = Opcode.IGET_OBJECT,
+            definingClass = "this",
+            location = InstructionLocation.MatchAfterImmediately()
+        ),
         methodCall(
             opcode = Opcode.INVOKE_INTERFACE,
             parameters = { listOf(paneFragmentType) },
@@ -774,6 +797,106 @@ internal object TabsBarShowTabSelectedFingerprint : Fingerprint(
 )
 
 /**
+ * Gives the panels of a page, such as the comments of the posts, to the panels that the pages share,
+ * and stores them in the page.
+ */
+internal object BrowsePageRegisterPanelsFingerprint : Fingerprint(
+    classFingerprint = FeedExpirationFingerprint,
+    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
+    parameters = listOf("Ljava/util/List;"),
+    returnType = "V",
+    filters = listOf(
+        methodCall(smali = "Ljava/util/List;->iterator()Ljava/util/Iterator;", location = InstructionLocation.MatchFirst()),
+        fieldAccess(opcode = Opcode.IGET_OBJECT, definingClass = "this", type = "Ljava/util/List;"),
+        methodCall(
+            smali = "Ljava/util/List;->add(Ljava/lang/Object;)Z",
+            location = InstructionLocation.MatchAfterImmediately()
+        )
+    )
+)
+
+/**
+ * Factory of the row of the subscribed channels. 21.16 to 21.28
+ */
+private object BrowsePageRowFactoryFingerprint : Fingerprint(
+    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
+    returnType = "L",
+    filters = listOf(
+        methodCall(reference = { HideSubscribedChannelsBarConstructorFingerprint.method })
+    )
+)
+
+/**
+ * Creates the row of the subscribed channels of a page.
+ */
+internal object BrowsePageCreateRowFingerprint : Fingerprint(
+    accessFlags = listOf(AccessFlags.PRIVATE, AccessFlags.FINAL),
+    parameters = listOf("Z"),
+    returnType = "V",
+    filters = listOf(
+        methodCall(
+            reference = {
+                if (is_21_16_or_greater && !is_21_29_or_greater) BrowsePageRowFactoryFingerprint.method
+                else HideSubscribedChannelsBarConstructorFingerprint.method
+            }
+        )
+    )
+)
+
+/**
+ * Moves a row of a page, such as the subscribed channels, into the toolbar that the pages share.
+ */
+internal object ToolbarAddRowFingerprint : Fingerprint(
+    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
+    parameters = listOf("Landroid/view/ViewGroup;"),
+    returnType = "V",
+    filters = listOf(
+        methodCall(smali = "Landroid/view/ViewGroup;->getParent()Landroid/view/ViewParent;"),
+        // The view of the toolbar that holds the rows.
+        fieldAccess(
+            opcode = Opcode.IGET_OBJECT,
+            type = "Landroid/view/ViewGroup;",
+            location = InstructionLocation.MatchAfterWithin(4)
+        ),
+        opcode(Opcode.IF_EQ, location = InstructionLocation.MatchAfterImmediately()),
+        methodCall(
+            smali = "Landroid/view/ViewGroup;->removeView(Landroid/view/View;)V",
+            location = InstructionLocation.MatchAfterWithin(2)
+        ),
+        methodCall(
+            smali = "Landroid/view/ViewGroup;->addView(Landroid/view/View;)V",
+            location = InstructionLocation.MatchAfterImmediately()
+        ),
+        opcode(Opcode.RETURN_VOID, location = InstructionLocation.MatchAfterImmediately())
+    )
+)
+
+/**
+ * Removes a row of a page from the toolbar, when the page is destroyed.
+ * Matched in the class of [ToolbarAddRowFingerprint].
+ */
+internal object ToolbarRemoveRowFingerprint : Fingerprint(
+    classFingerprint = ToolbarAddRowFingerprint,
+    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
+    parameters = listOf("Landroid/view/ViewGroup;"),
+    returnType = "V",
+    filters = listOf(
+        methodCall(smali = "Landroid/view/ViewGroup;->getParent()Landroid/view/ViewParent;"),
+        fieldAccess(
+            opcode = Opcode.IGET_OBJECT,
+            type = "Landroid/view/ViewGroup;",
+            location = InstructionLocation.MatchAfterWithin(2)
+        ),
+        opcode(Opcode.IF_NE, location = InstructionLocation.MatchAfterImmediately()),
+        methodCall(
+            smali = "Landroid/view/ViewGroup;->removeView(Landroid/view/View;)V",
+            location = InstructionLocation.MatchAfterImmediately()
+        ),
+        opcode(Opcode.RETURN_VOID, location = InstructionLocation.MatchAfterImmediately())
+    )
+)
+
+/**
  * Page of the Shorts player.
  */
 internal object ShortsPaneFragmentOnCreateViewFingerprint : Fingerprint(
@@ -790,7 +913,13 @@ internal object ShortsPaneFragmentOnCreateViewFingerprint : Fingerprint(
  */
 internal object InlinePlaybackLifecycleControllerFingerprint : Fingerprint(
     filters = listOf(
-        string("Requested Playback when currentRequest has status ")
+        string("Requested Playback when currentRequest has status "),
+        // The result of a playback that is not started.
+        methodCall(
+            opcode = Opcode.INVOKE_STATIC,
+            parameters = listOf("Ljava/lang/Throwable;"),
+            returnType = "L"
+        )
     )
 )
 

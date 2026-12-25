@@ -37,9 +37,6 @@ import android.webkit.WebViewClient;
 import androidx.annotation.GuardedBy;
 import androidx.annotation.Nullable;
 
-import com.google.protobuf.CodedInputStream;
-import com.google.protobuf.WireFormat;
-
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.lang.ref.WeakReference;
@@ -66,7 +63,10 @@ import java.util.regex.Pattern;
 
 import app.morphe.extension.shared.Logger;
 import app.morphe.extension.shared.Utils;
+import app.morphe.extension.shared.innertube.utils.ProtoFields;
 import app.morphe.extension.shared.settings.SharedYouTubeSettings;
+import app.morphe.extension.shared.utils.ActivityUtils;
+import app.morphe.extension.shared.utils.DaemonThreads;
 
 /**
  * The streaming session of a video made by the official website of a web client:
@@ -174,6 +174,16 @@ public final class WebsiteSession {
      */
     private static final String LOAD_IN_PAGE_RESULT_OK = "\"ok\"";
 
+    /**
+     * Start of the address of the page about unusual traffic, which Google shows instead of the watch page.
+     */
+    private static final String UNUSUAL_TRAFFIC_PAGE = "www.google.com/sorry/";
+
+    /**
+     * Google can block the page of every video for a while, so the user is told once.
+     */
+    private static final AtomicBoolean unusualTrafficShown = new AtomicBoolean();
+
     private static final Pattern VIDEO_ID_PATTERN = Pattern.compile("[\\w-]{11}");
 
     /**
@@ -206,6 +216,25 @@ public final class WebsiteSession {
      * so the next client still has time to fetch them.
      */
     private static final long TIMEOUT_MILLISECONDS = 12 * 1000;
+
+    /**
+     * How long the player of a reused visible page is given to make a request after it is started,
+     * see {@link Page#checkPlayer()}.
+     */
+    private static final long REUSED_PAGE_START_GRACE_MILLISECONDS = 2 * WATCHDOG_INTERVAL_MILLISECONDS;
+
+    /**
+     * The longest time a reused page whose player makes no request for the video is waited for, see
+     * {@link Page#checkPlayer()}. That time is not counted in {@link #TIMEOUT_MILLISECONDS}, since a new page
+     * needs all of it to make the session (<a href="https://github.com/MorpheApp/morphe-patches/issues/6523">issue 6523</a>).
+     */
+    private static final long REUSED_PAGE_MAX_MILLISECONDS = START_PLAYER_DELAY_MILLISECONDS
+            + REUSED_PAGE_START_GRACE_MILLISECONDS;
+
+    /**
+     * How long the session of a video is waited for.
+     */
+    private static final long SESSION_WAIT_MILLISECONDS = TIMEOUT_MILLISECONDS + REUSED_PAGE_MAX_MILLISECONDS;
 
     /**
      * Pages opened for the session of a video. A page that fails, such as when its renderer is gone,
@@ -660,13 +689,13 @@ public final class WebsiteSession {
             }
             this.serverAbrStreamingUrl = builder.build().toString();
             this.streamId = uri.getQueryParameter("id");
-            this.ustreamerConfig = SabrRequestBody.readMessageField(requestBody,
+            this.ustreamerConfig = ProtoFields.readBytes(requestBody,
                     SabrRequestBody.REQUEST_USTREAMER_CONFIG_FIELD);
-            byte[] streamerContext = SabrRequestBody.readMessageField(requestBody,
+            byte[] streamerContext = ProtoFields.readBytes(requestBody,
                     SabrRequestBody.REQUEST_STREAMER_CONTEXT_FIELD);
-            this.clientInfo = streamerContext == null ? null : SabrRequestBody.readMessageField(streamerContext,
+            this.clientInfo = streamerContext == null ? null : ProtoFields.readBytes(streamerContext,
                     SabrRequestBody.STREAMER_CONTEXT_CLIENT_INFO_FIELD);
-            this.poToken = streamerContext == null ? null : SabrRequestBody.readMessageField(streamerContext,
+            this.poToken = streamerContext == null ? null : ProtoFields.readBytes(streamerContext,
                     SabrRequestBody.STREAMER_CONTEXT_PO_TOKEN_FIELD);
         }
     }
@@ -675,8 +704,18 @@ public final class WebsiteSession {
      * The page failed, and another page can make the session.
      */
     private static final class PageFailedException extends Exception {
+        /**
+         * If the page was reused and its player made no request for the video, see {@link Page#checkPlayer()}.
+         */
+        final boolean reusedPage;
+
         PageFailedException(String message) {
+            this(message, false);
+        }
+
+        PageFailedException(String message, boolean reusedPage) {
             super(message);
+            this.reusedPage = reusedPage;
         }
     }
 
@@ -692,11 +731,7 @@ public final class WebsiteSession {
     private record PageLoad(Page page, CompletableFuture<Session> session) {
     }
 
-    private static final ExecutorService executor = Executors.newFixedThreadPool(MAX_PAGES, runnable -> {
-        Thread thread = new Thread(runnable, "WebsiteSession");
-        thread.setDaemon(true);
-        return thread;
-    });
+    private static final ExecutorService executor = Executors.newFixedThreadPool(MAX_PAGES, DaemonThreads.factory("WebsiteSession"));
 
     /**
      * Fetches started before the player request of their video, by video.
@@ -758,6 +793,7 @@ public final class WebsiteSession {
             PackageInfo info = WebView.getCurrentWebViewPackage();
             return info == null ? "none" : info.packageName + " " + info.versionName;
         } catch (Exception ex) {
+            Logger.printInfo(() -> "Could not get WebView version", ex);
             return "unknown";
         }
     }
@@ -777,19 +813,41 @@ public final class WebsiteSession {
             return;
         }
         try {
-            PackageInfo info = WebView.getCurrentWebViewPackage();
-            String fullVersion = info == null ? null : info.versionName;
+            String fullVersion = ClientType.getWebViewVersion();
+            if (fullVersion.isEmpty()) {
+                PackageInfo info = WebView.getCurrentWebViewPackage();
+                fullVersion = info == null ? null : info.versionName;
+            }
             if (fullVersion == null || !fullVersion.matches("\\d+(\\.\\d+){3}")) {
                 Logger.printDebug(() -> "Website session: unknown WebView version, the client hints are not set");
                 return;
             }
-            String majorVersion = fullVersion.substring(0, fullVersion.indexOf('.'));
+            String edgeVersion = ClientType.getEdgeVersion();
+            if (edgeVersion.isEmpty()) {
+                edgeVersion = fullVersion.substring(0, fullVersion.indexOf('.')) + ".0.0.0";
+            }
+            // Edge has the major version of its Chromium.
+            String majorVersion = edgeVersion.substring(0, edgeVersion.indexOf('.'));
+            if (!fullVersion.startsWith(majorVersion + '.')) {
+                fullVersion = majorVersion + ".0.0.0";
+            }
             Map<String, Object> metadata = new HashMap<>();
-            metadata.put("BRAND_VERSION_LIST", new String[][]{
-                    {"Not:A-Brand", "99", "99.0.0.0"},
-                    {"Microsoft Edge", majorVersion, majorVersion + ".0.0.0"},
-                    {"Chromium", majorVersion, fullVersion},
-            });
+            // Chromium changes the name and the version of its placeholder brand, and the order of the brands,
+            // with each major version.
+            final int seed = Integer.parseInt(majorVersion);
+            String[] placeholderVersions = {"8", "99", "24"};
+            String placeholderVersion = placeholderVersions[seed % placeholderVersions.length];
+            String placeholderCharacters = " (:-./);=?_";
+            String placeholderBrand = "Not" + placeholderCharacters.charAt(seed % placeholderCharacters.length())
+                    + "A" + placeholderCharacters.charAt((seed + 1) % placeholderCharacters.length()) + "Brand";
+            int[][] brandOrders = {{0, 1, 2}, {0, 2, 1}, {1, 0, 2}, {1, 2, 0}, {2, 0, 1}, {2, 1, 0}};
+            int[] brandOrder = brandOrders[seed % brandOrders.length];
+            String[][] brands = new String[3][];
+            brands[brandOrder[0]] = new String[]{placeholderBrand, placeholderVersion, placeholderVersion + ".0.0.0"};
+            brands[brandOrder[1]] = new String[]{"Chromium", majorVersion, fullVersion};
+            brands[brandOrder[2]] = new String[]{"Microsoft Edge", majorVersion, edgeVersion};
+            Logger.printDebug(() -> "Website session: brands " + Arrays.deepToString(brands));
+            metadata.put("BRAND_VERSION_LIST", brands);
             metadata.put("FULL_VERSION", fullVersion);
             metadata.put("PLATFORM", "Linux");
             metadata.put("PLATFORM_VERSION", "");
@@ -960,7 +1018,7 @@ public final class WebsiteSession {
             }
         }
         try {
-            return started.future.get(TIMEOUT_MILLISECONDS, TimeUnit.MILLISECONDS);
+            return started.future.get(SESSION_WAIT_MILLISECONDS, TimeUnit.MILLISECONDS);
         } catch (Exception ex) {
             Logger.printInfo(() -> "Could not get the website session of " + videoId, ex);
             return null;
@@ -983,7 +1041,7 @@ public final class WebsiteSession {
             return null;
         }
         try {
-            Session session = started.future.get(TIMEOUT_MILLISECONDS, TimeUnit.MILLISECONDS);
+            Session session = started.future.get(SESSION_WAIT_MILLISECONDS, TimeUnit.MILLISECONDS);
             return session == null ? null : session.visitorData;
         } catch (Exception ex) {
             // The fetch of the streams reports it.
@@ -997,14 +1055,17 @@ public final class WebsiteSession {
     @Nullable
     private static Session load(String videoId, ClientType client) {
         final long start = System.currentTimeMillis();
-        final long deadline = SystemClock.elapsedRealtime() + TIMEOUT_MILLISECONDS;
+        // Start of the time of the pages, see TIMEOUT_MILLISECONDS.
+        long timeoutStart = start;
+        long deadline = SystemClock.elapsedRealtime() + TIMEOUT_MILLISECONDS;
         for (int attempt = 1; ; attempt++) {
+            final long pageDeadline = deadline;
             CompletableFuture<PageLoad> pageLoadFuture = new CompletableFuture<>();
             Utils.runOnMainThread(() -> {
                 Page page = null;
                 try {
                     page = takePage(client);
-                    pageLoadFuture.complete(new PageLoad(page, page.load(videoId, deadline)));
+                    pageLoadFuture.complete(new PageLoad(page, page.load(videoId, pageDeadline)));
                 } catch (Exception ex) {
                     if (page != null) {
                         releasePage(page, false);
@@ -1016,16 +1077,16 @@ public final class WebsiteSession {
             boolean pageWorks = false;
             try {
                 PageLoad pageLoad = pageLoadFuture.get(Math.max(TIMEOUT_MILLISECONDS
-                        - (System.currentTimeMillis() - start), 0), TimeUnit.MILLISECONDS);
+                        - (System.currentTimeMillis() - timeoutStart), 0), TimeUnit.MILLISECONDS);
                 page = pageLoad.page;
-                final long remaining = TIMEOUT_MILLISECONDS - (System.currentTimeMillis() - start);
+                final long remaining = TIMEOUT_MILLISECONDS - (System.currentTimeMillis() - timeoutStart);
                 Session session = pageLoad.session.get(Math.max(remaining, 0), TimeUnit.MILLISECONDS);
                 pageWorks = true;
                 final int blocked = page.blockedRequests.getAndSet(0);
                 final boolean inPage = page.loadedInPage;
-                final String adRule = session.adRule;
+                String adRule = session.adRule;
                 final long backoffMs = page.sessionBackoffMs;
-                final String pageName = page.logName();
+                String pageName = page.logName();
                 final int pageAttempt = attempt;
                 Logger.printDebug(() -> "Website session of " + videoId + " in "
                         + (System.currentTimeMillis() - start) + " ms" + (inPage ? " (loaded in the page)" : "")
@@ -1042,13 +1103,20 @@ public final class WebsiteSession {
                         + (System.currentTimeMillis() - start) + " ms", ex);
                 // A page that showed an ad is not stuck, and its player can load the next video.
                 pageWorks = page != null && page.adShown;
+                if (ex.getCause() instanceof PageFailedException failed && failed.reusedPage) {
+                    // The new page has the time the reused page took, see REUSED_PAGE_MAX_MILLISECONDS.
+                    final long newTimeoutStart = Math.min(System.currentTimeMillis(),
+                            start + REUSED_PAGE_MAX_MILLISECONDS);
+                    deadline += newTimeoutStart - timeoutStart;
+                    timeoutStart = newTimeoutStart;
+                }
                 if (attempt >= MAX_PAGE_ATTEMPTS || !(ex.getCause() instanceof PageFailedException)
-                        || System.currentTimeMillis() - start >= TIMEOUT_MILLISECONDS) {
+                        || System.currentTimeMillis() - timeoutStart >= TIMEOUT_MILLISECONDS) {
                     return null;
                 }
             } finally {
                 if (page != null) {
-                    final Page usedPage = page;
+                    Page usedPage = page;
                     final boolean keep = pageWorks;
                     // A page that gave no session can be stuck, so it is closed.
                     Utils.runOnMainThread(() -> releasePage(usedPage, keep));
@@ -1059,8 +1127,9 @@ public final class WebsiteSession {
                 }
             }
             final int nextAttempt = attempt + 1;
+            final long timeLeft = TIMEOUT_MILLISECONDS - (System.currentTimeMillis() - timeoutStart);
             Logger.printDebug(() -> "Website session: loading the video again for " + videoId + ", attempt: "
-                    + nextAttempt + ", time left: " + (TIMEOUT_MILLISECONDS - (System.currentTimeMillis() - start)) + " ms");
+                    + nextAttempt + ", time left: " + timeLeft + " ms");
         }
     }
 
@@ -1261,7 +1330,7 @@ public final class WebsiteSession {
      */
     private static void attachToCurrentActivity(WebView webView) {
         Activity activity = Utils.getActivity();
-        if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
+        if (!ActivityUtils.isActive(activity)) {
             Logger.printDebug(() -> "Website session: no activity, the page is not in a window");
             return;
         }
@@ -1291,7 +1360,7 @@ public final class WebsiteSession {
     static void rotateCookiesIfDue() {
         Utils.runOnMainThread(() -> {
             final long start = SystemClock.elapsedRealtime();
-            final WebView activeView = cookieRotationViewRef != null ? cookieRotationViewRef.get() : null;
+            WebView activeView = cookieRotationViewRef != null ? cookieRotationViewRef.get() : null;
             if (activeView != null || start - lastCookieRotationTime < ROTATE_COOKIES_INTERVAL_MILLISECONDS
                     || !WebsiteSignIn.of(ClientType.WEB).isSignedIn()) {
                 return;
@@ -1597,6 +1666,11 @@ public final class WebsiteSession {
         volatile boolean loadedInPage;
 
         /**
+         * If {@link #checkPlayer()} has started the player for the pending video. Main thread only.
+         */
+        boolean playerStarted;
+
+        /**
          * If the player of the page has shown an ad for the pending video.
          */
         volatile boolean adShown;
@@ -1674,7 +1748,19 @@ public final class WebsiteSession {
                 public void onPageStarted(WebView v, String url, Bitmap favicon) {
                     // Only the host and the path, since the query can name the account.
                     Uri uri = Uri.parse(url);
-                    Logger.printDebug(() -> "Website session: " + logName() + ": loading " + uri.getHost() + uri.getPath());
+                    String address = uri.getHost() + uri.getPath();
+                    Logger.printDebug(() -> "Website session: " + logName() + ": loading " + address);
+                    CompletableFuture<Session> future = pending;
+                    if (future != null && address.startsWith(UNUSUAL_TRAFFIC_PAGE)) {
+                        // This page has no player, and another page would be blocked as well,
+                        // so the next client is used now, instead of after the timeout.
+                        future.completeExceptionally(new IllegalStateException("Google blocks the page for unusual traffic"));
+                        // The page made while the app starts is not for a video, which can still load in another page.
+                        if (!warmUp && unusualTrafficShown.compareAndSet(false, true)) {
+                            Utils.showToastLong(str("morphe_spoof_video_streams_website_unusual_traffic"));
+                        }
+                        return;
+                    }
                     v.evaluateJavascript(hookScript, null);
                     runScriptlets(v, false);
                 }
@@ -1807,15 +1893,40 @@ public final class WebsiteSession {
         /**
          * Starts the player of the page if it has not started by itself,
          * and loads the video again if the player has stopped before it sent the PoToken.
+         * <p>
+         * The player of a page that has already made a session requests a video loaded in it at once.
+         * A page hidden for minutes, as with the screen off, can make no request for it at all,
+         * also when its player is started, while a new page still makes the session
+         * (<a href="https://github.com/MorpheApp/morphe-patches/issues/6523">issue 6523</a>).
+         * A visible page that was idle for a long time can also make no request for it, so its player is started
+         * once and given {@link #REUSED_PAGE_START_GRACE_MILLISECONDS}
+         * (<a href="https://github.com/MorpheApp/morphe-patches/issues/6698">issue 6698</a>).
+         * The page is then given up, so the video opens in a new page, see {@link #REUSED_PAGE_MAX_MILLISECONDS}.
          */
         private void checkPlayer() {
             String videoId = pendingVideoId;
-            if (pending == null || videoId == null || rendererGone) {
+            CompletableFuture<Session> future = pending;
+            if (future == null || videoId == null || rendererGone) {
                 return;
             }
             final long now = SystemClock.elapsedRealtime();
             if (!sabrRequestSeen) {
-                if (now - openTime >= START_PLAYER_DELAY_MILLISECONDS) {
+                final long waited = now - openTime;
+                if (loadedInPage && madeSession && !adShown) {
+                    // A hidden page is given up instead of started, and a visible page after it was started.
+                    final boolean started = playerStarted;
+                    if (started ? waited >= REUSED_PAGE_START_GRACE_MILLISECONDS
+                            : (waited >= START_PLAYER_DELAY_MILLISECONDS
+                            && webView.getWindowVisibility() != View.VISIBLE)) {
+                        Logger.printDebug(() -> "Website session: " + logName() + ": the player of the "
+                                + (started ? "started" : "hidden") + " page made no request for the video loaded in it");
+                        future.completeExceptionally(new PageFailedException("The player of the "
+                                + (started ? "started" : "hidden") + " page made no request", true));
+                        return;
+                    }
+                }
+                if (waited >= START_PLAYER_DELAY_MILLISECONDS) {
+                    playerStarted = true;
                     openTime = now;
                     webView.evaluateJavascript(START_PLAYER_SCRIPT, null);
                 }
@@ -1885,6 +1996,7 @@ public final class WebsiteSession {
             loadedInPage = true;
             sabrRequestSeen = false;
             openTime = SystemClock.elapsedRealtime();
+            playerStarted = false;
             webView.evaluateJavascript(String.format(LOAD_IN_PAGE_SCRIPT, videoId, videoId), result -> {
                 if (!LOAD_IN_PAGE_RESULT_OK.equals(result) && pending == future) {
                     Logger.printDebug(() -> "Website session: the video cannot be loaded in the page: " + result);
@@ -1905,6 +2017,7 @@ public final class WebsiteSession {
             loadedInPage = false;
             sabrRequestSeen = false;
             openTime = SystemClock.elapsedRealtime();
+            playerStarted = false;
             // All cookies of YouTube are always rejected in the cookie consent.
             String origin = client.getWebsiteOrigin();
             CookieManager cookieManager = WebViewProfiles.getCookieManager(client);
@@ -2205,18 +2318,11 @@ public final class WebsiteSession {
                 if (session == null || future == null || future.isDone()) {
                     return false;
                 }
-                final long[] backoffMs = {0};
+                long[] backoffMs = {0};
                 final int status = new SabrResponseReader((partType, part) -> {
                     try {
-                        CodedInputStream input = CodedInputStream.newInstance(part);
-                        for (int tag; (tag = input.readTag()) != 0; ) {
-                            if (WireFormat.getTagFieldNumber(tag) == SabrReadaheadLimit.POLICY_BACKOFF_TIME_MS_FIELD
-                                    && WireFormat.getTagWireType(tag) == WireFormat.WIRETYPE_VARINT) {
-                                backoffMs[0] = input.readInt64();
-                            } else {
-                                input.skipField(tag);
-                            }
-                        }
+                        backoffMs[0] = ProtoFields.readVarint(
+                                part, SabrReadaheadLimit.POLICY_BACKOFF_TIME_MS_FIELD, backoffMs[0]);
                     } catch (IOException ex) {
                         Logger.printInfo(() -> "Could not read the next request policy of the page", ex);
                     }
@@ -2308,10 +2414,10 @@ public final class WebsiteSession {
                 final long statusMs = SystemClock.elapsedRealtime() - page.unconfirmedSessionTime;
                 final int visitorHash = session.visitorData == null ? 0 : session.visitorData.hashCode();
                 PageVisitor last = lastPageVisitors.put(page.client, new PageVisitor(page.number, visitorHash));
-                final String visitor = (session.visitorData == null ? "none" : "present")
+                String visitor = (session.visitorData == null ? "none" : "present")
                         + (last == null || last.pageNumber == page.number ? ""
                         : ", same as page " + last.pageNumber + ": " + (last.visitorHash == visitorHash));
-                final String state = page.unconfirmedSessionState;
+                String state = page.unconfirmedSessionState;
                 Logger.printDebug(() -> "Website session: " + page.logName()
                         + ": stream protection status: " + status + " after " + statusMs + " ms"
                         + ", loaded in the page: " + page.loadedInPage + ", visitor: " + visitor

@@ -41,6 +41,7 @@ import app.morphe.patches.reddit.misc.version.versionCheckPatch
 import app.morphe.patches.reddit.shared.Constants.COMPATIBILITY_REDDIT
 import app.morphe.patches.shared.misc.announcements.patchesUpdateNoticePatch
 import app.morphe.patches.shared.misc.checks.experimentalAppNoticePatch
+import app.morphe.patches.shared.misc.settings.autoExportPatch
 import app.morphe.patches.shared.misc.settings.settingsSearchResources
 import app.morphe.util.ResourceGroup
 import app.morphe.util.copyResources
@@ -48,7 +49,6 @@ import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.RegisterRangeInstruction
 import com.android.tools.smali.dexlib2.iface.reference.FieldReference
-import com.android.tools.smali.dexlib2.util.MethodUtil
 
 internal const val EXTENSION_CLASS =
     "Lapp/morphe/extension/reddit/settings/RedditActivityHook;"
@@ -100,6 +100,7 @@ val settingsPatch = patch(
             mainActivityFingerprint = redditActivityOnCreateHook.fingerprint,
             changelogScope = "Reddit"
         ),
+        autoExportPatch(redditActivityOnCreateHook.fingerprint),
         patch {
             execute {
                 copyResources(
@@ -418,16 +419,16 @@ private fun addComposeSettingRow() {
     SettingRowSectionFingerprint.method.overrideForMorpheRow(
         keyField,
         """
-            sget-object v0, $USER_SETTINGS_SECTION_CLASS->General:$USER_SETTINGS_SECTION_CLASS
-            return-object v0
+            sget-object t0, $USER_SETTINGS_SECTION_CLASS->General:$USER_SETTINGS_SECTION_CLASS
+            return-object t0
         """
     )
 
     SettingRowOrderFingerprint.method.overrideForMorpheRow(
         keyField,
         """
-            const/16 v0, $MORPHE_SETTING_ROW_ORDER
-            return v0
+            const/16 t0, $MORPHE_SETTING_ROW_ORDER
+            return t0
         """
     )
 
@@ -470,7 +471,7 @@ private fun addSettingsSearchBar() {
     UserSettingsListFingerprint.method.addInstructions(
         0,
         """
-            invoke-static/range { p6 .. p6 }, $EXTENSION_CLASS->getSettingsHeader(Lkotlin/jvm/functions/Function2;)Lkotlin/jvm/functions/Function2;
+            invoke-static { p6 }, $EXTENSION_CLASS->getSettingsHeader(Lkotlin/jvm/functions/Function2;)Lkotlin/jvm/functions/Function2;
             move-result-object p6
             and-int/lit8 p9, p9, $SETTINGS_LIST_HEADER_NOT_DEFAULT_MASK
         """
@@ -502,18 +503,13 @@ private fun MutableMethod.overrideForMorpheRow(
     keyField: FieldReference,
     returnInstructions: String
 ) {
-    // The register v0 is used before the original code assigns it.
-    if (implementation!!.registerCount <= MethodUtil.getParameterRegisterCount(this)) {
-        throw PatchException("No free register in $this")
-    }
-
     addInstructions(
         0,
         """
-            iget-object v0, p0, $keyField
-            invoke-static { v0 }, $EXTENSION_CLASS->isMorpheSettingRow(Ljava/lang/String;)Z
-            move-result v0
-            if-eqz v0, :original
+            iget-object t0, p0, $keyField
+            invoke-static { t0 }, $EXTENSION_CLASS->isMorpheSettingRow(Ljava/lang/String;)Z
+            move-result t0
+            if-eqz t0, :original
             $returnInstructions
             :original
             nop

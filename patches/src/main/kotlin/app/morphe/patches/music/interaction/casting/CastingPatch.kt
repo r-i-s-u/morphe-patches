@@ -16,7 +16,7 @@ import app.morphe.patches.music.misc.extension.sharedExtensionPatch
 import app.morphe.patches.music.misc.settings.PreferenceScreen
 import app.morphe.patches.music.misc.settings.settingsPatch
 import app.morphe.patches.music.shared.Constants.COMPATIBILITY_YOUTUBE_MUSIC
-import app.morphe.patches.music.shared.MdxMediaRouteButtonPerformClickFingerprint
+import app.morphe.patches.shared.MdxMediaRouteButtonPerformClickFingerprint
 import app.morphe.patches.shared.misc.mediasession.addSetMetadataWithSessionHook
 import app.morphe.patches.shared.misc.mediasession.addSetPlaybackStateHook
 import app.morphe.patches.shared.misc.mediasession.mediaSessionHookPatch
@@ -25,6 +25,26 @@ import app.morphe.util.fiveRegisters
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 
 private const val EXTENSION_CLASS = "Lapp/morphe/extension/music/patches/casting/CastingPatch;"
+
+/**
+ * Replaces the AudioTrack write of the ExoPlayer audio sink, for Casting and the Sound Studio
+ * effects of Smart loudness control.
+ */
+internal val audioSinkWriteHookPatch = patch {
+    dependsOn(sharedExtensionPatch)
+
+    execute {
+        AudioSinkWriteFingerprint.let {
+            val index = it.instructionMatches.first().index
+
+            it.method.replaceInstruction(
+                index,
+                "invoke-static { ${it.method.fiveRegisters(index)} }, " +
+                        "$EXTENSION_CLASS->writeAudio(Landroid/media/AudioTrack;Ljava/nio/ByteBuffer;II)I"
+            )
+        }
+    }
+}
 
 @Suppress("unused")
 val castingPatch = patch(
@@ -35,7 +55,8 @@ val castingPatch = patch(
     dependsOn(
         sharedExtensionPatch,
         settingsPatch,
-        mediaSessionHookPatch
+        mediaSessionHookPatch,
+        audioSinkWriteHookPatch
     )
 
     compatibleWith(COMPATIBILITY_YOUTUBE_MUSIC)
@@ -73,25 +94,13 @@ val castingPatch = patch(
         )
 
         // Keep the phone muted while connected.
-        // Before the write hook, which changes the call the class fingerprint matches.
-        AudioSinkSetVolumeFingerprint.let {
+        AudioSinkSetVolumeFingerprint.match(AudioSinkWriteFingerprint.classDef).let {
             val index = it.instructionMatches.first().index
 
             it.method.replaceInstruction(
                 index,
                 "invoke-static { ${it.method.fiveRegisters(index)} }, " +
                         "$EXTENSION_CLASS->setVolume(Landroid/media/AudioTrack;F)I"
-            )
-        }
-
-        // Copy the decoded audio to the stream while connected.
-        AudioSinkWriteFingerprint.let {
-            val index = it.instructionMatches.first().index
-
-            it.method.replaceInstruction(
-                index,
-                "invoke-static { ${it.method.fiveRegisters(index)} }, " +
-                        "$EXTENSION_CLASS->writeAudio(Landroid/media/AudioTrack;Ljava/nio/ByteBuffer;II)I"
             )
         }
 

@@ -46,6 +46,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.WeakHashMap;
 
+import app.morphe.extension.music.patches.lyrics.LyricsDisplayState;
 import app.morphe.extension.music.patches.lyrics.LyricsManager;
 import app.morphe.extension.music.patches.lyrics.LyricsPresentation;
 import app.morphe.extension.music.patches.lyrics.derive.LyricsRomanizer;
@@ -54,6 +55,7 @@ import app.morphe.extension.music.patches.lyrics.model.Lyrics;
 import app.morphe.extension.music.patches.lyrics.model.LyricsLine;
 import app.morphe.extension.music.patches.lyrics.model.LyricsTextFormatter;
 import app.morphe.extension.music.patches.lyrics.model.TrackInfo;
+import app.morphe.extension.music.patches.lyrics.requests.LyricsRequests;
 import app.morphe.extension.music.patches.lyrics.romanizers.ScriptDetector;
 import app.morphe.extension.music.patches.lyrics.ui.GapLineView.GapInterval;
 import app.morphe.extension.music.patches.lyrics.ui.LyricsGlyphMaskCache.ClusterMaskCache;
@@ -68,6 +70,7 @@ import app.morphe.extension.music.patches.lyrics.ui.WordSweepAnimator.EmphasisSa
 import app.morphe.extension.music.settings.Settings;
 import app.morphe.extension.music.settings.Settings.WordHighlightMode;
 import app.morphe.extension.shared.Logger;
+import app.morphe.extension.shared.ResourceType;
 import app.morphe.extension.shared.ResourceUtils;
 import app.morphe.extension.shared.Utils;
 import app.morphe.extension.shared.ui.Dim;
@@ -83,6 +86,8 @@ public final class PlayerLiveLyricsView extends View
     /** Attached views. Only accessed on the main thread. */
     private static final Set<PlayerLiveLyricsView> ACTIVE_VIEWS =
             Collections.newSetFromMap(new WeakHashMap<>());
+
+    private static final int ARTIST_ID = ResourceUtils.getIdentifier(ResourceType.ID, "artist");
 
     private static final Interpolator ELEV_EASE = new PathInterpolator(0.4f, 0f, 0.2f, 1f);
     private static final Interpolator REVEAL_EASE = new PathInterpolator(0.22f, 1.0f, 0.36f, 1.0f);
@@ -191,6 +196,7 @@ public final class PlayerLiveLyricsView extends View
     private List<String> liveTranslatedLines;
     @Nullable
     private List<LyricsLine> liveRomanizedLines;
+    private final LyricsDisplayState.Listener displayStateListener = this::syncDerivedFromState;
     private List<GapInterval> gapIntervals = Collections.emptyList();
     private String fetchingText = "";
     private String[] gapIntroOptions = new String[0];
@@ -263,6 +269,9 @@ public final class PlayerLiveLyricsView extends View
     private int lastMeasuredHeight = -1;
 
     private int lastFrameKind = KIND_NONE;
+    /** Row with the artist and its badges, while hidden by the hide artist setting. */
+    @Nullable
+    private View hiddenArtistRow;
     private long lastCapturedNow;
     private long lastPositionMs;
     private float lastSweepX;
@@ -490,6 +499,7 @@ public final class PlayerLiveLyricsView extends View
             applyTypography();
             updateLaunchAvailability();
             LyricsManager.getInstance().addListener(this);
+            LyricsManager.displayState().addListener(displayStateListener);
             syncVisibilityAndLoop();
         } catch (Exception ex) {
             Logger.printException(() -> "PlayerLiveLyricsView attach failure", ex);
@@ -516,10 +526,12 @@ public final class PlayerLiveLyricsView extends View
         resetRevealState();
         try {
             LyricsManager.getInstance().removeListener(this);
+            LyricsManager.displayState().removeListener(displayStateListener);
         } catch (Exception ex) {
             Logger.printException(() -> "PlayerLiveLyricsView detach failure", ex);
         }
         ACTIVE_VIEWS.remove(this);
+        restoreArtist();
         super.onDetachedFromWindow();
     }
 
@@ -667,13 +679,13 @@ public final class PlayerLiveLyricsView extends View
             gapIntervals = Collections.emptyList();
             return;
         }
-        final List<LyricsLine> lines = lyrics.lines();
+        List<LyricsLine> lines = lyrics.lines();
         final int size = lines.size();
-        final boolean[] isSec = new boolean[size];
+        boolean[] isSec = new boolean[size];
         for (int i = 0; i < size; i++) {
             isSec[i] = LyricsTextUtils.isSecondaryLine(lines.get(i));
         }
-        final boolean[] rightAligned = LyricsLayoutCalc.rightAlignedLines(lines, isSec);
+        boolean[] rightAligned = LyricsLayoutCalc.rightAlignedLines(lines, isSec);
         gapIntervals = LyricsLayoutCalc.buildGapIntervals(lines, isSec, rightAligned);
     }
 
@@ -732,9 +744,43 @@ public final class PlayerLiveLyricsView extends View
         liveRomanizedLines = null;
     }
 
+    /** Shows what the panel already has for these lyrics, instead of requesting it again. */
+    private void syncDerivedFromState() {
+        Lyrics lyrics = currentLyrics;
+        LyricsDisplayState.Snapshot shown = LyricsManager.displayState().snapshot();
+        if (lyrics == null || shown.sourceLyrics() != lyrics) {
+            return;
+        }
+        if (derivedForLyrics != lyrics) {
+            clearDerivedLyrics();
+        }
+        LiveTextPlan plan = currentTextPlan();
+        // The panel also clears its lines while it loads, which does not make these lines wrong.
+        List<String> translatedLines = plan.uses(LiveTextSource.TRANSLATED)
+                && shown.translatedLines() != null
+                && LyricsRequests.translationLanguage().equals(shown.translatedLang())
+                ? shown.translatedLines() : liveTranslatedLines;
+        List<LyricsLine> romanizedLines = plan.uses(LiveTextSource.ROMANIZED)
+                && shown.romanizedLines() != null
+                && LyricsRequests.romanizationLanguage().equals(shown.romanizedLang())
+                ? shown.romanizedLines() : liveRomanizedLines;
+        if (translatedLines == liveTranslatedLines && romanizedLines == liveRomanizedLines) {
+            return;
+        }
+        derivedForLyrics = lyrics;
+        requestedTranslation |= translatedLines != liveTranslatedLines;
+        requestedRomanization |= romanizedLines != liveRomanizedLines;
+        applyDerivedResult(translatedLines, romanizedLines);
+    }
+
+    /** The result can only be shared if the panel shows the same lyrics. */
+    private static boolean isShownInPanel(Lyrics lyrics) {
+        return LyricsManager.displayState().snapshot().sourceLyrics() == lyrics;
+    }
+
     private void requestDerivedLyricsIfNeeded(boolean force) {
-        final Lyrics lyrics = currentLyrics;
-        final LiveTextPlan plan = currentTextPlan();
+        Lyrics lyrics = currentLyrics;
+        LiveTextPlan plan = currentTextPlan();
         if (!hasSyncedLyrics() || lyrics == null || plan.primary() == LiveTextSource.ORIGINAL) {
             clearDerivedLyrics();
             return;
@@ -744,18 +790,19 @@ public final class PlayerLiveLyricsView extends View
         if (force || lyrics != derivedForLyrics) {
             clearDerivedLyrics();
         }
+        syncDerivedFromState();
         final boolean fetchTranslation = needTranslation && !requestedTranslation;
         final boolean fetchRomanization = needRomanization && !requestedRomanization;
         if (!fetchTranslation && !fetchRomanization) {
             return;
         }
-        final TrackInfo track = LyricsManager.getInstance().getCurrentTrack();
+        TrackInfo track = LyricsManager.getInstance().getCurrentTrack();
         if (track == null) {
             return;
         }
         derivedForLyrics = lyrics;
         final int generation = derivedGeneration;
-        final String source = lyrics.providerName() != null ? lyrics.providerName() : "";
+        String source = lyrics.providerName() != null ? lyrics.providerName() : "";
         if (fetchTranslation) {
             requestedTranslation = true;
             requestTranslation(track, lyrics, source, generation);
@@ -776,6 +823,10 @@ public final class PlayerLiveLyricsView extends View
                     }
                     if (!skipped && translatedLines != null && hasAnyNonEmptyLine(translatedLines)) {
                         applyDerivedResult(translatedLines, liveRomanizedLines);
+                        if (isShownInPanel(lyrics)) {
+                            LyricsManager.displayState().setTranslation(translatedLines, fromGoogle,
+                                    fromAI, aiModel, lyrics, LyricsRequests.translationLanguage());
+                        }
                     }
                 });
     }
@@ -790,6 +841,11 @@ public final class PlayerLiveLyricsView extends View
                     }
                     if (!skipped && hasAnyNonEmptyLyricsLine(romanizedLines)) {
                         applyDerivedResult(liveTranslatedLines, romanizedLines);
+                        if (isShownInPanel(lyrics)) {
+                            LyricsManager.displayState().setRomanization(romanizedLines, fromGoogle,
+                                    fromAI, aiModel, perWord, localDict, fromEmbedded,
+                                    LyricsRequests.romanizationLanguage());
+                        }
                     }
                 });
     }
@@ -868,7 +924,7 @@ public final class PlayerLiveLyricsView extends View
     }
 
     private int desiredHeightPx() {
-        final Paint.FontMetrics fm = textPaint.getFontMetrics();
+        Paint.FontMetrics fm = textPaint.getFontMetrics();
         final int lineHeight = Math.max(1, Math.round((float) Math.ceil(fm.descent - fm.ascent)));
         return topPaddingPx + lineHeight + bottomPaddingPx;
     }
@@ -946,9 +1002,41 @@ public final class PlayerLiveLyricsView extends View
             }
         }
 
+        updateArtistVisibility();
         updateFrameLoop();
         if (getVisibility() == View.VISIBLE) {
             invalidate();
+        }
+    }
+
+    /**
+     * Hides the artist row below the title while the strip is shown or about to be shown.
+     */
+    private void updateArtistVisibility() {
+        final boolean hide = Settings.LYRICS_PLAYER_LIVE_HIDE_ARTIST.get()
+                && isLiveLyricsEnabled()
+                && (shouldShow() || pendingTrackTransition
+                        || currentState == LyricsManager.State.LOADING);
+        if (!hide) {
+            restoreArtist();
+            return;
+        }
+        if (hiddenArtistRow != null || !(getParent() instanceof View container)) {
+            return;
+        }
+        View artist = container.findViewById(ARTIST_ID);
+        if (artist == null) {
+            return;
+        }
+        // The artist shares an unnamed row with the subtitle badges. Hide the whole row.
+        hiddenArtistRow = (View) artist.getParent();
+        hiddenArtistRow.setVisibility(View.GONE);
+    }
+
+    private void restoreArtist() {
+        if (hiddenArtistRow != null) {
+            hiddenArtistRow.setVisibility(View.VISIBLE);
+            hiddenArtistRow = null;
         }
     }
 
@@ -1056,7 +1144,7 @@ public final class PlayerLiveLyricsView extends View
 
         final long positionMs = getLiveClockPositionMs();
         final boolean gapDotsEnabled = Settings.LYRICS_GAP_DOTS.get();
-        final StateSnapshot snapshot = PlayerLiveLyricsSupport.resolveState(
+        StateSnapshot snapshot = PlayerLiveLyricsSupport.resolveState(
                 currentLyrics, gapDotsEnabled ? gapIntervals : null, positionMs, indexHint, gapDotsEnabled);
         if (!snapshot.visible()) {
             return;
@@ -1108,7 +1196,7 @@ public final class PlayerLiveLyricsView extends View
         final float inOffsetY = (1f - inProgress) * transitionSlidePx;
         drawOutgoingIfActive(canvas, inProgress, revealAlpha);
         final long elapsedSinceEnterMs = Math.max(0L, now - gapEnteredUptimeMs);
-        final DotPhase phase = PlayerLiveLyricsSupport.computeDotPhase(
+        DotPhase phase = PlayerLiveLyricsSupport.computeDotPhase(
                 positionMs,
                 snapshot.gapStartMs(),
                 snapshot.gapEndMs(),
@@ -1125,8 +1213,8 @@ public final class PlayerLiveLyricsView extends View
     }
 
     private String resolveGapLabel(StateSnapshot snapshot) {
-        final GapKind kind = snapshot.gapKind();
-        final String[] options;
+        GapKind kind = snapshot.gapKind();
+        String[] options;
         if (kind == GapKind.INTRO) {
             options = gapIntroOptions;
         } else if (kind == GapKind.INTERLUDE) {
@@ -1136,7 +1224,7 @@ public final class PlayerLiveLyricsView extends View
         } else {
             return "";
         }
-        final TrackInfo track = LyricsManager.getInstance().getCurrentTrack();
+        TrackInfo track = LyricsManager.getInstance().getCurrentTrack();
         final int seed = track != null
                 ? track.hashCode()
                 : (currentLyrics != null ? currentLyrics.lines().size() * 31 : 0);
@@ -1185,7 +1273,7 @@ public final class PlayerLiveLyricsView extends View
                         totalTextWidth, positionMs, lineIsRtl)
                 : (lineIsRtl ? 0f : totalTextWidth);
         if (hasWordSweep) {
-            final LyricsManager manager = LyricsManager.getInstance();
+            LyricsManager manager = LyricsManager.getInstance();
             final boolean playing = manager.isPlaying();
             final int seekGen = manager.getExplicitSeekGeneration();
             final boolean explicitSeek = lastSweepSeekGen != Integer.MIN_VALUE && seekGen != lastSweepSeekGen;
@@ -1224,24 +1312,24 @@ public final class PlayerLiveLyricsView extends View
     @Nullable
     private String resolveGapDirectionText(LyricsLine line, int index, LiveTextSource source) {
         if (source == LiveTextSource.TRANSLATED) {
-            final String trans = LyricsSpanBuilder.translationAt(line, index, liveTranslatedLines);
+            String trans = LyricsSpanBuilder.translationAt(line, index, liveTranslatedLines);
             return (trans != null && !trans.isEmpty()) ? trans : null;
         }
         if (source == LiveTextSource.ROMANIZED) {
-            final String roma = LyricsSpanBuilder.romanizationForOnlyMode(line, index, liveRomanizedLines);
+            String roma = LyricsSpanBuilder.romanizationForOnlyMode(line, index, liveRomanizedLines);
             return (roma != null && !roma.isEmpty()) ? roma : null;
         }
         return null;
     }
 
     private boolean isGapRightAligned(StateSnapshot snapshot) {
-        final Lyrics lyrics = currentLyrics;
+        Lyrics lyrics = currentLyrics;
         if (lyrics == null || lyrics.lines().isEmpty()) {
             return snapshot.gapRightAligned();
         }
         final int targetIdx = Math.max(0, Math.min(lyrics.lines().size() - 1, snapshot.lineIndex()));
-        final LyricsLine line = lyrics.lines().get(targetIdx);
-        final LiveTextPlan plan = currentTextPlan();
+        LyricsLine line = lyrics.lines().get(targetIdx);
+        LiveTextPlan plan = currentTextPlan();
         String dirText = resolveGapDirectionText(line, targetIdx, plan.primary());
         if (dirText == null && plan.fallback() != null) {
             dirText = resolveGapDirectionText(line, targetIdx, plan.fallback());
@@ -1271,8 +1359,8 @@ public final class PlayerLiveLyricsView extends View
             return;
         }
         final float maxTextW = Math.max(0f, viewportWidth - noteSizePx - noteTextGapPx);
-        final String trimmed = label == null ? "" : label;
-        final CharSequence drawnText = trimmed.isEmpty() || maxTextW <= 2f
+        String trimmed = label == null ? "" : label;
+        CharSequence drawnText = trimmed.isEmpty() || maxTextW <= 2f
                 ? ""
                 : TextUtils.ellipsize(trimmed, textPaint, maxTextW, TextUtils.TruncateAt.END);
         final float textW = drawnText.length() > 0
@@ -1300,7 +1388,7 @@ public final class PlayerLiveLyricsView extends View
 
     private void drawClippedLabel(Canvas canvas, int viewportWidth, int layerHeight,
                                   CharSequence text, float textX, float contentCenterY, int alpha) {
-        final Paint.FontMetrics fm = textPaint.getFontMetrics();
+        Paint.FontMetrics fm = textPaint.getFontMetrics();
         final float baselineY = contentCenterY - (fm.ascent + fm.descent) * 0.5f;
         textPaint.setShader(null);
         textPaint.clearShadowLayer();
@@ -1352,17 +1440,17 @@ public final class PlayerLiveLyricsView extends View
                                                          LiveTextSource source,
                                                          boolean wantWordSync) {
         if (source == LiveTextSource.TRANSLATED) {
-            final String trans = LyricsSpanBuilder.translationAt(line, lineIndex, liveTranslatedLines);
+            String trans = LyricsSpanBuilder.translationAt(line, lineIndex, liveTranslatedLines);
             return (trans != null && !trans.isEmpty())
                     ? new DerivedLineCandidate(trans, Collections.emptyList())
                     : null;
         }
         if (source == LiveTextSource.ROMANIZED) {
-            final List<WordTiming> origTimings = LyricsWordTimingCalc.computeWordTimings(lines, lineIndex, false);
-            final LyricsReadingCalc.Romanized romanized = LyricsReadingCalc.romanizedWithTimings(
+            List<WordTiming> origTimings = LyricsWordTimingCalc.computeWordTimings(lines, lineIndex, false);
+            LyricsReadingCalc.Romanized romanized = LyricsReadingCalc.romanizedWithTimings(
                     line, lineIndex, liveRomanizedLines, origTimings);
             if (romanized.text() != null && !romanized.text().isEmpty()) {
-                final List<WordTiming> romaTimings = (wantWordSync && romanized.spans() != null && !romanized.spans().isEmpty())
+                List<WordTiming> romaTimings = (wantWordSync && romanized.spans() != null && !romanized.spans().isEmpty())
                         ? romanized.spans()
                         : Collections.emptyList();
                 return new DerivedLineCandidate(romanized.text(), romaTimings);
@@ -1378,7 +1466,7 @@ public final class PlayerLiveLyricsView extends View
         cachedInGap = false;
         cachedGapNextStartMs = -1L;
 
-        final Lyrics lyrics = currentLyrics;
+        Lyrics lyrics = currentLyrics;
         if (lyrics == null || lineIndex < 0 || lineIndex >= lyrics.lines().size()) {
             setActiveForegroundRgb(defaultForegroundRgb);
             resetPreparedLine();
@@ -1386,20 +1474,20 @@ public final class PlayerLiveLyricsView extends View
         }
         setActiveForegroundRgb(activeForegroundRgb(lineIndex));
 
-        final List<LyricsLine> lines = lyrics.lines();
-        final LyricsLine line = lines.get(lineIndex);
+        List<LyricsLine> lines = lyrics.lines();
+        LyricsLine line = lines.get(lineIndex);
         activeLineStartMs = Math.max(0L, line.startTimeMs());
         activeLineEndMs = PlayerLiveLyricsSupport.resolveLineEndMs(lines, lineIndex);
 
-        final LiveTextPlan plan = currentTextPlan();
+        LiveTextPlan plan = currentTextPlan();
         final boolean wantWordSync = Settings.LYRICS_WORD_SYNC.get();
         DerivedLineCandidate candidate = resolveDerivedCandidate(lines, line, lineIndex, plan.primary(), wantWordSync);
         if (candidate == null && plan.fallback() != null) {
             candidate = resolveDerivedCandidate(lines, line, lineIndex, plan.fallback(), wantWordSync);
         }
 
-        final String baseRaw;
-        final List<WordTiming> timings;
+        String baseRaw;
+        List<WordTiming> timings;
         if (candidate != null) {
             baseRaw = candidate.text();
             timings = candidate.timings();
@@ -1410,14 +1498,14 @@ public final class PlayerLiveLyricsView extends View
                     : Collections.emptyList();
         }
 
-        final LyricsTextFormatter.Result formatted = LyricsPresentation.format(baseRaw);
+        LyricsTextFormatter.Result formatted = LyricsPresentation.format(baseRaw);
         renderedText = PlayerLiveLyricsSupport.toSingleLine(formatted.text());
         if (renderedText.isEmpty()) {
             resetPreparedLine();
             return;
         }
 
-        final StaticLayout layout = buildTightSingleLineLayout(renderedText);
+        StaticLayout layout = buildTightSingleLineLayout(renderedText);
         textLayout = layout;
         lineLeftPx = layout.getLineLeft(0);
         totalTextWidth = Math.max(0f, layout.getLineRight(0) - lineLeftPx);
@@ -1447,9 +1535,9 @@ public final class PlayerLiveLyricsView extends View
         }
 
         final int textLen = renderedText.length();
-        final List<WordTiming> mappedTimings = new ArrayList<>(timings.size());
+        List<WordTiming> mappedTimings = new ArrayList<>(timings.size());
         for (int i = 0; i < timings.size(); i++) {
-            final WordTiming w = timings.get(i);
+            WordTiming w = timings.get(i);
             final int startOff = Math.max(0, Math.min(textLen, formatted.offset(w.start())));
             final int endOff = Math.max(startOff, Math.min(textLen, formatted.offset(w.end())));
             if (endOff > startOff) {
@@ -1458,7 +1546,7 @@ public final class PlayerLiveLyricsView extends View
                         w.hasTrailingSpace(), w.ruby(), w.averaged(), w.wordGroup()));
             }
         }
-        final List<WordTiming> resolvedTimings = PlayerLiveLyricsSupport.fillUncoveredTextSpans(
+        List<WordTiming> resolvedTimings = PlayerLiveLyricsSupport.fillUncoveredTextSpans(
                 renderedText, mappedTimings);
         if (resolvedTimings.isEmpty()) {
             wordCount = 0;
@@ -1470,7 +1558,7 @@ public final class PlayerLiveLyricsView extends View
         ensureWordCapacity(wordCount);
 
         for (int i = 0; i < wordCount; i++) {
-            final WordTiming w = resolvedTimings.get(i);
+            WordTiming w = resolvedTimings.get(i);
             final int startOff = w.start();
             final int endOff = w.end();
             final float sx = layout.getPrimaryHorizontal(startOff) - lineLeftPx;
@@ -1489,7 +1577,7 @@ public final class PlayerLiveLyricsView extends View
             wordElevStartUptimeMs[i] = -1L;
             wordElevCurrent[i] = 0f;
 
-            final String wordText = startOff < endOff ? renderedText.substring(startOff, endOff) : "";
+            String wordText = startOff < endOff ? renderedText.substring(startOff, endOff) : "";
             wordLayouts[i] = buildWordLayout(wordText);
             populateHeavyWord(i, wordText, w);
         }
@@ -1717,7 +1805,7 @@ public final class PlayerLiveLyricsView extends View
             drawFetchingState(targetCanvas, viewportWidth, captureNow, alphaScale, offsetY);
         } else if (lastFrameKind == KIND_GAP) {
             final long captureElapsedMs = Math.max(0L, captureNow - gapEnteredUptimeMs);
-            final DotPhase phase = PlayerLiveLyricsSupport.computeDotPhase(
+            DotPhase phase = PlayerLiveLyricsSupport.computeDotPhase(
                     lastPositionMs,
                     lastGapStartMs,
                     lastGapEndMs,
@@ -1736,7 +1824,7 @@ public final class PlayerLiveLyricsView extends View
     private void drawTextLayer(Canvas canvas, int viewportWidth, float sweepX,
                                long positionMs, long now, float activeScrollX,
                                float alphaScale, float offsetY) {
-        final StaticLayout layout = textLayout;
+        StaticLayout layout = textLayout;
         if (layout == null) {
             return;
         }
@@ -1764,14 +1852,14 @@ public final class PlayerLiveLyricsView extends View
                 : canvas.save();
         canvas.clipRect(0, 0, viewportWidth, layerHeight);
 
-        final WordHighlightMode highlightMode = Settings.wordHighlightMode();
+        WordHighlightMode highlightMode = Settings.wordHighlightMode();
         final boolean smoothSweep = highlightMode == WordHighlightMode.SMOOTH;
         final boolean anyGlow = stepWordMotions(positionMs, now, smoothSweep);
 
         canvas.save();
         canvas.translate(baseX - activeScrollX, top);
 
-        final ClusterMaskCache cache = maskCache;
+        ClusterMaskCache cache = maskCache;
 
         final int sungColor = tintColor(SUNG_BASE_ALPHA);
         final int unsungColor = tintColor(UNSUNG_BASE_ALPHA);
@@ -1948,7 +2036,7 @@ public final class PlayerLiveLyricsView extends View
 
         for (int k = 0; k < wordCount; k++) {
             final int idx = visualOrder[k];
-            final StaticLayout wLayout = wordLayouts[idx];
+            StaticLayout wLayout = wordLayouts[idx];
             if (wLayout == null) {
                 continue;
             }
@@ -1959,7 +2047,7 @@ public final class PlayerLiveLyricsView extends View
             final float scale = cache.scaleOf(idx);
             final float wL = wordVisualL[idx];
             final float wR = wordVisualR[idx];
-            final WordPaintState state = notStartedYet
+            WordPaintState state = notStartedYet
                     ? WordPaintState.UNLIT
                     : PlayerLiveLyricsSupport.resolveWordPaintState(
                             mode, wordStartMs[idx], wordEndMs[idx], positionMs,
@@ -2040,9 +2128,9 @@ public final class PlayerLiveLyricsView extends View
             return;
         }
 
-        final float[] fractions = {phase.dot0Fraction(), phase.dot1Fraction(), phase.dot2Fraction()};
-        final float[] noteWidths = {gapSingleNoteWidthPx, gapNoteSizePx, gapSingleNoteWidthPx};
-        final Path[] notePaths = {gapSingleNotePath, gapDoubleNotePath, gapSingleNotePath};
+        float[] fractions = {phase.dot0Fraction(), phase.dot1Fraction(), phase.dot2Fraction()};
+        float[] noteWidths = {gapSingleNoteWidthPx, gapNoteSizePx, gapSingleNoteWidthPx};
+        Path[] notePaths = {gapSingleNotePath, gapDoubleNotePath, gapSingleNotePath};
         final float groupCenterX = notesStartX + totalNotesWidth * 0.5f;
 
         canvas.save();
@@ -2077,7 +2165,7 @@ public final class PlayerLiveLyricsView extends View
                     ? Math.max(0f, notesStartX - gapTextGapPx)
                     : Math.max(0f, viewportWidth - (notesStartX + totalNotesWidth + gapTextGapPx));
             if (maxTextW > 4f) {
-                final CharSequence drawnText = TextUtils.ellipsize(
+                CharSequence drawnText = TextUtils.ellipsize(
                         label, textPaint, maxTextW, TextUtils.TruncateAt.END);
                 if (drawnText.length() > 0) {
                     final float textX = rightAligned

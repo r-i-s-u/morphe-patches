@@ -14,11 +14,10 @@ package app.morphe.extension.youtube.patches.playback.speed;
 import static app.morphe.extension.shared.StringRef.str;
 
 import android.annotation.SuppressLint;
+import android.app.Dialog;
 import android.content.Context;
 import android.graphics.Canvas;
-import android.graphics.ColorFilter;
 import android.graphics.Paint;
-import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
@@ -36,7 +35,10 @@ import android.widget.LinearLayout;
 import android.widget.SeekBar;
 import android.widget.TextView;
 
+import androidx.annotation.Nullable;
+
 import java.lang.ref.WeakReference;
+import java.text.DecimalFormat;
 import java.util.Arrays;
 import java.util.Map;
 import java.util.Set;
@@ -53,9 +55,12 @@ import app.morphe.extension.shared.theme.ThemeUtils;
 import app.morphe.extension.shared.ui.CustomDialog;
 import app.morphe.extension.shared.ui.Dim;
 import app.morphe.extension.shared.ui.SheetBottomDialog;
+import app.morphe.extension.shared.ui.SinglePaintDrawable;
+import app.morphe.extension.shared.ui.SliderMoved;
 import app.morphe.extension.shared.ui.ViewAnimations;
 import app.morphe.extension.youtube.patches.VideoInformation;
 import app.morphe.extension.youtube.patches.components.PlaybackSpeedMenuFilter;
+import app.morphe.extension.youtube.patches.utils.FlyoutUtils;
 import app.morphe.extension.youtube.settings.Settings;
 import app.morphe.extension.youtube.shared.PipDismissHelper;
 
@@ -154,6 +159,12 @@ public class CustomPlaybackSpeedPatch {
      */
     private static volatile WeakReference<OldPlaybackSpeedMenu> oldPlaybackSpeedMenuRef = new WeakReference<>(null);
 
+    /**
+     * The speed the playback speed item of the player settings menu is updated with,
+     * or NaN if the item is not updated with a speed.
+     */
+    private static float playbackSpeedItemSpeed = Float.NaN;
+
     static {
         final float holdSpeed = Settings.SPEED_TAP_AND_HOLD.get();
         DISABLE_TAP_AND_HOLD_SPEED = (holdSpeed == 0);
@@ -194,6 +205,22 @@ public class CustomPlaybackSpeedPatch {
     public static boolean useNewFlyoutMenu(boolean useNewFlyout) {
         // If using old speed Turn off A/B flyout that breaks old playback speed menu.
         return useNewFlyout && !Settings.RESTORE_OLD_SPEED_MENU.get();
+    }
+
+    /**
+     * Injection point.
+     * The view of the old playback speed menu was created. The menu is a dialog at the bottom of the screen
+     * that cannot be dragged, unlike the other menus, so it can be dragged downward to dismiss it.
+     */
+    public static View onOldPlaybackSpeedMenuViewCreated(@Nullable Dialog dialog, @Nullable View view) {
+        if (dialog == null || view == null) return view;
+
+        try {
+            return SheetBottomDialog.addDragToDismiss(dialog, view);
+        } catch (Exception ex) {
+            Logger.printException(() -> "onOldPlaybackSpeedMenuViewCreated failure", ex);
+            return view;
+        }
     }
 
     /**
@@ -330,7 +357,7 @@ public class CustomPlaybackSpeedPatch {
      * Injection point.
      */
     public static void onFlyoutMenuCreate(RecyclerView recyclerView) {
-        recyclerView.getViewTreeObserver().addOnDrawListener(() -> {
+        FlyoutUtils.addListDrawListener(recyclerView, () -> {
             try {
                 if (PlaybackSpeedMenuFilter.isPlaybackRateSelectorMenuVisible) {
                     if (hideLithoMenuAndShowSpeedMenu(recyclerView, 5)) {
@@ -424,6 +451,33 @@ public class CustomPlaybackSpeedPatch {
     }
 
     /**
+     * Injection point. Called before the playback speed item of the player settings menu is updated.
+     *
+     * @param speed The speed the item looks up in the speeds of the old playback speed menu.
+     */
+    public static void setPlaybackSpeedItemSpeed(float speed) {
+        playbackSpeedItemSpeed = speed;
+    }
+
+    /**
+     * Injection point.
+     *
+     * @param text The text of the playback speed item of the player settings menu:
+     *             the label of the speed, or null if the speeds do not include it.
+     */
+    @Nullable
+    public static String getPlaybackSpeedItemText(@Nullable String text) {
+        final float speed = playbackSpeedItemSpeed;
+        playbackSpeedItemSpeed = Float.NaN;
+        if (text != null || Float.isNaN(speed)) {
+            return text;
+        }
+
+        // Same format as the labels of the speeds.
+        return new DecimalFormat("0.0#").format(speed);
+    }
+
+    /**
      * Displays a modern custom dialog for adjusting video playback speed.
      * <p>
      * This method creates a dialog with a slider, plus/minus buttons, and preset speed buttons
@@ -501,7 +555,7 @@ public class CustomPlaybackSpeedPatch {
             contentLayout.addView(speedPresetGrid);
 
             // ## Audio pitch UI: link toggle and pitch controls, hidden entirely when disabled.
-            final Consumer<Float> onPitchChanged;
+            Consumer<Float> onPitchChanged;
             if (Settings.ENABLE_PLAYBACK_AUDIO_PITCH.get()) {
                 // ## Link Button
                 LinearLayout linkLayout = new LinearLayout(context);
@@ -651,21 +705,12 @@ public class CustomPlaybackSpeedPatch {
         slider.setMax(valueToProgress(customPlaybackSpeedsMax));
         slider.setProgress(valueToProgress(value));
 
-        slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override
-            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
-                if (fromUser) {
-                    // Convert from progress value to speed or pitch.
-                    onUserValue.accept(round.apply(
-                            customPlaybackSpeedsMin + (progress / PROGRESS_BAR_VALUE_SCALE)));
-                }
+        slider.setOnSeekBarChangeListener((SliderMoved) (seekBar, progress, fromUser) -> {
+            if (fromUser) {
+                // Convert from progress value to speed or pitch.
+                onUserValue.accept(round.apply(
+                        customPlaybackSpeedsMin + (progress / PROGRESS_BAR_VALUE_SCALE)));
             }
-
-            @Override
-            public void onStartTrackingTouch(SeekBar seekBar) {}
-
-            @Override
-            public void onStopTrackingTouch(SeekBar seekBar) {}
         });
 
         return slider;
@@ -823,13 +868,11 @@ public class CustomPlaybackSpeedPatch {
 /**
  * Custom Drawable for rendering outlined plus and minus symbols on buttons.
  */
-class OutlineSymbolDrawable extends Drawable {
+class OutlineSymbolDrawable extends SinglePaintDrawable {
     private final boolean isPlus; // Determines if the symbol is a plus or minus.
-    private final Paint paint;
 
     OutlineSymbolDrawable(boolean isPlus) {
         this.isPlus = isPlus;
-        paint = new Paint(Paint.ANTI_ALIAS_FLAG); // Enable antialiasing for smooth rendering.
         paint.setColor(ThemeUtils.getAppForegroundColor());
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeCap(Paint.Cap.ROUND);
@@ -851,21 +894,5 @@ class OutlineSymbolDrawable extends Drawable {
             // Draw vertical line for plus symbol.
             canvas.drawLine(centerX, centerY - size, centerX, centerY + size, paint);
         }
-    }
-
-    @Override
-    public void setAlpha(int alpha) {
-        paint.setAlpha(alpha);
-    }
-
-    @Override
-    public void setColorFilter(ColorFilter colorFilter) {
-        paint.setColorFilter(colorFilter);
-    }
-
-    @Deprecated
-    @Override
-    public int getOpacity() {
-        return PixelFormat.TRANSLUCENT;
     }
 }

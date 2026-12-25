@@ -59,7 +59,8 @@ internal fun resourceBytesFingerprint(elementProtoParser: MethodReference) = Fin
 )
 
 /**
- * Checks if an element is rendered with RenderNext, from the bytes of the element.
+ * Reads the bytes of an element of a list, such as the feed, and returns if RenderNext draws the element
+ * instead of Litho. An element without bytes is drawn with Litho.
  */
 internal object RenderNextEnablementCheckFingerprint : Fingerprint(
     accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.STATIC),
@@ -89,4 +90,19 @@ internal object ElementConverterFingerprint : Fingerprint(
 internal object EntityMutationPayloadFingerprint : Fingerprint(
     returnType = "[B",
     strings = listOf("There can be only one field in EntityMutationPayload")
+)
+
+/**
+ * Encodes a parsed message, such as an element, as bytes.
+ */
+internal object ParsedMessageEncodeFingerprint : Fingerprint(
+    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
+    returnType = "[B",
+    parameters = listOf(),
+    filters = listOf(
+        methodCall(
+            opcode = Opcode.INVOKE_VIRTUAL,
+            smali = "Lcom/google/android/libraries/elements/adl/UpbMessage;->jniEncode(JJ)[B"
+        )
+    )
 )

@@ -13,6 +13,9 @@
 
 package app.morphe.patches.youtube.interaction.downloads
 
+import app.morphe.patcher.Fingerprint
+import app.morphe.patcher.InstructionFilter
+import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
 import app.morphe.patcher.patch.PatchException
@@ -25,6 +28,7 @@ import app.morphe.patcher.util.cloneMutable
 import app.morphe.patcher.util.cloneParameters
 import app.morphe.patcher.util.getReference
 import app.morphe.patcher.util.numberOfParameterRegistersLogical
+import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
 import app.morphe.patcher.util.registersUsed
 import app.morphe.patches.shared.misc.downloads.EXTENSION_FORMAT_STREAM_INTERFACE
 import app.morphe.patches.shared.misc.downloads.EXTENSION_STREAMING_DATA_INTERFACE
@@ -32,19 +36,22 @@ import app.morphe.patches.shared.misc.downloads.OfflineSettingsConstructorFinger
 import app.morphe.patches.shared.misc.downloads.exportDownloadFolderPreference
 import app.morphe.patches.shared.misc.downloads.formatStreamInterfacePatch
 import app.morphe.patches.shared.misc.downloads.hookDownloadQualities
-import app.morphe.patches.shared.misc.fix.proto.GET_GENERATED_REGISTRY
 import app.morphe.patches.shared.misc.fix.proto.fixProtoLibraryPatch
-import app.morphe.patches.shared.misc.fix.proto.parseByteArrayWithRegistryMethodRef
+import app.morphe.patches.shared.misc.fix.proto.parseProtoWithRegistry
 import app.morphe.patches.shared.misc.fix.proto.protoDefaultInstance
 import app.morphe.patches.shared.misc.proto.hookElement
 import app.morphe.patches.shared.misc.settings.preference.ListPreference
 import app.morphe.patches.shared.misc.settings.preference.NonInteractivePreference
+import app.morphe.patches.shared.misc.settings.preference.PreferenceCategory
+import app.morphe.patches.shared.misc.settings.preference.PreferenceScreenPreference.Sorting
 import app.morphe.patches.shared.misc.settings.preference.SwitchPreference
 import app.morphe.patches.shared.misc.settings.preference.TextPreference
 import app.morphe.patches.youtube.layout.flyout.flyoutPatch
 import app.morphe.patches.youtube.layout.player.icons.copyPlayerIconStyles
 import app.morphe.patches.youtube.misc.auth.authHookPatch
 import app.morphe.patches.youtube.misc.commandrouter.commandRouterHookPatch
+import app.morphe.patches.youtube.misc.navigation.addBrowseIdHook
+import app.morphe.patches.youtube.misc.navigation.browseIdHookPatch
 import app.morphe.patches.youtube.misc.playercontrols.addPlayerTopButton
 import app.morphe.patches.youtube.misc.playercontrols.playerTopButtonsPatch
 import app.morphe.patches.youtube.misc.playservice.versionCheckPatch
@@ -59,6 +66,7 @@ import app.morphe.util.copyResources
 import app.morphe.util.findInstructionIndicesReversedOrThrow
 import app.morphe.util.setExtensionIsPatchIncluded
 import com.android.tools.smali.dexlib2.AccessFlags
+import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
@@ -74,8 +82,6 @@ private val downloadsResourcePatch = patch {
     execute {
         PreferenceScreen.DOWNLOADS.addPreferences(
             ListPreference("morphe_download_mode"),
-            SwitchPreference("morphe_shorts_download_flyout_button", summary = true),
-            SwitchPreference("morphe_feed_download_flyout_button", summary = true),
             SwitchPreference("morphe_download_force_4k", summary = true),
             ListPreference(
                 "morphe_download_audio_language",
@@ -88,13 +94,22 @@ private val downloadsResourcePatch = patch {
                 tag = "app.morphe.extension.youtube.settings.preference.DownloadQualityAboutPreference"
             ),
             exportDownloadFolderPreference(),
-            SwitchPreference("morphe_external_downloader_overlay_button", summary = true),
             TextPreference(
                 "morphe_external_downloader_name",
                 tag = "app.morphe.extension.shared.settings.preference.ExternalDownloaderPreference",
             ),
             SwitchPreference("morphe_external_downloader_quick_menu", summary = true),
-            SwitchPreference("morphe_external_downloader_mark_watched", summary = true)
+            SwitchPreference("morphe_external_downloader_mark_watched", summary = true),
+            PreferenceCategory(
+                key = "morphe_external_downloader_buttons_category",
+                titleKey = "morphe_buttons_category_title",
+                sorting = Sorting.UNSORTED,
+                preferences = setOf(
+                    SwitchPreference("morphe_external_downloader_overlay_button", summary = true),
+                    SwitchPreference("morphe_feed_download_flyout_button", summary = true),
+                    SwitchPreference("morphe_shorts_download_flyout_button", summary = true)
+                )
+            )
         )
 
         // The thin and bold icons are in the app.
@@ -119,6 +134,9 @@ internal const val EXTENSION_IN_APP_DOWNLOADS_CLASS = "Lapp/morphe/extension/you
 
 private const val EXTENSION_STREAM_SELECTOR_INTERFACE =
     $$"Lapp/morphe/extension/youtube/patches/InAppDownloadsPatch$DownloadStreamSelector;"
+
+private const val EXTENSION_PLAYLISTS_CHECK_INTERFACE =
+    $$"Lapp/morphe/extension/youtube/patches/InAppDownloadsPatch$PlaylistsCheck;"
 
 private const val EXTENSION_SPOOF_CLASS = "Lapp/morphe/extension/shared/spoof/SpoofVideoStreamsPatch;"
 
@@ -146,6 +164,7 @@ val downloadsPatch = patch(
         elementProtoParserHookPatch,
         flyoutPatch,
         commandRouterHookPatch,
+        browseIdHookPatch,
         versionCheckPatch
     )
 
@@ -185,6 +204,117 @@ val downloadsPatch = patch(
             """
         )
 
+        // Unlock the qualities of the playlist, so the quality picker offers the same qualities as a video download.
+        SaveOfflinePlaylistCallFingerprint.instructionMatches.first().getMethodCalled().unlockOfflineabilityParameter()
+
+        // Saving a playlist that is already saved does nothing, so videos added to the playlist since were not saved.
+        AddOfflinePlaylistActionFingerprint.let {
+            val refreshMethod = RefreshOfflinePlaylistsFingerprint.originalMethod
+            val controllerType = refreshMethod.definingClass
+            fun field(type: String) = it.classDef.instanceFields.single { field -> field.type == type }
+
+            val helperMethod = it.classDef.addMethod(
+                name = "patch_refreshSavedPlaylist",
+                accessFlags = listOf(AccessFlags.PRIVATE, AccessFlags.FINAL),
+                parameters = listOf("Ljava/lang/Object;"),
+                returnType = "Ljava/lang/Object;",
+                smali = """
+                    iget-object v2, p0, ${field("Ljava/lang/String;")}
+                    invoke-static { v2 }, $EXTENSION_IN_APP_DOWNLOADS_CLASS->refreshSavedPlaylist(Ljava/lang/String;)Z
+                    move-result v0
+                    if-eqz v0, :original
+
+                    # 2 saves all videos that are not saved. With the default, no video is saved
+                    # if a sync already added one to the saved playlist without saving it.
+                    const/4 v0, 0x2
+                    invoke-static { v0 }, Ljava/lang/Integer;->valueOf(I)Ljava/lang/Integer;
+                    move-result-object v0
+                    invoke-static { v2, v0 }, Ljava/util/Collections;->singletonMap(Ljava/lang/Object;Ljava/lang/Object;)Ljava/util/Map;
+                    move-result-object v4
+                    invoke-static { }, Ljava/util/Collections;->emptyMap()Ljava/util/Map;
+                    move-result-object v3
+                    invoke-static { v2 }, Ljava/util/Collections;->singletonList(Ljava/lang/Object;)Ljava/util/List;
+                    move-result-object v2
+                    iget-object v0, p0, ${field(controllerType)}
+                    iget-object v1, p0, ${field(refreshMethod.parameterTypes.first().toString())}
+                    const/4 v5, 0x1
+                    const/4 v6, 0x1
+                    invoke-virtual/range { v0 .. v6 }, $refreshMethod
+                    move-result-object v0
+                    # The result of the only playlist, with the downloads the app starts.
+                    const/4 v1, 0x0
+                    invoke-interface { v0, v1 }, Ljava/util/List;->get(I)Ljava/lang/Object;
+                    move-result-object p1
+
+                    :original
+                    return-object p1
+                """
+            )
+
+            it.method.apply {
+                val returnIndex = it.instructionMatches[3].index
+                val resultRegister = getInstruction<OneRegisterInstruction>(returnIndex).registerA
+                // The method returns, so the other registers are not used anymore.
+                val freeRegister = if (resultRegister == 0) 1 else 0
+
+                addInstructions(
+                    returnIndex,
+                    """
+                        move-object/from16 v$freeRegister, p0
+                        invoke-direct { v$freeRegister, v$resultRegister }, $helperMethod
+                        move-result-object v$resultRegister
+                    """
+                )
+            }
+        }
+
+        // Without this, a sync can add a video to a saved playlist without saving it. The video then waits
+        // to be downloaded forever, and so do all videos that are added to the playlist after it.
+        listOf(
+            SyncOfflinePlaylistsFingerprint,
+            SyncOfflinePlaylistsRunnableFingerprint
+        ).forEach {
+            it.method.apply {
+                val playlistRegister = it.instructionMatches.first()
+                    .getInstruction<FiveRegisterInstruction>().registerD
+                val castMatch = it.instructionMatches[2]
+                val modeRegister = castMatch.getInstruction<OneRegisterInstruction>().registerA
+
+                addInstructions(
+                    castMatch.index + 1,
+                    """
+                        invoke-static { v$playlistRegister, v$modeRegister }, $EXTENSION_IN_APP_DOWNLOADS_CLASS->getPlaylistSyncMode(Ljava/lang/Object;Ljava/lang/Integer;)Ljava/lang/Integer;
+                        move-result-object v$modeRegister
+                    """
+                )
+            }
+        }
+
+        // The app only looks for videos that were added to saved playlists outside the app after an interval
+        // of the server, which can be hours. Also look for them when the app or a playlist page is opened.
+        CheckOfflinePlaylistsNowFingerprint.matchAll().forEach {
+            it.classDef.addPatchInterface(
+                EXTENSION_PLAYLISTS_CHECK_INTERFACE,
+                "patch_checkPlaylistsNow",
+                it.method
+            )
+        }
+        ScheduleOfflinePlaylistsCheckFingerprint.matchAll().forEach {
+            it.method.addInstruction(
+                0,
+                "invoke-static/range { p0 .. p1 }, " +
+                        "$EXTENSION_IN_APP_DOWNLOADS_CLASS->setPlaylistsCheck(Ljava/lang/Object;Ljava/lang/String;)V"
+            )
+        }
+        SyncOfflinePlaylistsCheckFingerprint.method.addInstructions(
+            0,
+            """
+                invoke-static/range { p3 .. p3 }, $EXTENSION_IN_APP_DOWNLOADS_CLASS->syncAllPlaylists(Z)Z
+                move-result p3
+            """
+        )
+        addBrowseIdHook("$EXTENSION_IN_APP_DOWNLOADS_CLASS->onBrowsePageShown(Ljava/lang/String;)V")
+
         // Add the Download button to the playlist page headers, which only Premium accounts get.
         hookElement("$EXTENSION_IN_APP_DOWNLOADS_CLASS->addPlaylistDownloadButton")
 
@@ -202,11 +332,7 @@ val downloadsPatch = patch(
                     if-eqz v0, :keep_command
 
                     # The endpoint is an extension, which is lost if parsed without the registry.
-                    sget-object v1, ${protoDefaultInstance(commandType)}
-                    invoke-static { }, $GET_GENERATED_REGISTRY
-                    move-result-object v2
-                    invoke-static { v1, v0, v2 }, ${parseByteArrayWithRegistryMethodRef.get()!!}
-                    move-result-object v0
+                    ${parseProtoWithRegistry(commandType, "v0", "v1", "v2")}
                     check-cast v0, $commandType
                     move-object/from16 p1, v0
                     :keep_command
@@ -216,28 +342,7 @@ val downloadsPatch = patch(
         }
 
         // Unlock the qualities of the video, and save the video instead of showing the Premium upsell.
-        SaveOfflineVideoCallFingerprint.instructionMatches.first().getMethodCalled().apply {
-            val offlineabilityType = parameterTypes[1].toString()
-
-            addInstructions(
-                0,
-                """
-                    invoke-static { p2 }, $EXTENSION_IN_APP_DOWNLOADS_CLASS->unlockOfflineability(Ljava/lang/Object;)[B
-                    move-result-object v0
-                    if-eqz v0, :keep_offlineability
-
-                    sget-object v1, ${protoDefaultInstance(offlineabilityType)}
-                    invoke-static { }, $GET_GENERATED_REGISTRY
-                    move-result-object v2
-                    invoke-static { v1, v0, v2 }, ${parseByteArrayWithRegistryMethodRef.get()!!}
-                    move-result-object v0
-                    check-cast v0, $offlineabilityType
-                    move-object/from16 p2, v0
-                    :keep_offlineability
-                    nop
-                """
-            )
-        }
+        SaveOfflineVideoCallFingerprint.instructionMatches.first().getMethodCalled().unlockOfflineabilityParameter()
 
         // Save the video instead of showing the Premium upsell of the offline upsell endpoint.
         OfflineUpsellResponseFingerprint.let {
@@ -253,11 +358,7 @@ val downloadsPatch = patch(
                     if-eqz v0, :keep_upsell_response
 
                     # The endpoint of the command is an extension, which is lost if parsed without the registry.
-                    sget-object v1, ${protoDefaultInstance(responseType)}
-                    invoke-static { }, $GET_GENERATED_REGISTRY
-                    move-result-object v2
-                    invoke-static { v1, v0, v2 }, ${parseByteArrayWithRegistryMethodRef.get()!!}
-                    move-result-object v0
+                    ${parseProtoWithRegistry(responseType, "v0", "v1", "v2")}
                     move-object/from16 p1, v0
                     :keep_upsell_response
                     nop
@@ -266,71 +367,11 @@ val downloadsPatch = patch(
         }
 
         // Save the video with streams of another client, if the server declines to save the video.
-        OfflinePlayerResponseFingerprint.let {
-            val playerResponseModelType = it.method.returnType
-
-            val fromBytesFingerprint = playerResponseModelFromBytesFingerprint(playerResponseModelType)
-            val fromBytesMethod = fromBytesFingerprint.method
-            val playerResponseType = fromBytesFingerprint.instructionMatches.last()
-                .instruction.getReference<TypeReference>()!!.type
-            val playerResponseGetter = playerResponseGetterFingerprint(
-                fromBytesMethod.definingClass,
-                playerResponseType
-            ).method
-
-            val helperMethod = it.classDef.addMethod(
-                name = "patch_replaceDeclinedOfflinePlayerResponse",
-                accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.STATIC),
-                returnType = playerResponseModelType,
-                parameters = listOf(playerResponseModelType),
-                smali = """
-                    if-eqz p0, :keep_player_response
-                    invoke-interface { p0 }, $playerResponseModelType->${playerResponseGetter.name}()$playerResponseType
-                    move-result-object v0
-                    # The storyboards are the seekbar thumbnails of the saved video.
-                    const/4 v1, 0x1
-                    invoke-static { v0, v1 }, $EXTENSION_IN_APP_DOWNLOADS_CLASS->replaceDeclinedOfflinePlayerResponse(Ljava/lang/Object;Z)[B
-                    move-result-object v0
-                    if-eqz v0, :keep_player_response
-
-                    # The playback stream override would replace the streams that can be saved.
-                    const/4 v1, 0x1
-                    invoke-static { v1 }, $EXTENSION_SPOOF_CLASS->setKeepStreamsOnThread(Z)V
-
-                    # The response time, used for the expiration of the stream urls.
-                    invoke-static { }, Ljava/lang/System;->currentTimeMillis()J
-                    move-result-wide v1
-                    invoke-static { v0, v1, v2 }, $fromBytesMethod
-                    move-result-object v0
-
-                    invoke-static { v0 }, $EXTENSION_IN_APP_DOWNLOADS_CLASS->onOfflinePlayerResponseReplaced(Ljava/lang/Object;)V
-                    if-eqz v0, :keep_player_response
-                    return-object v0
-
-                    :keep_player_response
-                    return-object p0
-                """
-            )
-
-            // Replace the player response after it is fetched, before it is cached and returned.
-            it.method.apply {
-                findInstructionIndicesReversedOrThrow(
-                    offlinePlayerResponseFetchCall(playerResponseModelType)
-                ).forEach { index ->
-                    val moveResultIndex = index + 1
-                    val playerResponseModelRegister =
-                        getInstruction<OneRegisterInstruction>(moveResultIndex).registerA
-
-                    addInstructions(
-                        moveResultIndex + 1,
-                        """
-                            invoke-static { v$playerResponseModelRegister }, $helperMethod
-                            move-result-object v$playerResponseModelRegister
-                        """
-                    )
-                }
-            }
-        }
+        OfflinePlayerResponseFingerprint.replaceDeclinedOfflinePlayerResponse(
+            EXTENSION_IN_APP_DOWNLOADS_CLASS,
+            saveStoryboards = true,
+            offlinePlayerResponseFetchCall(OfflinePlayerResponseFingerprint.method.returnType)
+        )
 
         // Start saved videos played from Downloads at the position saved in Downloads.
         hookOfflineDownloadResume()
@@ -347,11 +388,7 @@ val downloadsPatch = patch(
                         move-result-object t0
                         if-eqz t0, :keep_offline_state
 
-                        sget-object t1, ${protoDefaultInstance(offlineStateType)}
-                        invoke-static { }, $GET_GENERATED_REGISTRY
-                        move-result-object t2
-                        invoke-static { t1, t0, t2 }, ${parseByteArrayWithRegistryMethodRef.get()!!}
-                        move-result-object t0
+                        ${parseProtoWithRegistry(offlineStateType, "t0", "t1", "t2")}
                         check-cast t0, $offlineStateType
                         move-object/from16 p4, t0
                         :keep_offline_state
@@ -540,5 +577,104 @@ val downloadsPatch = patch(
         )
 
         // endregion
+    }
+}
+
+/**
+ * Unlocks the qualities of the offlineability renderer of this method, which saves a video or a playlist
+ * and shows its quality picker. The renderer is the second parameter, after the video or playlist ID.
+ * The method is changed instead of one call of it, as not every download goes through the same call:
+ * the endpoint of a video has one call for a video ID and one for an entity key, and the Download button
+ * Premium accounts get for a playlist does not use the endpoint.
+ */
+private fun MutableMethod.unlockOfflineabilityParameter() {
+    val offlineabilityType = parameterTypes[1].toString()
+
+    addInstructions(
+        0,
+        """
+            invoke-static { p2 }, $EXTENSION_IN_APP_DOWNLOADS_CLASS->unlockOfflineability(Ljava/lang/Object;)[B
+            move-result-object v0
+            if-eqz v0, :keep_offlineability
+
+            ${parseProtoWithRegistry(offlineabilityType, "v0", "v1", "v2")}
+            check-cast v0, $offlineabilityType
+            move-object/from16 p2, v0
+            :keep_offlineability
+            nop
+        """
+    )
+}
+
+/**
+ * Replaces the player response that the server declined to save with the response of another client,
+ * after every [fetchCall] of the player response in the method of this fingerprint.
+ *
+ * @param saveStoryboards If the storyboards (the seekbar thumbnails) are saved with the video.
+ */
+internal fun Fingerprint.replaceDeclinedOfflinePlayerResponse(
+    extensionClass: String,
+    saveStoryboards: Boolean,
+    fetchCall: InstructionFilter
+) {
+    val playerResponseModelType = method.returnType
+
+    val fromBytesFingerprint = playerResponseModelFromBytesFingerprint(playerResponseModelType)
+    val fromBytesMethod = fromBytesFingerprint.method
+    val playerResponseType = fromBytesFingerprint.instructionMatches.last()
+        .instruction.getReference<TypeReference>()!!.type
+    val playerResponseGetter = playerResponseGetterFingerprint(
+        fromBytesMethod.definingClass,
+        playerResponseType
+    ).method
+
+    val helperMethod = classDef.addMethod(
+        name = "patch_replaceDeclinedOfflinePlayerResponse",
+        accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.STATIC),
+        returnType = playerResponseModelType,
+        parameters = listOf(playerResponseModelType),
+        smali = """
+            if-eqz p0, :keep_player_response
+            invoke-interface { p0 }, $playerResponseModelType->${playerResponseGetter.name}()$playerResponseType
+            move-result-object v0
+            const/4 v1, ${if (saveStoryboards) "0x1" else "0x0"}
+            invoke-static { v0, v1 }, $extensionClass->replaceDeclinedOfflinePlayerResponse(Ljava/lang/Object;Z)[B
+            move-result-object v0
+            if-eqz v0, :keep_player_response
+
+            # The playback stream override would replace the streams that can be saved.
+            const/4 v1, 0x1
+            invoke-static { v1 }, $EXTENSION_SPOOF_CLASS->setKeepStreamsOnThread(Z)V
+
+            # The response time, used for the expiration of the stream urls.
+            invoke-static { }, Ljava/lang/System;->currentTimeMillis()J
+            move-result-wide v1
+            invoke-static { v0, v1, v2 }, $fromBytesMethod
+            move-result-object v0
+
+            invoke-static { v0 }, $extensionClass->onOfflinePlayerResponseReplaced(Ljava/lang/Object;)V
+            if-eqz v0, :keep_player_response
+            return-object v0
+
+            :keep_player_response
+            return-object p0
+        """
+    )
+
+    // Replace the player response after it is fetched, before it is cached and returned.
+    method.apply {
+        findInstructionIndicesReversedOrThrow(fetchCall).forEach { index ->
+            val moveResultIndex = index + 1
+            val playerResponseModelRegister =
+                getInstruction<OneRegisterInstruction>(moveResultIndex).registerA
+
+            addInstructions(
+                moveResultIndex + 1,
+                """
+                    invoke-static { v$playerResponseModelRegister }, $helperMethod
+                    move-result-object v$playerResponseModelRegister
+                """
+            )
+        }
     }
 }

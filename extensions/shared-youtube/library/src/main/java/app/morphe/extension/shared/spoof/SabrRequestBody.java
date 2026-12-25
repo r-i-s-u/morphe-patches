@@ -1,6 +1,7 @@
 /*
  * Copyright 2026 Morphe.
  * https://github.com/MorpheApp/morphe-patches/pull/4316
+ * https://github.com/MorpheApp/morphe-patches/pull/6439
  *
  * See the included NOTICE file for GPLv3 Section 7 terms that apply to this code.
  */
@@ -16,6 +17,8 @@ import com.google.protobuf.WireFormat;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.Locale;
+
+import app.morphe.extension.shared.utils.HashUtils;
 
 /**
  * The body of a SABR media request (VideoPlaybackAbrRequest), which the app makes for itself
@@ -51,7 +54,7 @@ public final class SabrRequestBody {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         CodedOutputStream output = CodedOutputStream.newInstance(bytes);
         output.writeInt32(CLIENT_INFO_CLIENT_NAME_FIELD, client.id);
-        output.writeString(CLIENT_INFO_CLIENT_VERSION_FIELD, client.clientVersion);
+        output.writeString(CLIENT_INFO_CLIENT_VERSION_FIELD, client.getClientVersion());
         String language = locale.getLanguage();
         if (!language.isEmpty()) {
             output.writeString(CLIENT_INFO_HL_FIELD, language);
@@ -176,7 +179,7 @@ public final class SabrRequestBody {
      */
     static String describeFields(byte[] body) {
         StringBuilder builder = new StringBuilder("body bytes: ").append(body.length)
-                .append(", start: ").append(toHex(body, 0, 16))
+                .append(", start: ").append(HashUtils.toHex(body, 0, Math.min(body.length, 16)))
                 .append(", fields:");
         appendFields(builder, body, true);
         return builder.toString();
@@ -215,28 +218,7 @@ public final class SabrRequestBody {
         } catch (IOException ex) {
             builder.append(" unreadable at offset ").append(start)
                     .append(" (").append(ex.getMessage()).append("), bytes there: ")
-                    .append(toHex(message, start, 8));
+                    .append(HashUtils.toHex(message, start, Math.min(message.length, start + 8)));
         }
-    }
-
-    private static String toHex(byte[] bytes, int offset, int maxLength) {
-        StringBuilder builder = new StringBuilder();
-        final int end = Math.min(bytes.length, offset + maxLength);
-        for (int i = offset; i < end; i++) {
-            builder.append(String.format(Locale.US, "%02x", bytes[i] & 0xFF));
-        }
-        return builder.toString();
-    }
-
-    @Nullable
-    static byte[] readMessageField(byte[] message, int field) throws IOException {
-        CodedInputStream input = CodedInputStream.newInstance(message);
-        for (int tag; (tag = input.readTag()) != 0; ) {
-            if (isMessageField(tag, field)) {
-                return input.readByteArray();
-            }
-            input.skipField(tag);
-        }
-        return null;
     }
 }

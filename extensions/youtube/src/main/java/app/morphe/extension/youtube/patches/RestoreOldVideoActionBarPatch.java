@@ -12,12 +12,18 @@
 package app.morphe.extension.youtube.patches;
 
 import android.net.Uri;
+import android.text.Spannable;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.TextUtils;
 import android.util.Base64;
 
 import androidx.annotation.Nullable;
 
+import com.google.protobuf.CodedInputStream;
 import com.google.protobuf.InvalidProtocolBufferException;
 import com.google.protobuf.MessageLite;
+import com.google.protobuf.WireFormat;
 
 import java.io.IOException;
 import java.util.HashMap;
@@ -30,6 +36,7 @@ import app.morphe.extension.shared.Logger;
 import app.morphe.extension.shared.ResourceType;
 import app.morphe.extension.shared.ResourceUtils;
 import app.morphe.extension.shared.Utils;
+import app.morphe.extension.shared.patches.components.ContextInterface;
 import app.morphe.extension.youtube.innertube.FeedCardLayoutOuterClass.AddToPlaylistButtonViewModel;
 import app.morphe.extension.youtube.innertube.FeedCardLayoutOuterClass.ButtonViewModel;
 import app.morphe.extension.youtube.innertube.FeedCardLayoutOuterClass.ButtonViewModelHolder;
@@ -39,7 +46,11 @@ import app.morphe.extension.youtube.innertube.FeedCardLayoutOuterClass.CompactCh
 import app.morphe.extension.youtube.innertube.FeedCardLayoutOuterClass.ComponentType;
 import app.morphe.extension.youtube.innertube.FeedCardLayoutOuterClass.DislikeButtonViewModel;
 import app.morphe.extension.youtube.innertube.FeedCardLayoutOuterClass.Element;
+import app.morphe.extension.youtube.innertube.FeedCardLayoutOuterClass.ElementContainer;
+import app.morphe.extension.youtube.innertube.FeedCardLayoutOuterClass.ElementLayoutLength;
 import app.morphe.extension.youtube.innertube.FeedCardLayoutOuterClass.ElementModel;
+import app.morphe.extension.youtube.innertube.FeedCardLayoutOuterClass.ElementProperties;
+import app.morphe.extension.youtube.innertube.FeedCardLayoutOuterClass.ElementType;
 import app.morphe.extension.youtube.innertube.FeedCardLayoutOuterClass.EnvironmentSubscriptionConfig;
 import app.morphe.extension.youtube.innertube.FeedCardLayoutOuterClass.LikeButtonViewModel;
 import app.morphe.extension.youtube.innertube.FeedCardLayoutOuterClass.LikeStatusEntityKey;
@@ -61,8 +72,11 @@ import app.morphe.extension.youtube.innertube.NextResponseOuterClass.NewElement;
 import app.morphe.extension.youtube.innertube.NextResponseOuterClass.SecondaryContents;
 import app.morphe.extension.youtube.innertube.NextResponseOuterClass.SlimVideoMetadataSectionRenderer;
 import app.morphe.extension.youtube.innertube.NextResponseOuterClass.TertiaryContents;
+import app.morphe.extension.youtube.patches.utils.ElementTemplate;
+import app.morphe.extension.youtube.patches.utils.Elements;
 import app.morphe.extension.youtube.patches.utils.FeedVideoCardsPatch;
 import app.morphe.extension.youtube.patches.utils.ProtoNode;
+import app.morphe.extension.youtube.patches.utils.VideoActionBarItems;
 import app.morphe.extension.youtube.patches.utils.requests.ConfigRequest;
 import app.morphe.extension.youtube.settings.Settings;
 
@@ -166,7 +180,52 @@ public class RestoreOldVideoActionBarPatch {
      */
     private static final int TITLE_STYLE_FIELD = 22;
     private static final long TITLE_STYLE_MULTIPLE_LINES = 5;
-    private static final int LAYOUT_STYLE_CLASSIC = 4;
+    /**
+     * Context of the title element, relative to {@link #VIDEO_METADATA_MODEL_PATH}.
+     */
+    private static final int ELEMENT_CONTEXT_FIELD = 4;
+    /**
+     * Template of the title of the description panel, which has its own model and does not include the video.
+     */
+    private static final String DESCRIPTION_TITLE_TEMPLATE = "video_title_header.e";
+    /**
+     * Field path of the title model of the description panel: element, element type, component type, model, title model.
+     */
+    private static final int[] DESCRIPTION_TITLE_MODEL_PATH = {1, 168777401, 5, 413471385};
+    /**
+     * Context of the title element, relative to {@link #DESCRIPTION_TITLE_MODEL_PATH}.
+     */
+    private static final int DESCRIPTION_TITLE_CONTEXT_FIELD = 3;
+    /**
+     * Theme in the context of an element, which has the fonts of the text styles.
+     */
+    private static final int CONTEXT_THEME_FIELD = 470784583;
+    /**
+     * Experiment in the context of an element that shows the title with the font of its theme.
+     */
+    private static final int[] CONTEXT_EXPERIMENTS_PATH = {1022, 4};
+    private static final int THEME_FONT_EXPERIMENT_FIELD = 515752;
+    /**
+     * Bytes of the enabled {@link #THEME_FONT_EXPERIMENT_FIELD} in the text of an element: the tag and the value.
+     */
+    private static final String THEME_FONT_EXPERIMENT_BYTES = "\u00C0\u00EA\u00FB\u0001\u0001";
+    private static final int[] THEME_SUBSCRIPTION_PATH = {1, 168777401, 6, 386334485, 1, 1};
+    private static final int THEME_KEY_FIELD = 1;
+    private static final String THEME_KEY_PREFIX = "theme|";
+    /**
+     * Minimum time between the reads of the theme of the app, after it is found.
+     */
+    private static final long APP_THEME_CHECK_INTERVAL_MILLISECONDS = 60_000;
+
+    /**
+     * Theme that the server sends for the config of the app. Null if no element with the new YouTube font
+     * was loaded yet, such as for an account that does not have it.
+     */
+    @Nullable
+    private static volatile String appThemeKey;
+    private static volatile long appThemeCheckTime;
+
+    public static final int LAYOUT_STYLE_CLASSIC = 4;
     private static final int LAYOUT_STYLE_MINIMAL = 6;
     /**
      * Channel name beside the avatar, and the subscribe button at the end of the row, as on tablets.
@@ -175,9 +234,18 @@ public class RestoreOldVideoActionBarPatch {
     /**
      * Some app versions, such as 20.26, cache only the variant of the channel bar that the action bar uses.
      */
-    private static final FeedCardLayoutPatch.VideoTemplate CHANNEL_BAR_TEMPLATE = new FeedCardLayoutPatch.VideoTemplate(
+    private static final ElementTemplate CHANNEL_BAR_TEMPLATE = new ElementTemplate(
             "compact_channel_bar.e", "compact_channel_bar.e-js", 391108665, 6, 5);
     private static final int CHANNEL_BAR_ENVIRONMENT_FIELD = 4;
+    /**
+     * Unit of a length of the layout properties of an element.
+     */
+    private static final int LENGTH_UNIT_DP = 1;
+    /**
+     * Padding that the video action bar template gives the list of the buttons on phones,
+     * with the classic layout style. Tablets always use the default layout.
+     */
+    private static final int TWO_ROWS_BUTTONS_PADDING_DP = 10;
     /**
      * Folder of the templates that the app ships in the APK. A file is named as the uri of
      * its template, with an underscore instead of the bar before the hash.
@@ -298,10 +366,20 @@ public class RestoreOldVideoActionBarPatch {
      * and the date that open the description, so the channel opens when the description is meant.
      * The command of the channel name is removed, so the whole subtitle opens the description.
      * <p>
-     * Also shows the full title if {@link Settings#SHOW_FULL_VIDEO_TITLE} is enabled.
+     * Also shows the full title if {@link Settings#SHOW_FULL_VIDEO_TITLE} is enabled,
+     * and keeps the font of the title with the layouts that override the config,
+     * also of the title of the description panel.
      */
     public static byte[] setVideoMetadata(byte[] bytes) {
-        if (!FeedVideoCardsPatch.getElementText(bytes).contains(VIDEO_METADATA_TEMPLATE)) {
+        String elementText = FeedVideoCardsPatch.getElementText(bytes);
+        if (!elementText.contains(VIDEO_METADATA_TEMPLATE)) {
+            if (!FIX_VIDEO_ACTION_BAR) {
+                return bytes;
+            }
+            if (elementText.contains(DESCRIPTION_TITLE_TEMPLATE)) {
+                return setDescriptionTitleTheme(bytes);
+            }
+            findAppTheme(bytes, elementText);
             return bytes;
         }
 
@@ -317,12 +395,108 @@ public class RestoreOldVideoActionBarPatch {
             if (Settings.SHOW_FULL_VIDEO_TITLE.get()) {
                 showFullTitle(metadataModel, viewModel);
             }
+            if (FIX_VIDEO_ACTION_BAR && !Settings.RESTORE_OLD_YOUTUBE_FONT.get()) {
+                setAppTheme(element, ProtoNode.field(metadataModel, ELEMENT_CONTEXT_FIELD));
+            }
 
             return ProtoNode.isModified(element) ? ProtoNode.write(element) : bytes;
         } catch (Exception ex) {
             Logger.printException(() -> "setVideoMetadata failure", ex);
             return bytes;
         }
+    }
+
+    private static byte[] setDescriptionTitleTheme(byte[] bytes) {
+        if (Settings.RESTORE_OLD_YOUTUBE_FONT.get()) {
+            return bytes;
+        }
+        try {
+            List<ProtoNode> element = ProtoNode.parse(bytes);
+            if (element != null) {
+                setAppTheme(element, ProtoNode.field(ProtoNode.message(element, DESCRIPTION_TITLE_MODEL_PATH),
+                        DESCRIPTION_TITLE_CONTEXT_FIELD));
+                if (ProtoNode.isModified(element)) {
+                    return ProtoNode.write(element);
+                }
+            }
+        } catch (Exception ex) {
+            Logger.printException(() -> "setDescriptionTitleTheme failure", ex);
+        }
+        return bytes;
+    }
+
+    /**
+     * The elements of the other pages, such as the feed, have the theme for the config of the app.
+     * The elements of the watch page do not have the experiment, as the server sends them for the overridden config.
+     */
+    private static void findAppTheme(byte[] bytes, String elementText) {
+        final long now = System.currentTimeMillis();
+        if (appThemeKey != null && now - appThemeCheckTime < APP_THEME_CHECK_INTERVAL_MILLISECONDS) {
+            return;
+        }
+        if (!elementText.contains(THEME_FONT_EXPERIMENT_BYTES) || !elementText.contains(THEME_KEY_PREFIX)) {
+            return;
+        }
+
+        try {
+            List<ProtoNode> element = ProtoNode.parse(bytes);
+            if (element == null) {
+                return;
+            }
+            for (ProtoNode theme : ProtoNode.findMessages(element, CONTEXT_THEME_FIELD)) {
+                ProtoNode context = theme.getParent();
+                ProtoNode themeKey = ProtoNode.field(theme.children, THEME_KEY_FIELD);
+                if (context != null && context.children != null && themeKey != null && themeKey.isText()
+                        && ProtoNode.field(ProtoNode.message(context.children, CONTEXT_EXPERIMENTS_PATH),
+                        THEME_FONT_EXPERIMENT_FIELD) != null) {
+                    appThemeKey = themeKey.getText();
+                    appThemeCheckTime = now;
+                    return;
+                }
+            }
+        } catch (Exception ex) {
+            Logger.printException(() -> "findAppTheme failure", ex);
+        }
+    }
+
+    /**
+     * With the overridden config the server sends the title without the experiment of the new YouTube font,
+     * and with an older theme whose title style has the old font.
+     */
+    private static void setAppTheme(List<ProtoNode> element, @Nullable ProtoNode context) throws IOException {
+        String themeKey = appThemeKey;
+        ProtoNode subscribedTheme = ProtoNode.field(ProtoNode.message(element, THEME_SUBSCRIPTION_PATH), THEME_KEY_FIELD);
+        if (themeKey == null || context == null || context.children == null
+                || subscribedTheme == null || !subscribedTheme.isText()) {
+            return;
+        }
+        ProtoNode theme = ProtoNode.field(ProtoNode.message(context.children, CONTEXT_THEME_FIELD), THEME_KEY_FIELD);
+        if (theme == null || !theme.isText()) {
+            return;
+        }
+        theme.setText(themeKey);
+        subscribedTheme.setText(themeKey);
+
+        if (ProtoNode.field(ProtoNode.message(context.children, CONTEXT_EXPERIMENTS_PATH),
+                THEME_FONT_EXPERIMENT_FIELD) != null) {
+            return;
+        }
+        // Add the experiment to the message of the path, and the messages of the path that are missing.
+        ProtoNode message = context;
+        int depth = 0;
+        for (ProtoNode child; depth < CONTEXT_EXPERIMENTS_PATH.length; depth++, message = child) {
+            child = ProtoNode.field(message.children, CONTEXT_EXPERIMENTS_PATH[depth]);
+            if (child == null || child.children == null) {
+                // An empty message is replaced.
+                removeFields(message.children, CONTEXT_EXPERIMENTS_PATH[depth]);
+                break;
+            }
+        }
+        byte[] experiment = ProtoNode.encode(output -> output.writeBool(THEME_FONT_EXPERIMENT_FIELD, true));
+        for (int i = CONTEXT_EXPERIMENTS_PATH.length - 1; i >= depth; i--) {
+            experiment = ProtoNode.encodeMessage(CONTEXT_EXPERIMENTS_PATH[i], experiment);
+        }
+        message.setPayload(ProtoNode.concat(ProtoNode.write(message.children), experiment));
     }
 
     private static void showFullTitle(List<ProtoNode> metadataModel, List<ProtoNode> viewModel) {
@@ -339,6 +513,49 @@ public class RestoreOldVideoActionBarPatch {
         if (style != null && style != TITLE_STYLE_MULTIPLE_LINES) {
             titleStyle.setVarint(TITLE_STYLE_MULTIPLE_LINES);
         }
+    }
+
+    /**
+     * Marks the texts of the element of the title, which keep their spans until they are laid out.
+     */
+    private static final Object VIDEO_METADATA_TEXT_MARKER = new VideoMetadataTextMarker();
+
+    private static final class VideoMetadataTextMarker {
+    }
+
+    /**
+     * Injection point.
+     */
+    public static CharSequence onLithoTextLoaded(ContextInterface contextInterface, CharSequence text) {
+        try {
+            if (!Settings.SHOW_FULL_VIDEO_TITLE.get() || TextUtils.isEmpty(text)) {
+                return text;
+            }
+            String identifier = contextInterface.patch_getIdentifier();
+            if (identifier == null || !identifier.startsWith(VIDEO_METADATA_TEMPLATE)) {
+                return text;
+            }
+            Spannable marked = text instanceof Spannable spannable ? spannable : new SpannableString(text);
+            marked.setSpan(VIDEO_METADATA_TEXT_MARKER, 0, marked.length(), Spanned.SPAN_INCLUSIVE_INCLUSIVE);
+            return marked;
+        } catch (Exception ex) {
+            Logger.printException(() -> "onLithoTextLoaded failure", ex);
+            return text;
+        }
+    }
+
+    /**
+     * Injection point.
+     * Called before a Litho or a RenderNext text is laid out.
+     *
+     * @param maxLines The most lines that the app gives the text.
+     */
+    public static int getTextMaxLines(@Nullable CharSequence text, int maxLines) {
+        // The other texts of the element, such as the views and the date, have a single line.
+        return maxLines > 1 && Settings.SHOW_FULL_VIDEO_TITLE.get() && text instanceof Spanned spanned
+                && spanned.getSpans(0, spanned.length(), VideoMetadataTextMarker.class).length > 0
+                ? Integer.MAX_VALUE
+                : maxLines;
     }
 
     /**
@@ -360,37 +577,45 @@ public class RestoreOldVideoActionBarPatch {
      * chooses the style, so the action bar of the chosen layout is built from the element it sends.
      */
     public static byte[] setVideoActionBarLayout(byte[] bytes) {
-        final String elementText = FeedVideoCardsPatch.getElementText(bytes);
+        String elementText = FeedVideoCardsPatch.getElementText(bytes);
         if (!elementText.contains(LARGE_SCREEN_VIDEO_ACTION_BAR_TEMPLATE)) {
             return bytes;
         }
 
         try {
             Element element = Element.parseFrom(bytes);
-            ComponentType componentType = element.getType().getComponentType();
+            ElementModel model = element.getType().getComponentType().getModel();
             if (!elementText.contains(VIDEO_ACTION_BAR_TEMPLATE)) {
                 // The action bar of the large screens keeps its layout, but the buttons that the server sends
                 // without an icon name, such as the like and dislike buttons, get the icon of the button.
-                VideoActionBarModel actionBarModel = componentType.getModel().getVideoActionBarModel();
-                VideoActionBarData data = actionBarModel.getVideoActionBarData();
+                VideoActionBarModel actionBarModel = model.getVideoActionBarModel();
+                final boolean inHolder = actionBarModel.getVideoActionBarDataHolder().hasVideoActionBarData();
+                VideoActionBarData data = inHolder
+                        ? actionBarModel.getVideoActionBarDataHolder().getVideoActionBarData()
+                        : actionBarModel.getVideoActionBarData();
                 VideoActionBarViewModel actionBar = VideoActionBarViewModel.newBuilder()
                         .addAllActions(data.getActionsList())
                         .build();
                 VideoActionBarViewModel newActionBar = withButtonIcons(actionBar);
-                return newActionBar == actionBar
-                        ? bytes
-                        : element.toBuilder()
-                        .setType(element.getType().toBuilder()
-                                .setComponentType(componentType.toBuilder()
-                                        .setModel(componentType.getModel().toBuilder()
-                                                .setVideoActionBarModel(actionBarModel.toBuilder()
-                                                        .setVideoActionBarData(data.toBuilder()
-                                                                .clearActions()
-                                                                .addAllActions(newActionBar.getActionsList()))))))
-                        .build().toByteArray();
+                if (newActionBar == actionBar) {
+                    return bytes;
+                }
+                VideoActionBarData newData = data.toBuilder()
+                        .clearActions()
+                        .addAllActions(newActionBar.getActionsList())
+                        .build();
+                VideoActionBarModel.Builder newActionBarModel = actionBarModel.toBuilder();
+                if (inHolder) {
+                    newActionBarModel.setVideoActionBarDataHolder(
+                            actionBarModel.getVideoActionBarDataHolder().toBuilder().setVideoActionBarData(newData));
+                } else {
+                    newActionBarModel.setVideoActionBarData(newData);
+                }
+                return Elements.withModel(element, model.toBuilder().setVideoActionBarModel(newActionBarModel).build())
+                        .toByteArray();
             }
 
-            LockupModel lockupModel = componentType.getModel().getLockupModel();
+            LockupModel lockupModel = model.getLockupModel();
             VideoActionBarViewModel actionBar = lockupModel.getViewModel().getVideoActionBarViewModel();
             if (LAYOUT == VideoActionBarLayout.DEFAULT) {
                 // The layout of the server is kept, but the buttons that the server sends without an icon,
@@ -398,7 +623,7 @@ public class RestoreOldVideoActionBarPatch {
                 VideoActionBarViewModel newActionBar = withButtonIcons(actionBar);
                 return newActionBar == actionBar
                         ? bytes
-                        : withActionBar(element, componentType, lockupModel, newActionBar).toByteArray();
+                        : withActionBar(element, lockupModel, newActionBar).toByteArray();
             }
 
             final boolean minimal = LAYOUT == VideoActionBarLayout.MINIMAL;
@@ -411,7 +636,7 @@ public class RestoreOldVideoActionBarPatch {
                 VideoActionBarViewModel newActionBar = withButtonIcons(actionBar);
                 return newActionBar == actionBar
                         ? bytes
-                        : withActionBar(element, componentType, lockupModel, newActionBar).toByteArray();
+                        : withActionBar(element, lockupModel, newActionBar).toByteArray();
             }
 
             VideoActionBarViewModel.Builder newActionBar = actionBar.toBuilder().clearActions();
@@ -573,7 +798,7 @@ public class RestoreOldVideoActionBarPatch {
                 newActionBar.clearSubscribeButton().clearSize();
             }
 
-            return withActionBar(element, componentType, lockupModel, withButtonIcons(newActionBar
+            return withActionBar(element, lockupModel, withButtonIcons(newActionBar
                     .setLayoutStyle(minimal ? LAYOUT_STYLE_MINIMAL : LAYOUT_STYLE_CLASSIC)
                     .setLayoutConfig(actionBar.getLayoutConfig().toBuilder().setIconButtons(minimal))
                     .build()))
@@ -628,14 +853,7 @@ public class RestoreOldVideoActionBarPatch {
                 ComponentType componentType = element.getType().getComponentType();
                 LockupModel lockupModel = componentType.getModel().getLockupModel();
                 VideoActionBarViewModel actionBar = lockupModel.getViewModel().getVideoActionBarViewModel();
-                // The response has no element of the channel bar, so its uri is taken from the template cache.
-                String channelBarUri = CHANNEL_BAR_TEMPLATE.getUri();
-                if (channelBarUri == null) {
-                    // The template cache can be without the channel bar, such as when the app starts on 20.26,
-                    // or after the app dropped the version it had. The app does not show a version that is
-                    // not cached, so the version the app ships in the APK is used, which it can always show.
-                    channelBarUri = getBundledChannelBarUri();
-                }
+                String channelBarUri = getChannelBarUri();
                 if (channelBarUri == null || actionBar.getActionsCount() == 0
                         || !actionBar.getActions(0).getContent().hasSubscribeButton()) {
                     newRenderer.addTertiaryContents(row);
@@ -655,15 +873,14 @@ public class RestoreOldVideoActionBarPatch {
                         newChannel.clearSubscribeButton();
                     }
 
-                    SubscriptionConfig config = FeedCardLayoutPatch.subscriptionConfig(
-                            componentType.getSubscriptionConfig(), CHANNEL_BAR_TEMPLATE);
+                    SubscriptionConfig config = CHANNEL_BAR_TEMPLATE.subscriptionConfig(componentType.getSubscriptionConfig());
                     newRenderer.addTertiaryContents(elementRow(row, element.toBuilder()
                             .setProperties(element.getProperties().toBuilder()
                                     .setIdentifierProperties(element.getProperties().getIdentifierProperties().toBuilder()
                                             .setIdentifier(channelBarUri)))
                             .setType(element.getType().toBuilder()
                                     .setComponentType(ComponentType.newBuilder()
-                                            .setTemplateConfig(FeedCardLayoutPatch.templateConfig(channelBarUri))
+                                            .setTemplateConfig(ElementTemplate.templateConfig(channelBarUri))
                                             .setModel(ElementModel.newBuilder()
                                                     .setCompactChannelBarModel(CompactChannelBarModel.newBuilder()
                                                             .setContext(lockupModel.getContext())
@@ -681,6 +898,7 @@ public class RestoreOldVideoActionBarPatch {
                 }
 
                 VideoActionBarViewModel.Builder buttons = actionBar.toBuilder().clearActions();
+                // The hidden buttons are removed when the element is loaded.
                 for (int i = 1, count = actionBar.getActionsCount(); i < count; i++) {
                     VideoActionBarItem action = actionBar.getActions(i);
                     VideoActionBarItemContent content = action.getContent();
@@ -693,8 +911,26 @@ public class RestoreOldVideoActionBarPatch {
 
                 // The buttons start where the avatar of the row above starts.
                 buttons.setLayoutConfig(actionBar.getLayoutConfig().toBuilder().clearEnableMarginStartAdjustment());
-                newRenderer.addTertiaryContents(elementRow(row,
-                        withActionBar(element, componentType, lockupModel, buttons.build())));
+                // The template starts the buttons after the padding that the layout with the channel has,
+                // so that the avatar is not at the edge of the screen. The app ignores the layout properties
+                // of the element of the row, so the template is put in a container, and moved back by the padding
+                // that the template gives the list of the buttons on phones with the classic layout style.
+                ElementProperties properties = element.getProperties();
+                Element buttonsElement = withActionBar(element, lockupModel, buttons.build()).toBuilder()
+                        .setProperties(properties.toBuilder()
+                                .clearIdentifierProperties()
+                                .setLayoutProperties(properties.getLayoutProperties().toBuilder()
+                                        .setMargin(properties.getLayoutProperties().getMargin().toBuilder()
+                                                .setStart(ElementLayoutLength.newBuilder()
+                                                        .setValue(-TWO_ROWS_BUTTONS_PADDING_DP)
+                                                        .setUnit(LENGTH_UNIT_DP)))))
+                        .build();
+                newRenderer.addTertiaryContents(elementRow(row, Element.newBuilder()
+                        .setType(ElementType.newBuilder().setContainer(ElementContainer.getDefaultInstance()))
+                        .setProperties(ElementProperties.newBuilder()
+                                .setIdentifierProperties(properties.getIdentifierProperties()))
+                        .addChildren(buttonsElement)
+                        .build()));
                 changed = true;
             }
 
@@ -706,6 +942,20 @@ public class RestoreOldVideoActionBarPatch {
         }
 
         return null;
+    }
+
+    /**
+     * The response has no element of the channel bar, so its uri is taken from the template cache.
+     *
+     * @return The uri of the channel bar, or null if the app has none.
+     */
+    @Nullable
+    private static String getChannelBarUri() throws IOException {
+        String uri = CHANNEL_BAR_TEMPLATE.getUri();
+        // The template cache can be without the channel bar, such as when the app starts on 20.26,
+        // or after the app dropped the version it had. The app does not show a version that is
+        // not cached, so the version the app ships in the APK is used, which it can always show.
+        return uri != null ? uri : getBundledChannelBarUri();
     }
 
     /**
@@ -733,16 +983,12 @@ public class RestoreOldVideoActionBarPatch {
         return bundledChannelBarUri;
     }
 
-    private static Element withActionBar(Element element, ComponentType componentType,
-                                         LockupModel lockupModel, VideoActionBarViewModel actionBar) {
-        return element.toBuilder()
-                .setType(element.getType().toBuilder()
-                        .setComponentType(componentType.toBuilder()
-                                .setModel(componentType.getModel().toBuilder()
-                                        .setLockupModel(lockupModel.toBuilder()
-                                                .setViewModel(lockupModel.getViewModel().toBuilder()
-                                                        .setVideoActionBarViewModel(actionBar))))))
-                .build();
+    private static Element withActionBar(Element element, LockupModel lockupModel, VideoActionBarViewModel actionBar) {
+        ElementModel model = element.getType().getComponentType().getModel();
+        return Elements.withModel(element, model.toBuilder()
+                .setLockupModel(lockupModel.toBuilder().setViewModel(lockupModel.getViewModel().toBuilder()
+                        .setVideoActionBarViewModel(actionBar)))
+                .build());
     }
 
     private static TertiaryContents elementRow(TertiaryContents row, Element element)
@@ -788,7 +1034,7 @@ public class RestoreOldVideoActionBarPatch {
             if (icon == null) {
                 return button;
             }
-            final String newIcon = icon;
+            String newIcon = icon;
             Logger.printDebug(() -> "Button " + targetId + (toggled ? " (toggled)" : "") + " has no icon, using: " + newIcon);
             return button.toBuilder().setIconName(newIcon).build();
         });
@@ -817,52 +1063,17 @@ public class RestoreOldVideoActionBarPatch {
      * @return The same action bar if the mapper changes no button.
      */
     private static VideoActionBarViewModel mapButtons(VideoActionBarViewModel actionBar, ButtonMapper mapper) {
-        VideoActionBarViewModel.Builder builder = null;
-        for (int i = 0, count = actionBar.getActionsCount(); i < count; i++) {
-            VideoActionBarItem action = actionBar.getActions(i);
-            VideoActionBarItemContent content = mapButtons(action.getContent(), mapper);
-            if (content != action.getContent()) {
-                if (builder == null) builder = actionBar.toBuilder();
-                builder.setActions(i, action.toBuilder().setContent(content));
-            }
-        }
-        return builder == null ? actionBar : builder.build();
+        List<VideoActionBarItem> actions = VideoActionBarItems.mapActions(actionBar.getActionsList(),
+                item -> mapButtons(item, mapper));
+        return actions == null ? actionBar : actionBar.toBuilder().clearActions().addAllActions(actions).build();
     }
 
     /**
      * @return The same content if the mapper changes no button.
      */
     private static VideoActionBarItemContent mapButtons(VideoActionBarItemContent content, ButtonMapper mapper) {
-        if (content.hasLikeDislikeButtons()) {
-            VideoActionBarLikeDislike likeDislike = content.getLikeDislikeButtons();
-            VideoActionBarItemContent likeButton = mapButtons(likeDislike.getLikeButton(), mapper);
-            VideoActionBarItemContent dislikeButton = mapButtons(likeDislike.getDislikeButton(), mapper);
-            return likeButton == likeDislike.getLikeButton() && dislikeButton == likeDislike.getDislikeButton()
-                    ? content
-                    : content.toBuilder().setLikeDislikeButtons(likeDislike.toBuilder()
-                            .setLikeButton(likeButton)
-                            .setDislikeButton(dislikeButton)).build();
-        }
-
-        if (content.hasOverflow()) {
-            // The buttons of the minimal layout, and the items of its menu.
-            VideoActionBarOverflow overflow = content.getOverflow();
-            VideoActionBarOverflow.Builder builder = null;
-            for (int i = 0, count = overflow.getShownItemsCount(); i < count; i++) {
-                VideoActionBarItemContent item = mapButtons(overflow.getShownItems(i), mapper);
-                if (item != overflow.getShownItems(i)) {
-                    if (builder == null) builder = overflow.toBuilder();
-                    builder.setShownItems(i, item);
-                }
-            }
-            for (int i = 0, count = overflow.getMenuItemsCount(); i < count; i++) {
-                VideoActionBarItemContent item = mapButtons(overflow.getMenuItems(i), mapper);
-                if (item != overflow.getMenuItems(i)) {
-                    if (builder == null) builder = overflow.toBuilder();
-                    builder.setMenuItems(i, item);
-                }
-            }
-            return builder == null ? content : content.toBuilder().setOverflow(builder).build();
+        if (VideoActionBarItems.hasNested(content)) {
+            return VideoActionBarItems.mapNested(content, item -> mapButtons(item, mapper));
         }
 
         if (content.hasButton()) {
@@ -1032,57 +1243,19 @@ public class RestoreOldVideoActionBarPatch {
      */
     @SuppressWarnings("SameParameterValue")
     private static boolean hasTopLevelField(byte[] message, int fieldNumber) {
-        int position = 0;
-        final int end = message.length;
-        while (position < end) {
-            long tag = 0;
-            int shift = 0;
-            int value;
-            do {
-                // A varint is at most 10 bytes; a larger shift would wrap (shift & 63) and corrupt the tag.
-                if (position >= end || shift >= 64) return true;
-                value = message[position++] & 0xFF;
-                tag |= (long) (value & 0x7F) << shift;
-                shift += 7;
-            } while ((value & 0x80) != 0);
-
-            if ((tag >>> 3) == fieldNumber) return true;
-
-            switch ((int) (tag & 0x7)) {
-                case 0: // Varint.
-                    do {
-                        if (position >= end) return true;
-                    } while ((message[position++] & 0x80) != 0);
-                    break;
-                case 1: // 64-bit.
-                    // Truncated message: subtracting avoids int overflow and stops position running past the end.
-                    if (end - position < 8) return true;
-                    position += 8;
-                    break;
-                case 2: // Length delimited.
-                    long length = 0;
-                    shift = 0;
-                    do {
-                        // Same 10-byte varint limit as the tag loop above.
-                        if (position >= end || shift >= 64) return true;
-                        value = message[position++] & 0xFF;
-                        length |= (long) (value & 0x7F) << shift;
-                        shift += 7;
-                    } while ((value & 0x80) != 0);
-                    // A 10-byte varint can set bit 63, making length negative and moving position backwards.
-                    if (length < 0 || length > end - position) return true;
-                    position += (int) length;
-                    break;
-                case 5: // 32-bit.
-                    // Truncated message: same overflow-safe check as the 64-bit case.
-                    if (end - position < 4) return true;
-                    position += 4;
-                    break;
-                default: // Groups (3, 4) and invalid wire types (6, 7): treat as unreadable.
+        try {
+            CodedInputStream input = CodedInputStream.newInstance(message);
+            for (int tag; (tag = input.readTag()) != 0; ) {
+                if (WireFormat.getTagFieldNumber(tag) == fieldNumber) {
                     return true;
+                }
+                input.skipField(tag);
             }
+            return false;
+        } catch (IOException ex) {
+            Logger.printInfo(() -> "Could not read message", ex);
+            return true;
         }
-        return false;
     }
 
     /**

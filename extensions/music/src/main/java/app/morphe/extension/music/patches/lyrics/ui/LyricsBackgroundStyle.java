@@ -7,7 +7,9 @@
 
 package app.morphe.extension.music.patches.lyrics.ui;
 
+import android.app.Activity;
 import android.content.Context;
+import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
@@ -41,6 +43,7 @@ import app.morphe.extension.music.patches.lyrics.LyricsManager;
 import app.morphe.extension.music.patches.lyrics.ui.LyricsShareCardRenderer.BackgroundMode;
 import app.morphe.extension.music.patches.lyrics.ui.LyricsShareCardRenderer.CardPalette;
 import app.morphe.extension.music.settings.Settings;
+import app.morphe.extension.music.shared.ActivityResultFragment;
 import app.morphe.extension.shared.Logger;
 import app.morphe.extension.shared.Utils;
 import app.morphe.extension.shared.settings.BooleanSetting;
@@ -181,7 +184,7 @@ public final class LyricsBackgroundStyle {
         }
     }
 
-    private static int resolveSolidColor(IntegerSetting slotSetting, StringSetting colorSetting, int fallback) {
+    static int resolveSolidColor(IntegerSetting slotSetting, StringSetting colorSetting, int fallback) {
         int slot = slotSetting.get();
         if (slot == 0) {
             return LyricsPaletteCache.albumPalette().backgroundColor();
@@ -212,11 +215,6 @@ public final class LyricsBackgroundStyle {
 
     static int savedColorSlot() {
         return Settings.LYRICS_SHARE_BG_COLOR_SLOT.get();
-    }
-
-    /** Resolves the selected share swatch to a color; slot 0 follows the current album palette. */
-    static int solidColor(int fallback) {
-        return resolveSolidColor(Settings.LYRICS_SHARE_BG_COLOR_SLOT, Settings.LYRICS_SHARE_BG_COLOR, fallback);
     }
 
     static int savedColor(int fallback) {
@@ -794,21 +792,8 @@ public final class LyricsBackgroundStyle {
         public void draw(@NonNull Canvas canvas) {
             if (bitmap.isRecycled()) return;
             Rect bounds = getBounds();
-            int bw = bitmap.getWidth();
-            int bh = bitmap.getHeight();
-            if (bw <= 0 || bh <= 0 || bounds.isEmpty()) return;
-            float dstAspect = (float) bounds.width() / bounds.height();
-            float srcAspect = (float) bw / bh;
-            Rect src;
-            if (srcAspect > dstAspect) {
-                int cropW = Math.max(1, Math.round(bh * dstAspect));
-                int left = (bw - cropW) / 2;
-                src = new Rect(left, 0, left + cropW, bh);
-            } else {
-                int cropH = Math.max(1, Math.round(bw / dstAspect));
-                int top = (bh - cropH) / 2;
-                src = new Rect(0, top, bw, top + cropH);
-            }
+            if (bitmap.getWidth() <= 0 || bitmap.getHeight() <= 0 || bounds.isEmpty()) return;
+            Rect src = LyricsShareCardRenderer.centerCrop(bitmap, (float) bounds.width() / bounds.height());
             canvas.drawBitmap(bitmap, src, bounds, paint);
             if (withScrim) {
                 int[] colors = FULLSCREEN_SCRIM_COLORS;
@@ -836,5 +821,39 @@ public final class LyricsBackgroundStyle {
         public int getOpacity() {
             return PixelFormat.OPAQUE;
         }
+    }
+
+    public interface PhotoPickCallback {
+        void onComplete(@Nullable Bitmap bitmap, boolean failed);
+    }
+
+    /**
+     * Lets the user pick a photo of the gallery, and decodes it with
+     * {@link #decodeSampledImage}.
+     *
+     * @param chooserTitle    Title of the app chooser.
+     * @param onDecodeStarted Runs on the main thread when a photo was picked and decoding starts.
+     */
+    public static void pickImage(Context context, String chooserTitle,
+                                                Runnable onDecodeStarted, PhotoPickCallback callback) {
+        Intent intent = new Intent(Intent.ACTION_GET_CONTENT)
+                .setType("image/*")
+                .addCategory(Intent.CATEGORY_OPENABLE);
+        Context appContext = context.getApplicationContext();
+        boolean started = ActivityResultFragment.start(context, Intent.createChooser(intent, chooserTitle),
+                (resultCode, data) -> {
+                    Uri uri = data == null ? null : data.getData();
+                    if (resultCode != Activity.RESULT_OK || uri == null) {
+                        // Canceled, which is not a failure.
+                        callback.onComplete(null, false);
+                        return;
+                    }
+                    onDecodeStarted.run();
+                    Utils.runOnBackgroundThread(() -> {
+                        Bitmap decoded = decodeSampledImage(appContext, uri);
+                        Utils.runOnMainThread(() -> callback.onComplete(decoded, decoded == null));
+                    });
+                });
+        if (!started) callback.onComplete(null, true);
     }
 }

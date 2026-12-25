@@ -55,7 +55,7 @@ val fullWidthFeedMediaPatch = patch(
 
     execute {
         if (!is_2026_24_0_or_greater) {
-            return@execute Logger.getLogger(this::class.java.name).warning(
+            return@execute Logger.getLogger(this::class.java.name).info(
                 "'Full width feed media' requires Reddit 2026.24.0+"
             )
         }
@@ -106,7 +106,6 @@ val fullWidthFeedMediaPatch = patch(
         // YouTube videos in the feed are inset by their own flag and padding.
         YouTubeVideoSectionToStringFingerprint.let { toString ->
             val sectionClass = toString.classDef.type
-            val insetField = toString.instructionMatches.last().fieldReference
 
             YouTubeVideoSectionConstructorFingerprint.let { constructor ->
                 val index = constructor.instructionMatches.first().index
@@ -298,7 +297,7 @@ val fullWidthFeedMediaPatch = patch(
             postDetailGalleryFingerprint.method.addInstructions(
                 0,
                 """
-                    invoke-static/range { $insetRegister .. $insetRegister }, $EXTENSION_CLASS->isMediaInsetEnabled(Z)Z
+                    invoke-static { $insetRegister }, $EXTENSION_CLASS->isMediaInsetEnabled(Z)Z
                     move-result v0
                     move/16 $insetRegister, v0
                 """

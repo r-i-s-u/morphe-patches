@@ -36,6 +36,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import app.morphe.extension.shared.Logger;
 import app.morphe.extension.shared.Utils;
 import app.morphe.extension.shared.settings.SharedYouTubeSettings;
+import app.morphe.extension.shared.utils.StreamUtils;
 
 @SuppressWarnings({"unused", "JavaReflectionMemberAccess"})
 public final class CustomFontPatch {
@@ -137,11 +138,12 @@ public final class CustomFontPatch {
 
     /**
      * Copies a picked font file to the app files, so it can be used after the
-     * document permission is gone.
+     * document permission is gone. Called off the main thread, one file at a time,
+     * because every file is copied to the same temporary file.
      *
      * @return If the file is a font that can be used.
      */
-    public static boolean importFontFile(Context context, Uri uri) {
+    public static synchronized boolean importFontFile(Context context, Uri uri) {
         File tempFile = new File(context.getFilesDir(), TEMP_FONT_FILE_NAME);
         try {
             try (InputStream in = context.getContentResolver().openInputStream(uri);
@@ -149,11 +151,7 @@ public final class CustomFontPatch {
                 if (in == null) {
                     return false;
                 }
-                byte[] buffer = new byte[64 * 1024];
-                int read;
-                while ((read = in.read(buffer)) != -1) {
-                    out.write(buffer, 0, read);
-                }
+                StreamUtils.copy(in, out);
             }
 
             if (loadTypeface(tempFile) == null) {
@@ -377,7 +375,7 @@ public final class CustomFontPatch {
         }
 
         // Before Android 9, a weight can only be selected using the font family name.
-        final String family;
+        String family;
         int style = italic ? Typeface.ITALIC : Typeface.NORMAL;
         if (weight >= BLACK_WEIGHT) {
             family = "sans-serif-black";

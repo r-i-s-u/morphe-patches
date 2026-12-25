@@ -19,12 +19,13 @@ import android.os.Bundle;
 import androidx.annotation.Nullable;
 
 import java.util.List;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.IntConsumer;
 
 import app.morphe.extension.shared.Logger;
 import app.morphe.extension.shared.Utils;
 import app.morphe.extension.shared.settings.StringSetting;
+import app.morphe.extension.shared.utils.ActivityUtils;
+import app.morphe.extension.shared.utils.DocumentPicker;
 import app.morphe.extension.youtube.patches.captions.CaptionAppearanceStyle;
 import app.morphe.extension.youtube.patches.captions.CaptionCustomFont;
 import app.morphe.extension.youtube.patches.captions.CaptionViewportPatch;
@@ -35,13 +36,20 @@ import app.morphe.extension.youtube.settings.Settings;
 public final class CaptionFontPicker extends Fragment {
     private static final String TAG = "MorpheCaptionFontPicker";
     private static final int REQUEST = 0xC493;
-    private static final AtomicBoolean IMPORTING = new AtomicBoolean();
+    // Only the main thread claims and releases an import. The worker installs a file, never a choice.
+    @Nullable private static StringSetting importing;
+    private static boolean superseded;
+
+    static void fontChosen(StringSetting profile) {
+        if (importing == profile) superseded = true;
+    }
+
     private static final String PROFILE_ARGUMENT = "profile";
     @Nullable private IntConsumer onImported;
 
     static void open(Context context, StringSetting profile, IntConsumer onImported) {
         Activity activity = Utils.findActivity(context);
-        if (activity == null || activity.isFinishing() || activity.isDestroyed() || IMPORTING.get()) return;
+        if (!ActivityUtils.isActive(activity) || importing != null) return;
         var manager = activity.getFragmentManager();
         if (manager.isStateSaved() || manager.findFragmentByTag(TAG) != null) return;
         CaptionFontPicker picker = new CaptionFontPicker();
@@ -54,7 +62,7 @@ public final class CaptionFontPicker extends Fragment {
             Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
             intent.addCategory(Intent.CATEGORY_OPENABLE);
             // Providers do not consistently report the font MIME type. Validate the actual file.
-            intent.setType("*/*");
+            intent.setType(DocumentPicker.MIME_TYPE_ANY);
             picker.startActivityForResult(intent, REQUEST);
         } catch (Exception ex) {
             picker.remove();
@@ -97,20 +105,19 @@ public final class CaptionFontPicker extends Fragment {
         // Arguments survive activity recreation even when the editor callback does not.
         StringSetting profile = profiles().get(args == null ? 0 : args.getInt(PROFILE_ARGUMENT));
         remove();
-        if (host == null || resultCode != Activity.RESULT_OK || data == null || data.getData() == null
-                || !IMPORTING.compareAndSet(false, true)) return;
-        Uri uri = data.getData();
+        Uri uri = DocumentPicker.getPickedFile(resultCode, data);
+        if (host == null || uri == null || importing != null) return;
+        importing = profile;
+        superseded = false;
         Context context = host.getApplicationContext();
         Utils.runOnBackgroundThread(() -> {
-            int id;
-            try {
-                id = CaptionCustomFont.importFile(context, uri);
-            } finally {
-                IMPORTING.set(false);
-            }
+            final int id = CaptionCustomFont.importFile(context, uri);
             Utils.runOnMainThread(() -> {
+                importing = null;
                 if (id == CaptionCustomFont.IMPORT_FAILED) {
                     Utils.showToastLong(str("morphe_caption_appearance_custom_font_invalid"));
+                } else if (superseded) {
+                    Utils.showToastShort(str("morphe_caption_font_added"));
                 } else if (callback != null) {
                     callback.accept(id);
                 } else {

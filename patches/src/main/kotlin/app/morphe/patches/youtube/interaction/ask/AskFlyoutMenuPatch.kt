@@ -20,6 +20,7 @@ import app.morphe.patcher.patch.classDefBy
 import app.morphe.patcher.patch.classDefByOrNull
 import app.morphe.patcher.patch.mutableClassDefBy
 import app.morphe.patcher.patch.patch
+import app.morphe.patcher.patch.validate
 import app.morphe.patcher.util.addPatchInterface
 import app.morphe.patcher.util.getReference
 import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
@@ -40,7 +41,6 @@ import app.morphe.patches.youtube.shared.Constants.COMPATIBILITY_YOUTUBE
 import app.morphe.util.findInstructionIndicesReversedOrThrow
 import app.morphe.util.indexOfFirstInstructionOrThrow
 import app.morphe.util.indexOfFirstInstructionReversedOrThrow
-import app.morphe.util.setExtensionIsPatchIncluded
 import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.ClassDef
@@ -94,7 +94,7 @@ val askFlyoutMenuPatch = patch(
         // 20.21 registers engagement panels differently,
         // and 20.51 creates the rows of the video menu differently.
         if (!is_21_15_or_greater) {
-            return@execute Logger.getLogger(this::class.java.name).warning(
+            return@execute Logger.getLogger(this::class.java.name).info(
                 "'Ask flyout menu' requires YouTube 21.16+"
             )
         }
@@ -102,8 +102,6 @@ val askFlyoutMenuPatch = patch(
         PreferenceScreen.FEED_VIDEO_MENU.addPreferences(
             SwitchPreference("morphe_ask_summarize_flyout_menu", summary = true)
         )
-
-        setExtensionIsPatchIncluded(EXTENSION_CLASS)
 
         // Finds the videos of lists that are live or upcoming, before their menu opens.
         addLithoFilter(EXTENSION_FILTER_CLASS)
@@ -433,7 +431,7 @@ private fun addSummarizeItemToMenu() {
             """
                 move-object/from16 v0, p0
                 iget-object v0, v0, $itemField
-                invoke-static/range { v0 .. v0 }, $EXTENSION_CLASS->onMenuItemTapped(Ljava/lang/Object;)Z
+                invoke-static { v0 }, $EXTENSION_CLASS->onMenuItemTapped(Ljava/lang/Object;)Z
                 move-result v0
                 if-eqz v0, :not_summarize_item
                 return-void
@@ -477,8 +475,10 @@ private fun findPopupMenu(
 ): PopupMenu {
     val createRowMatch = PopupMenuCreateRowFingerprint.match(popupClass)
     val createRowMethod = createRowMatch.method
-    check(createRowMethod.parameterTypes.first().toString() == menuItemClass) {
-        "Unexpected popup row creation method: $createRowMethod"
+    if (validate) {
+        check(createRowMethod.parameterTypes.first().toString() == menuItemClass) {
+            "Unexpected popup row creation method: $createRowMethod"
+        }
     }
     // The popup creates the tap handler of each row with the row.
     val rowTapMethod = Fingerprint(

@@ -61,6 +61,12 @@ final class SpeakerManager {
     private static final int COVER_JPEG_QUALITY = 90;
     private static final String LOCK_TAG = "Morphe:Casting";
     /**
+     * Volume of the phone tracks while casting. Not 0, since some devices such as HyperOS
+     * PowerKeeper pause a track muted for 60 seconds even with the screen off, which stops
+     * the streamed audio (#5611). About -60 dB, inaudible on the phone.
+     */
+    private static final float CASTING_TRACK_VOLUME = 0.001f;
+    /**
      * How long the wake lock is held if it is not renewed. Every poll renews it, so it only times out
      * if polling stops without a disconnect.
      */
@@ -219,7 +225,7 @@ final class SpeakerManager {
     }
 
     static void connect(Speaker device) {
-        final Speaker previousDevice = activeDevice;
+        Speaker previousDevice = activeDevice;
         if (previousDevice != null) {
             // Switch speakers without giving the playback back to the phone in between.
             previousDevice.stop();
@@ -245,7 +251,7 @@ final class SpeakerManager {
 
         applyPlayerVolumes(true);
         SmartLoudnessPatch.onSpeakerRouteChanged();
-        final StreamingLocks streamingLocks = new StreamingLocks(Utils.getContext(), LOCK_TAG);
+        StreamingLocks streamingLocks = new StreamingLocks(Utils.getContext(), LOCK_TAG);
         streamingLocks.acquire(WAKE_LOCK_TIMEOUT_MILLIS);
         locks = streamingLocks;
         syncSessionPlayback();
@@ -264,7 +270,7 @@ final class SpeakerManager {
     }
 
     static void disconnect() {
-        final Speaker device = activeDevice;
+        Speaker device = activeDevice;
         if (device != null) {
             device.stop();
             stopStreaming(device);
@@ -277,7 +283,7 @@ final class SpeakerManager {
      */
     private static void onSpeakerTakenOver(Speaker device) {
         stopStreaming(device);
-        final MediaSession session = mediaSession;
+        MediaSession session = mediaSession;
         if (session != null) {
             session.getController().getTransportControls().pause();
         }
@@ -313,7 +319,7 @@ final class SpeakerManager {
         }
         pollExecutor.execute(SpeakerManager::cancelReload);
         LocalStreamServer.stop();
-        final StreamingLocks streamingLocks = locks;
+        StreamingLocks streamingLocks = locks;
         if (streamingLocks != null) {
             locks = null;
             streamingLocks.release();
@@ -332,7 +338,7 @@ final class SpeakerManager {
     }
 
     private static void deliverDeferredFocusChange() {
-        final AudioManager.OnAudioFocusChangeListener listener = deferredFocusListener;
+        AudioManager.OnAudioFocusChangeListener listener = deferredFocusListener;
         if (listener != null) {
             deferredFocusListener = null;
             listener.onAudioFocusChange(deferredFocusChange);
@@ -354,7 +360,7 @@ final class SpeakerManager {
     }
 
     static void setSpeakerVolume(int volume) {
-        final Speaker device = activeDevice;
+        Speaker device = activeDevice;
         if (device != null) {
             updateSpeakerVolume(volume);
             device.setVolume(volume);
@@ -377,7 +383,7 @@ final class SpeakerManager {
     }
 
     private static void notifyVolumeListener(int volume) {
-        final IntConsumer listener = volumeListener;
+        IntConsumer listener = volumeListener;
         if (listener != null) {
             listener.accept(volume);
         }
@@ -389,7 +395,7 @@ final class SpeakerManager {
      */
     private static void syncSessionPlayback() {
         synchronized (sessionLock) {
-            final MediaSession session = isConnected() ? mediaSession : null;
+            MediaSession session = isConnected() ? mediaSession : null;
             if (session == remoteSession) {
                 return;
             }
@@ -403,7 +409,7 @@ final class SpeakerManager {
                 return;
             }
 
-            final MediaController.PlaybackInfo info = session.getController().getPlaybackInfo();
+            MediaController.PlaybackInfo info = session.getController().getPlaybackInfo();
             if (info.getPlaybackType() != MediaController.PlaybackInfo.PLAYBACK_TYPE_LOCAL) {
                 return;
             }
@@ -420,23 +426,23 @@ final class SpeakerManager {
         synchronized (playerVolumes) {
             playerVolumes.put(track, volume);
         }
-        return isConnected() ? 0 : volume;
+        return isConnected() ? CASTING_TRACK_VOLUME : volume;
     }
 
     /**
-     * Mutes all tracks, or restores the volume of the player.
+     * Silences all tracks for casting, or restores the volume of the player.
      */
     private static void applyPlayerVolumes(boolean mute) {
         synchronized (playerVolumes) {
             for (Map.Entry<AudioTrack, Float> entry : playerVolumes.entrySet()) {
-                entry.getKey().setVolume(mute ? 0 : entry.getValue());
+                entry.getKey().setVolume(mute ? CASTING_TRACK_VOLUME : entry.getValue());
             }
         }
     }
 
     static void onAudioWritten(AudioTrack track, ByteBuffer audio) {
         synchronized (retiredTracks) {
-            final AudioTrack current = (streamedTrack == null) ? null : streamedTrack.get();
+            AudioTrack current = (streamedTrack == null) ? null : streamedTrack.get();
             if (track != current) {
                 if (retiredTracks.containsKey(track)) {
                     return;
@@ -450,7 +456,7 @@ final class SpeakerManager {
                         + " channels: " + track.getChannelCount() + " sample rate: " + track.getSampleRate());
             }
 
-            final byte[] converted = converter.convert(audio, track.getAudioFormat(),
+            byte[] converted = converter.convert(audio, track.getAudioFormat(),
                     track.getChannelCount(), track.getSampleRate());
             if (converted != null) {
                 LocalStreamServer.offer(converted);
@@ -470,12 +476,12 @@ final class SpeakerManager {
         }
 
         metadata = newMetadata;
-        final String trackKey = getTitle(newMetadata) + '\n' + getArtist(newMetadata);
+        String trackKey = getTitle(newMetadata) + '\n' + getArtist(newMetadata);
         if (trackKey.equals(playingTrackKey)) {
             return;
         }
         playingTrackKey = trackKey;
-        final Speaker device = activeDevice;
+        Speaker device = activeDevice;
         if (device != null && device.loadsEachTrack()) {
             // The speaker plays the end of the previous track from its buffer first.
             LocalStreamServer.markStart();
@@ -488,7 +494,7 @@ final class SpeakerManager {
      * Loads the stream again after a seek, so the speaker does not play the audio it buffered before.
      */
     static void onPlaybackState(PlaybackState state) {
-        final PlaybackState previous = playbackState;
+        PlaybackState previous = playbackState;
         playbackState = state;
         // Another queue item is a track change, which the metadata handles.
         if (!isConnected() || previous == null || state.getPosition() < TRACK_START_MILLIS
@@ -525,7 +531,7 @@ final class SpeakerManager {
      *                     stay there, or null for a track change.
      */
     private static void scheduleReload(long delayMillis, long maxLagMillis, @Nullable PlaybackState seek) {
-        final Speaker device = activeDevice;
+        Speaker device = activeDevice;
         if (device == null) {
             return;
         }
@@ -534,7 +540,7 @@ final class SpeakerManager {
             reloadTask = pollExecutor.schedule(() -> {
                 try {
                     reloadTask = null;
-                    final PlaybackState current = playbackState;
+                    PlaybackState current = playbackState;
                     if (seek != null && current != null && !isAt(current, seek)) {
                         Logger.printDebug(() -> "Playback did not stay at " + seek.getPosition() + " ms");
                         return;
@@ -559,13 +565,13 @@ final class SpeakerManager {
     }
 
     private static String getTitle(MediaMetadata metadata) {
-        final String title = metadata.getString(MediaMetadata.METADATA_KEY_TITLE);
+        String title = metadata.getString(MediaMetadata.METADATA_KEY_TITLE);
         return (title != null) ? title : "";
     }
 
     @Nullable
     private static String getArtist(MediaMetadata metadata) {
-        final String artist = metadata.getString(MediaMetadata.METADATA_KEY_ARTIST);
+        String artist = metadata.getString(MediaMetadata.METADATA_KEY_ARTIST);
         return (artist != null) ? artist : metadata.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST);
     }
 
@@ -573,18 +579,18 @@ final class SpeakerManager {
      * Starts the stream with the current track, so the speaker apps show it.
      */
     private static synchronized void sendTrack() {
-        final Speaker device = activeDevice;
-        final String url = LocalStreamServer.getStreamUrl();
+        Speaker device = activeDevice;
+        String url = LocalStreamServer.getStreamUrl();
         if (device == null || url == null) {
             return;
         }
 
-        final MediaMetadata currentMetadata = metadata;
+        MediaMetadata currentMetadata = metadata;
         TrackInfo track = null;
         if (currentMetadata != null) {
-            final String title = getTitle(currentMetadata);
-            final String metadataArtist = getArtist(currentMetadata);
-            final String artist = (metadataArtist != null) ? metadataArtist : "";
+            String title = getTitle(currentMetadata);
+            String metadataArtist = getArtist(currentMetadata);
+            String artist = (metadataArtist != null) ? metadataArtist : "";
             track = new TrackInfo(title, artist, getAlbumArtUrl(currentMetadata));
         }
 
@@ -597,7 +603,7 @@ final class SpeakerManager {
     @Nullable
     private static String getAlbumArtUrl(MediaMetadata metadata) {
         for (String key : new String[]{MediaMetadata.METADATA_KEY_ALBUM_ART_URI, MediaMetadata.METADATA_KEY_ART_URI}) {
-            final String uri = metadata.getString(key);
+            String uri = metadata.getString(key);
             if (uri != null && uri.startsWith("http")) {
                 return uri;
             }
@@ -613,7 +619,7 @@ final class SpeakerManager {
             return null;
         }
 
-        final ByteArrayOutputStream jpeg = new ByteArrayOutputStream();
+        ByteArrayOutputStream jpeg = new ByteArrayOutputStream();
         bitmap.compress(Bitmap.CompressFormat.JPEG, COVER_JPEG_QUALITY, jpeg);
         LocalStreamServer.setCoverArt(jpeg.toByteArray());
         return LocalStreamServer.getCoverUrl(++coverVersion);
@@ -624,7 +630,7 @@ final class SpeakerManager {
      */
     private static void pollVolume(Speaker device) {
         final int previousVolume = speakerVolume;
-        final Integer volume = device.getVolume();
+        Integer volume = device.getVolume();
         final boolean volumeSetDuringRead = previousVolume != speakerVolume;
         if (volume != null && volume != previousVolume && !volumeSetDuringRead && device == activeDevice) {
             updateSpeakerVolume(volume);
@@ -638,11 +644,11 @@ final class SpeakerManager {
      * @return If another app plays on the speaker, which then disconnects on the main thread.
      */
     private static boolean disconnectIfTakenOver(Speaker device) {
-        final String url = LocalStreamServer.getStreamUrl();
+        String url = LocalStreamServer.getStreamUrl();
         if (url == null) {
             return false;
         }
-        final Speaker.Source source = device.getSource(url);
+        Speaker.Source source = device.getSource(url);
         if (source == Speaker.Source.STREAM) {
             streamSeen = true;
             return false;
@@ -662,11 +668,11 @@ final class SpeakerManager {
 
     private static void poll() {
         try {
-            final Speaker device = activeDevice;
+            Speaker device = activeDevice;
             if (device == null) {
                 return;
             }
-            final StreamingLocks streamingLocks = locks;
+            StreamingLocks streamingLocks = locks;
             if (streamingLocks != null) {
                 // Only moves the timeout of the wake lock.
                 streamingLocks.acquire(WAKE_LOCK_TIMEOUT_MILLIS);
@@ -696,8 +702,8 @@ final class SpeakerManager {
      * Measures how far the speaker plays behind the stream, from the audio sent and the time it played.
      */
     private static void measureLag(Speaker device) {
-        final Double played = device.getPlayedSeconds();
-        final Double sent = LocalStreamServer.getSentSeconds();
+        Double played = device.getPlayedSeconds();
+        Double sent = LocalStreamServer.getSentSeconds();
         if (played == null || sent == null || played < LAG_MEASURE_AFTER_SECONDS) {
             return;
         }

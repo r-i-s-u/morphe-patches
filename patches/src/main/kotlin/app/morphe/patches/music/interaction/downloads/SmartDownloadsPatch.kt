@@ -11,6 +11,7 @@ import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.patch.patch
 import app.morphe.patcher.util.addPatchInterface
+import app.morphe.patches.music.misc.command.commandResolverHookPatch
 import app.morphe.patches.music.misc.extension.sharedExtensionPatch
 import app.morphe.patches.music.misc.settings.PreferenceScreen
 import app.morphe.patches.music.misc.settings.settingsPatch
@@ -20,26 +21,22 @@ import app.morphe.patches.music.video.information.musicVideoTimeHook
 import app.morphe.patches.shared.layout.returnyoutubedislike.EndpointServiceNameFingerprint
 import app.morphe.patches.shared.layout.returnyoutubedislike.LikeEndpointParserFingerprint
 import app.morphe.patches.shared.layout.returnyoutubedislike.RequestParameterCheckFingerprint
-import app.morphe.patches.shared.misc.fix.proto.GET_GENERATED_REGISTRY
 import app.morphe.patches.shared.misc.fix.proto.fixProtoLibraryPatch
-import app.morphe.patches.shared.misc.fix.proto.parseByteArrayWithRegistryMethodRef
-import app.morphe.patches.shared.misc.fix.proto.protoDefaultInstance
 import app.morphe.patches.shared.misc.mediasession.addSetMetadataHook
 import app.morphe.patches.shared.misc.mediasession.mediaSessionHookPatch
 import app.morphe.patches.shared.misc.settings.preference.ListPreference
 import app.morphe.patches.shared.misc.settings.preference.NonInteractivePreference
+import app.morphe.patches.shared.misc.settings.preference.PreferenceCategory
 import app.morphe.patches.shared.misc.settings.preference.PreferenceScreenPreference
 import app.morphe.patches.shared.misc.settings.preference.PreferenceScreenPreference.Sorting
 import app.morphe.patches.shared.misc.settings.preference.SwitchPreference
-import app.morphe.patches.youtube.interaction.downloads.ResolveCommandFingerprint
+import app.morphe.patches.shared.misc.settings.preference.seekBarPreference
 import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction
 
 private const val EXTENSION_CLASS =
     "Lapp/morphe/extension/music/patches/smartdownloads/SmartDownloadsPatch;"
 private const val MENU_ITEM_CLASS =
     "Lapp/morphe/extension/music/patches/smartdownloads/SmartDownloadsMenuItem;"
-private const val COMMAND_RESOLVER =
-    $$"Lapp/morphe/extension/music/patches/smartdownloads/SmartDownloadsPatch$CommandResolver;"
 private const val TRACK_REMOVER =
     $$"Lapp/morphe/extension/music/patches/smartdownloads/SmartDownloadsPatch$TrackRemover;"
 
@@ -53,34 +50,32 @@ private val smartDownloadsResourcePatch = patch {
                 sorting = Sorting.UNSORTED,
                 preferences = setOf(
                     SwitchPreference("morphe_music_smart_downloads", summary = true),
-                    ListPreference("morphe_music_smart_downloads_play_threshold"),
-                    NonInteractivePreference(
-                        key = "morphe_music_smart_downloads_max_songs",
-                        tag = "app.morphe.extension.shared.settings.preference.SeekBarPreference",
-                        selectable = true
-                    ),
-                    NonInteractivePreference(
-                        key = "morphe_music_smart_downloads_max_storage",
-                        tag = "app.morphe.extension.shared.settings.preference.SeekBarPreference",
-                        selectable = true
-                    ),
-                    ListPreference("morphe_music_smart_downloads_storage_mode"),
-                    ListPreference("morphe_music_smart_downloads_cleanup_mode"),
-                    ListPreference("morphe_music_smart_downloads_inactivity_days"),
-                    ListPreference("morphe_music_smart_downloads_reset_days"),
-                    SwitchPreference("morphe_music_smart_downloads_wifi_only", summary = true),
-                    SwitchPreference("morphe_music_smart_downloads_like_boost", summary = true),
-                    SwitchPreference("morphe_music_smart_downloads_battery_guard", summary = true),
                     NonInteractivePreference(
                         key = "morphe_music_smart_downloads_status",
                         tag = "app.morphe.extension.music.settings.preference.SmartDownloadsStatusPreference",
                         selectable = true
                     ),
-                    NonInteractivePreference(
-                        key = "morphe_music_smart_downloads_cleanup",
-                        tag = "app.morphe.extension.music.settings.preference.SmartDownloadsCleanupPreference",
-                        selectable = true
-                    ),
+                    ListPreference("morphe_music_smart_downloads_play_threshold"),
+                    SwitchPreference("morphe_music_smart_downloads_wifi_only", summary = true),
+                    SwitchPreference("morphe_music_smart_downloads_like_boost", summary = true),
+                    SwitchPreference("morphe_music_smart_downloads_battery_guard", summary = true),
+                    PreferenceCategory(
+                        key = "morphe_music_smart_downloads_storage_category",
+                        sorting = Sorting.UNSORTED,
+                        preferences = setOf(
+                            seekBarPreference("morphe_music_smart_downloads_max_songs", selectable = true),
+                            seekBarPreference("morphe_music_smart_downloads_max_storage", selectable = true),
+                            ListPreference("morphe_music_smart_downloads_storage_mode"),
+                            ListPreference("morphe_music_smart_downloads_cleanup_mode"),
+                            ListPreference("morphe_music_smart_downloads_inactivity_days"),
+                            ListPreference("morphe_music_smart_downloads_reset_days"),
+                            NonInteractivePreference(
+                                key = "morphe_music_smart_downloads_cleanup",
+                                tag = "app.morphe.extension.music.settings.preference.SmartDownloadsCleanupPreference",
+                                selectable = true
+                            )
+                        )
+                    )
                 )
             )
         )
@@ -95,6 +90,9 @@ val smartDownloadsPatch = patch(
     dependsOn(
         smartDownloadsResourcePatch,
         downloadsPatch,
+        // The resolver of the offline video endpoint is created with the first offline command,
+        // so the first download is resolved by the command resolver of the app.
+        commandResolverHookPatch,
         sharedExtensionPatch,
         settingsPatch,
         musicVideoInformationPatch,
@@ -128,35 +126,6 @@ val smartDownloadsPatch = patch(
                     iget-object t1, v$likeTargetRegister, $videoIdField
                     invoke-static { t0, t1 }, $EXTENSION_CLASS->onLikeClicked(Ljava/lang/String;Ljava/lang/String;)V
                 """
-            )
-        }
-
-        // The resolver of the offline video endpoint is created with the first offline command,
-        // so the first download is resolved by the command resolver of the app.
-        ResolveCommandFingerprint.let {
-            val resolveMethod = it.method
-            val commandType = resolveMethod.parameterTypes.first().toString()
-
-            it.classDef.addPatchInterface(
-                COMMAND_RESOLVER,
-                "patch_resolveCommand",
-                """
-                    sget-object v0, ${protoDefaultInstance(commandType)}
-                    invoke-static { }, $GET_GENERATED_REGISTRY
-                    move-result-object v1
-                    invoke-static { v0, p1, v1 }, ${parseByteArrayWithRegistryMethodRef.get()!!}
-                    move-result-object v0
-                    check-cast v0, $commandType
-                    new-instance v1, Ljava/util/HashMap;
-                    invoke-direct { v1 }, Ljava/util/HashMap;-><init>()V
-                    invoke-virtual { p0, v0, v1 }, $resolveMethod
-                    return-void
-                """
-            )
-
-            resolveMethod.addInstruction(
-                0,
-                "invoke-static { p0 }, $EXTENSION_CLASS->setCommandResolver($COMMAND_RESOLVER)V"
             )
         }
 

@@ -15,16 +15,19 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
+import android.graphics.drawable.StateListDrawable;
 import android.view.Gravity;
 import android.view.View;
-import android.view.ViewGroup;
 import android.view.accessibility.AccessibilityNodeInfo;
+import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
 import app.morphe.extension.shared.theme.ThemeUtils;
+import app.morphe.extension.shared.ui.ColorMix;
 import app.morphe.extension.shared.ui.Dim;
+import app.morphe.extension.shared.ui.ViewTree;
 
 final class CaptionEditorViews {
     private CaptionEditorViews() {}
@@ -36,15 +39,7 @@ final class CaptionEditorViews {
     }
 
     static int tone(float amount) {
-        int base = ThemeUtils.getAppBackgroundColor();
-        int ink = ThemeUtils.getAppForegroundColor();
-        return Color.rgb(mix(Color.red(base), Color.red(ink), amount),
-                mix(Color.green(base), Color.green(ink), amount),
-                mix(Color.blue(base), Color.blue(ink), amount));
-    }
-
-    private static int mix(int from, int to, float amount) {
-        return Math.round(from + (to - from) * amount);
+        return ColorMix.mix(ThemeUtils.getAppBackgroundColor(), ThemeUtils.getAppForegroundColor(), amount);
     }
 
     static GradientDrawable surface(int color, int radius, int border) {
@@ -110,40 +105,43 @@ final class CaptionEditorViews {
         }
         TextView item = action(row.getContext(), title, selected, click);
         item.setTextSize(13);
-        item.setPaddingRelative(Dim.dp2, Dim.dp(5),
-                Dim.dp2, Dim.dp(5));
+        final boolean scrollable = row.getParent() instanceof HorizontalScrollView;
+        final int inset = scrollable ? Dim.dp8 : Dim.dp2;
+        item.setPaddingRelative(inset, Dim.dp(5), inset, Dim.dp(5));
         item.setMinHeight(Dim.dp48);
-        if (selected) item.setBackground(new android.graphics.drawable.InsetDrawable(
-                surface(tone(.19f), 8, tone(.30f)), 0, Dim.dp(3),
-                0, Dim.dp(3)));
-        row.addView(item, new LinearLayout.LayoutParams(0, -1, 1));
+        // A tab can change in place without replacing the focused view.
+        var normal = item.getBackground();
+        item.setBackground(null);
+        var background = new StateListDrawable();
+        background.addState(new int[]{android.R.attr.state_selected}, new android.graphics.drawable.InsetDrawable(
+                surface(tone(.19f), 8, tone(.30f)), 0, Dim.dp(3), 0, Dim.dp(3)));
+        background.addState(android.util.StateSet.WILD_CARD, normal);
+        item.setBackground(background);
+        item.setMinWidth(Dim.dp48);
+        final int width = scrollable ? LinearLayout.LayoutParams.WRAP_CONTENT : 0;
+        row.addView(item, new LinearLayout.LayoutParams(width, -1, 1));
+        if (scrollable && selected) {
+            item.post(() -> item.requestRectangleOnScreen(
+                    new android.graphics.Rect(0, 0, item.getWidth(), item.getHeight()), true));
+        }
     }
 
-    static void divider(LinearLayout column) {
+    static View divider(LinearLayout column) {
         View rule = new View(column.getContext());
         rule.setBackgroundColor(tone(.15f));
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, Dim.dp1);
         params.topMargin = Dim.dp8;
         params.bottomMargin = Dim.dp8;
         column.addView(rule, params);
+        return rule;
     }
 
     record Focus(Object accessibilityTag, Object keyboardTag) {}
 
     static Focus rememberFocus(View root) {
+        View focused = ViewTree.find(root, View::isAccessibilityFocused);
         View keyboard = root.findFocus();
-        return new Focus(accessibilityTag(root), keyboard == null ? null : keyboard.getTag());
-    }
-
-    private static Object accessibilityTag(View view) {
-        if (view.isAccessibilityFocused()) return view.getTag();
-        if (view instanceof ViewGroup group) {
-            for (int i = 0; i < group.getChildCount(); i++) {
-                Object tag = accessibilityTag(group.getChildAt(i));
-                if (tag != null) return tag;
-            }
-        }
-        return null;
+        return new Focus(focused == null ? null : focused.getTag(), keyboard == null ? null : keyboard.getTag());
     }
 
     // The accessibility focus is put back where the user had it before the views were built again.

@@ -28,14 +28,6 @@ public final class JiebaSegmenter {
     private JiebaSegmenter() {
     }
 
-    /** {@return one group id per Han character and -1 elsewhere, or null when the dictionary is not loaded} */
-    @Nullable
-    public static int[] wordGroups(String line) {
-        try (WordReadingTable table = JiebaSegmentStore.words()) {
-            return table == null ? null : wordGroups(line, table);
-        }
-    }
-
     /** Normalizes Chinese text for the simplified jieba word table, preserving indexes. */
     public static String forWordTable(String text) {
         return forWordTable(text, CharactersConverter::toSimplified);
@@ -71,9 +63,8 @@ public final class JiebaSegmenter {
 
     @Nullable
     static int[] wordGroups(String line, Normalizer normalize) {
-        try (WordReadingTable table = JiebaSegmentStore.words()) {
-            return table == null ? null : wordGroups(line, table, normalize);
-        }
+        WordReadingTable table = WordListStore.JIEBA.table();
+        return table == null ? null : wordGroups(line, table, normalize);
     }
 
     /** Same segmentation with a custom lookup normalizer, kept for tests without Android ICU. */
@@ -85,8 +76,8 @@ public final class JiebaSegmenter {
         }
         String lookup = normalize.normalize(line);
         final int n = line.length();
-        final double[] best = new double[n + 1];
-        final int[] next = new int[n + 1];
+        double[] best = new double[n + 1];
+        int[] next = new int[n + 1];
         best[n] = 0.0;
         for (int i = n - 1; i >= 0; i--) {
             // No word covers this character, so it counts as a word seen once.
@@ -94,7 +85,7 @@ public final class JiebaSegmenter {
             int end = i + 1;
             final int max = Math.min(n, i + WordReadingTable.MAX_WORD_LENGTH);
             for (int j = i + 1; j <= max; j++) {
-                final String frequency = table.reading(lookup.substring(i, j));
+                String frequency = table.reading(lookup.substring(i, j));
                 if (frequency == null) continue;
                 final double weight = frequency(frequency);
                 if (weight <= 0.0) continue;
@@ -109,7 +100,7 @@ public final class JiebaSegmenter {
             next[i] = end;
         }
 
-        final int[] groups = new int[n];
+        int[] groups = new int[n];
         Arrays.fill(groups, -1);
         int group = 0;
         for (int i = 0; i < n; i = next[i]) {

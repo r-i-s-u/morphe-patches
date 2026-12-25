@@ -1,6 +1,7 @@
 /*
  * Copyright 2026 Morphe.
  * https://github.com/MorpheApp/morphe-patches/pull/4163
+ * https://github.com/MorpheApp/morphe-patches/pull/6375
  *
  * See the included NOTICE file for GPLv3 Section 7 terms that apply to this code.
  */
@@ -12,6 +13,7 @@ import static app.morphe.extension.shared.StringRef.str;
 import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.Canvas;
 import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
 import android.text.Layout;
@@ -27,13 +29,13 @@ import android.text.style.MetricAffectingSpan;
 import android.text.style.ReplacementSpan;
 import android.view.View;
 import android.view.ViewParent;
+import android.view.ViewGroup;
 
 import androidx.annotation.GuardedBy;
+import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
-import com.facebook.litho.ComponentHost;
-import com.facebook.litho.TextContent;
-
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -47,13 +49,18 @@ import java.util.regex.Pattern;
 import app.morphe.extension.shared.Logger;
 import app.morphe.extension.shared.ResourceUtils;
 import app.morphe.extension.shared.Utils;
+import app.morphe.extension.shared.patches.ElementHostsPatch;
+import app.morphe.extension.shared.patches.LithoHostsPatch;
+import app.morphe.extension.shared.patches.RenderNextElementsPatch;
 import app.morphe.extension.shared.patches.components.ContextInterface;
-import app.morphe.extension.shared.spoof.SpoofAppVersionPatch;
 import app.morphe.extension.shared.translation.TextTranslator;
 import app.morphe.extension.shared.ui.CustomDialog;
 import app.morphe.extension.shared.ui.Dim;
+import app.morphe.extension.shared.ui.TranslucentDrawable;
+import app.morphe.extension.youtube.patches.spoof.SpoofAppVersionPatch;
 import app.morphe.extension.youtube.patches.utils.FeedVideoCardsPatch;
 import app.morphe.extension.youtube.patches.utils.FlyoutUtils;
+import app.morphe.extension.youtube.patches.utils.PostTexts;
 import app.morphe.extension.youtube.patches.utils.ProtoNode;
 import app.morphe.extension.youtube.settings.Settings;
 
@@ -71,16 +78,16 @@ import app.morphe.extension.youtube.settings.Settings;
  * Texts that Litho creates again are replaced with their translation as well.
  * <p>
  * If the text can not be translated, it is sent to the translation app of the device.
+ * <p>
+ * RenderNext draws a post with its own root view, and its texts as paint units. The translation is shown
+ * by giving the text paint unit a layout of the translation, see {@link RenderNextTextDrawable}.
  */
 @SuppressWarnings("unused")
 public final class PostTranslatePatch {
 
     public static final boolean ENABLED = isPatchIncluded() && Settings.POST_TRANSLATE.get();
 
-    private static final boolean USE_EXPERIMENTAL_ICONS = VersionCheckPatch.IS_20_31_OR_GREATER
-            && !SpoofAppVersionPatch.isSpoofingToLessThan("20.31.00");
-
-    private static final String[] TRANSLATE_ICONS = USE_EXPERIMENTAL_ICONS
+    private static final String[] TRANSLATE_ICONS = SpoofAppVersionPatch.HAS_EXPERIMENTAL_ICONS
             ? new String[]{"yt_outline_experimental_translate_vd_theme_24", "yt_outline_translate_black_24"}
             : new String[]{"yt_outline_translate_black_24", "yt_outline_experimental_translate_vd_theme_24"};
 
@@ -101,8 +108,6 @@ public final class PostTranslatePatch {
      */
     private static final String POST = "post";
 
-    /** The shown text can join the lines of the post text, or show invisible format characters. */
-    private static final Pattern WHITESPACE_PATTERN = Pattern.compile("[\\s\\p{Cf}]+");
     private static final Pattern LETTER_PATTERN = Pattern.compile("\\p{L}");
     private static final Pattern DIGIT_PATTERN = Pattern.compile("\\p{Nd}");
 
@@ -183,28 +188,11 @@ public final class PostTranslatePatch {
     private PostTranslatePatch() {
     }
 
-    private static String normalize(CharSequence text) {
-        return WHITESPACE_PATTERN.matcher(text).replaceAll(" ").trim();
-    }
-
     private static boolean isPostText(String text) {
         return text.length() >= MIN_TEXT_LENGTH
                 && !FeedVideoCardsPatch.hasTemplate(text)
                 && !text.startsWith("http")
                 && LETTER_PATTERN.matcher(text).find();
-    }
-
-    /**
-     * @return The start of a text cut off with an ellipsis, such as a long post text
-     *         followed by Read more, or null if the text is not cut off.
-     */
-    @Nullable
-    private static String getCutOffStart(String text) {
-        int index = text.indexOf("...");
-        if (index < 0) {
-            index = text.indexOf('…');
-        }
-        return index >= MIN_CUT_OFF_LENGTH ? normalize(text.substring(0, index)) : null;
     }
 
     // region Elements
@@ -232,7 +220,7 @@ public final class PostTranslatePatch {
 
             synchronized (postTexts) {
                 for (String text : texts) {
-                    String key = normalize(text);
+                    String key = PostTexts.normalize(text);
                     if (isPostText(key)) {
                         postTexts.put(key, text);
                     }
@@ -263,14 +251,14 @@ public final class PostTranslatePatch {
      */
     @Nullable
     private static String findPostText(String shown) {
-        String text = normalize(shown);
+        String text = PostTexts.normalize(shown);
         synchronized (postTexts) {
             String original = postTexts.get(text);
             if (original != null) {
                 return original;
             }
             // A long post text is cut off and shows only its start.
-            String start = getCutOffStart(shown);
+            String start = PostTexts.getCutOffStart(shown, MIN_CUT_OFF_LENGTH);
             if (start == null) {
                 return null;
             }
@@ -304,7 +292,7 @@ public final class PostTranslatePatch {
                 if (translations.isEmpty()) {
                     return text;
                 }
-                translation = translations.get(normalize(text));
+                translation = translations.get(PostTexts.normalize(text));
             }
             if (translation != null) {
                 Logger.printDebug(() -> "Replaced post text with its translation");
@@ -387,7 +375,7 @@ public final class PostTranslatePatch {
     @Nullable
     private static String getOriginalKey(String shown) {
         synchronized (translations) {
-            return originals.get(normalize(shown));
+            return originals.get(PostTexts.normalize(shown));
         }
     }
 
@@ -404,7 +392,12 @@ public final class PostTranslatePatch {
     /**
      * Collects the texts of the host and its child hosts, with the drawables that show them.
      */
-    private static void collectShownTexts(ComponentHost root, ComponentHost host, List<ShownText> texts) {
+    private static void collectShownTexts(ViewGroup root, ViewGroup host, List<ShownText> texts) {
+        if (RenderNextElementsPatch.isRenderNextView(host)) {
+            collectRenderNextShownTexts(root, host, texts);
+            return;
+        }
+
         List<CharSequence> drawableTexts = new ArrayList<>();
         for (Object content : ((ComponentHostInterface) host).patch_getMountedContents()) {
             if (!(content instanceof TextDrawableInterface drawable)) {
@@ -421,20 +414,114 @@ public final class PostTranslatePatch {
         }
 
         // Texts whose drawable was not found.
-        TextContent textContent = host.getTextContent();
-        if (textContent != null) {
-            for (CharSequence text : textContent.getTextItems()) {
-                if (text != null && !drawableTexts.contains(text)) {
-                    texts.add(new ShownText(text.toString(), null, null));
-                }
+        for (CharSequence text : ElementHostsPatch.getTexts(host)) {
+            if (text != null && !drawableTexts.contains(text)) {
+                texts.add(new ShownText(text.toString(), null, null));
             }
         }
 
         for (int i = 0, count = host.getChildCount(); i < count; i++) {
             View child = host.getChildAt(i);
-            if (child.getVisibility() == View.VISIBLE && child instanceof ComponentHost childHost) {
+            if (child.getVisibility() == View.VISIBLE && child instanceof ViewGroup childHost
+                    && LithoHostsPatch.isLithoHost(childHost)) {
                 collectShownTexts(root, childHost, texts);
             }
+        }
+    }
+
+    /**
+     * RenderNext draws the texts as paint units of the view and its child views,
+     * which are shown through {@link RenderNextTextDrawable}.
+     */
+    private static void collectRenderNextShownTexts(ViewGroup root, View view, List<ShownText> texts) {
+        for (ElementHostsPatch.DrawnText drawnText : ElementHostsPatch.getDrawnTexts(view)) {
+            Rect bounds = new Rect(drawnText.bounds());
+            root.offsetDescendantRectToMyCoords(view, bounds);
+            Object unit = drawnText.unit();
+            texts.add(new ShownText(drawnText.text().toString(),
+                    unit == null ? null : RenderNextTextDrawable.of(unit, view), bounds));
+        }
+
+        if (view instanceof ViewGroup group) {
+            for (int i = 0, count = group.getChildCount(); i < count; i++) {
+                View child = group.getChildAt(i);
+                if (child.getVisibility() == View.VISIBLE && RenderNextElementsPatch.isRenderNextView(child)) {
+                    collectRenderNextShownTexts(root, child, texts);
+                }
+            }
+        }
+    }
+
+    /**
+     * Shows a RenderNext text paint unit as a text drawable, so a translation is shown
+     * by giving the paint unit a layout of the translation, like the text drawables of Litho.
+     * Each paint unit has one, so it is found again in {@link #translatedDrawables}.
+     * Used only on the main thread.
+     */
+    private static final class RenderNextTextDrawable extends TranslucentDrawable implements TextDrawableInterface {
+        /** Paint units -> their drawable. */
+        private static final Map<Object, RenderNextTextDrawable> drawables = new WeakHashMap<>();
+
+        private final WeakReference<Object> unitRef;
+        private WeakReference<View> viewRef;
+
+        private RenderNextTextDrawable(Object unit, View view) {
+            unitRef = new WeakReference<>(unit);
+            viewRef = new WeakReference<>(view);
+        }
+
+        static RenderNextTextDrawable of(Object unit, View view) {
+            RenderNextTextDrawable drawable = drawables.get(unit);
+            if (drawable == null) {
+                drawable = new RenderNextTextDrawable(unit, view);
+                drawables.put(unit, drawable);
+            } else {
+                drawable.viewRef = new WeakReference<>(view);
+            }
+            return drawable;
+        }
+
+        @Nullable
+        @Override
+        public Layout patch_getLayout() {
+            return RenderNextElementsPatch.getTextLayout(unitRef.get());
+        }
+
+        @Override
+        public void patch_setLayout(Layout layout) {
+            RenderNextElementsPatch.setTextLayout(unitRef.get(), layout);
+        }
+
+        @Nullable
+        @Override
+        public CharSequence patch_getText() {
+            Layout layout = patch_getLayout();
+            return layout == null ? null : layout.getText();
+        }
+
+        /**
+         * The paint unit draws the text of its layout.
+         */
+        @Override
+        public void patch_setText(CharSequence text) {
+        }
+
+        /**
+         * The view that draws the paint unit draws it again.
+         */
+        @Override
+        public void invalidateSelf() {
+            View view = viewRef.get();
+            if (view != null) {
+                view.invalidate();
+            }
+        }
+
+        /**
+         * Not drawn itself: the paint unit is drawn by its view.
+         */
+        @Override
+        public void draw(@NonNull Canvas canvas) {
         }
     }
 
@@ -468,7 +555,7 @@ public final class PostTranslatePatch {
             }
             // The drawable can be used again by another post while the text is translated.
             String original = findPostText(text.toString());
-            if (original == null || !normalize(original).equals(key)) {
+            if (original == null || !PostTexts.normalize(original).equals(key)) {
                 Logger.printDebug(() -> "The drawable shows another text");
                 return;
             }
@@ -517,12 +604,13 @@ public final class PostTranslatePatch {
      * @return The text of the post that contains the view, or null if the post has no text.
      */
     @Nullable
-    private static PostText findPostText(View sender, ComponentHost root) {
+    private static PostText findPostText(View sender, ViewGroup root) {
         // The hosts around the view are checked from the inside out, as a root host
         // can show many posts, such as a shelf of posts.
-        ViewParent parent = sender instanceof ComponentHost host ? host : sender.getParent();
+        ViewParent parent = sender instanceof ViewGroup host && ElementHostsPatch.isElementHost(host)
+                ? host : sender.getParent();
         while (parent instanceof View view) {
-            if (view instanceof ComponentHost host) {
+            if (view instanceof ViewGroup host && ElementHostsPatch.isElementHost(host)) {
                 PostText postText = findPostTextOfHost(host);
                 if (postText != null || host == root) {
                     return postText;
@@ -537,7 +625,7 @@ public final class PostTranslatePatch {
      * @return The text of the post the host shows, or null if it does not show the text of a post.
      */
     @Nullable
-    private static PostText findPostTextOfHost(ComponentHost root) {
+    private static PostText findPostTextOfHost(ViewGroup root) {
         List<ShownText> shownTexts = new ArrayList<>();
         collectShownTexts(root, root, shownTexts);
 
@@ -555,7 +643,7 @@ public final class PostTranslatePatch {
                     original = key;
                 }
             } else {
-                if (!isPostText(normalize(text))) {
+                if (!isPostText(PostTexts.normalize(text))) {
                     continue;
                 }
                 original = findPostText(text);
@@ -565,7 +653,7 @@ public final class PostTranslatePatch {
                         && DIGIT_PATTERN.matcher(original).find())) {
                     continue;
                 }
-                key = normalize(original);
+                key = PostTexts.normalize(original);
             }
             candidates.add(new PostText(shown, original, key, showsTranslation));
         }
@@ -599,7 +687,7 @@ public final class PostTranslatePatch {
             }
         }
 
-        final PostText chosen = best;
+        PostText chosen = best;
         Logger.printDebug(() -> {
             StringBuilder builder = new StringBuilder();
             for (PostText candidate : candidates) {
@@ -620,7 +708,7 @@ public final class PostTranslatePatch {
      * Shows the translations again, as Litho can mount the drawables of the post again.
      * Must be called on the main thread.
      */
-    public static void onRootLaidOut(ComponentHost root) {
+    public static void onRootLaidOut(ViewGroup root) {
         if (!ENABLED || !hasTranslations()) {
             return;
         }
@@ -638,7 +726,7 @@ public final class PostTranslatePatch {
                 if (original == null) {
                     continue;
                 }
-                String key = normalize(original);
+                String key = PostTexts.normalize(original);
                 String translation = getTranslation(key);
                 if (translation != null) {
                     showTranslation(shown.drawable(), key, translation);
@@ -651,22 +739,24 @@ public final class PostTranslatePatch {
 
     /**
      * @return If the host or its child hosts show an original text that has a translation.
+     *         The child views of a RenderNext view show texts too.
      */
-    private static boolean showsTranslatedText(ComponentHost host) {
-        TextContent textContent = host.getTextContent();
-        if (textContent != null) {
-            for (CharSequence text : textContent.getTextItems()) {
-                if (text == null || text.length() < MIN_TEXT_LENGTH) {
-                    continue;
-                }
-                String original = findPostText(text.toString());
-                if (original != null && getTranslation(normalize(original)) != null) {
-                    return true;
-                }
+    private static boolean showsTranslatedText(View host) {
+        for (CharSequence text : ElementHostsPatch.getTexts(host)) {
+            if (text == null || text.length() < MIN_TEXT_LENGTH) {
+                continue;
+            }
+            String original = findPostText(text.toString());
+            if (original != null && getTranslation(PostTexts.normalize(original)) != null) {
+                return true;
             }
         }
-        for (int i = 0, count = host.getChildCount(); i < count; i++) {
-            if (host.getChildAt(i) instanceof ComponentHost child && showsTranslatedText(child)) {
+        if (!(host instanceof ViewGroup group)) {
+            return false;
+        }
+        for (int i = 0, count = group.getChildCount(); i < count; i++) {
+            View child = group.getChildAt(i);
+            if (ElementHostsPatch.isElementHost(child) && showsTranslatedText(child)) {
                 return true;
             }
         }
@@ -711,7 +801,7 @@ public final class PostTranslatePatch {
                 return index;
             }
 
-            ComponentHost root = FeedVideoCardsPatch.findTappedRootHost(sender);
+            ViewGroup root = FeedVideoCardsPatch.findTappedRootHost(sender);
             if (root == null) {
                 return index;
             }
@@ -749,7 +839,7 @@ public final class PostTranslatePatch {
     // region Translation
 
     private static void translate(PostText postText, Context context) {
-        final String key = postText.key();
+        String key = postText.key();
         String translation = getTranslation(key);
         if (translation != null) {
             showTranslation(postText, translation, context);
@@ -760,8 +850,8 @@ public final class PostTranslatePatch {
         }
         Utils.showToastShort(str("morphe_translating"));
 
-        final String original = postText.original();
-        final String language = TextTranslator.resolveLanguage(Settings.POST_TRANSLATE_LANGUAGE.get());
+        String original = postText.original();
+        String language = TextTranslator.resolveLanguage(Settings.TRANSLATE_LANGUAGE.get());
         Utils.runOnBackgroundThread(() -> {
             String result = null;
             try {
@@ -781,7 +871,7 @@ public final class PostTranslatePatch {
                 Logger.printInfo(() -> "Could not translate the post to: " + language, ex);
             }
 
-            final String translated = result;
+            String translated = result;
             Utils.runOnMainThread(() -> {
                 pendingTranslations.remove(key);
                 if (translated == null || translated.isEmpty()) {
@@ -789,7 +879,7 @@ public final class PostTranslatePatch {
                     openTranslationApp(context, original);
                     return;
                 }
-                if (normalize(translated).equals(key)) {
+                if (PostTexts.normalize(translated).equals(key)) {
                     Logger.printDebug(() -> "Translation to " + language + " is the same text: " + key);
                     Utils.showToastShort(str("morphe_post_translate_same_language"));
                     return;
@@ -797,9 +887,9 @@ public final class PostTranslatePatch {
                 synchronized (translations) {
                     String previous = translations.put(key, translated);
                     if (previous != null) {
-                        originals.remove(normalize(previous));
+                        originals.remove(PostTexts.normalize(previous));
                     }
-                    originals.put(normalize(translated), key);
+                    originals.put(PostTexts.normalize(translated), key);
                     // The oldest translations are removed from the size restricted map.
                     originals.values().retainAll(translations.keySet());
                 }
@@ -820,11 +910,11 @@ public final class PostTranslatePatch {
     }
 
     private static void showOriginal(PostText postText) {
-        final String key = postText.key();
+        String key = postText.key();
         synchronized (translations) {
             String translation = translations.remove(key);
             if (translation != null) {
-                originals.remove(normalize(translation));
+                originals.remove(PostTexts.normalize(translation));
             }
         }
         TextDrawableInterface drawable = postText.shown().drawable();

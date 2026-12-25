@@ -13,9 +13,6 @@ package app.morphe.extension.shared.patches.components;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
-import com.google.protobuf.CodedInputStream;
-import com.google.protobuf.WireFormat;
-
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Iterator;
@@ -24,13 +21,15 @@ import java.util.List;
 import app.morphe.extension.shared.Logger;
 import app.morphe.extension.shared.StringTrieSearch;
 import app.morphe.extension.shared.Utils;
+import app.morphe.extension.shared.innertube.utils.ProtoPath;
+import app.morphe.extension.shared.patches.RenderNextElementsPatch;
 import app.morphe.extension.shared.settings.SharedYouTubeSettings;
 
 @SuppressWarnings("unused")
 public final class LithoFilterPatch {
 
     /**
-     * What {@link SharedYouTubeSettings#DEBUG_LITHO} logs of each Litho component.
+     * What {@link SharedYouTubeSettings#DEBUG_LITHO} logs of each Litho component and RenderNext element.
      */
     public enum LithoLogging {
         DISABLED,
@@ -48,7 +47,7 @@ public final class LithoFilterPatch {
      * Simple wrapper to pass the litho parameters through the prefix search,
      * computing accessibility string and buffer ascii strings lazily only when needed.
      */
-    private static final class LithoFilterParameters {
+    static final class LithoFilterParameters {
         final ContextInterface contextInterface;
         final String identifier;
         final CharSequence path;
@@ -84,9 +83,14 @@ public final class LithoFilterPatch {
          */
         public byte[] buffer() {
             if (buffer == null) {
-                byte[] bytes = element instanceof ElementBytesInterface elementBytes
-                        ? elementBytes.patch_getElementBytes()
-                        : null;
+                byte[] bytes;
+                if (element instanceof byte[] elementBytes) {
+                    bytes = elementBytes;
+                } else if (element instanceof ElementBytesInterface elementBytes) {
+                    bytes = elementBytes.patch_getElementBytes();
+                } else {
+                    bytes = null;
+                }
                 // Use an empty buffer if there is none, so the litho id/path filters that do not use a buffer still work.
                 buffer = bytes == null ? EMPTY_BYTE_ARRAY : bytes;
             }
@@ -208,7 +212,7 @@ public final class LithoFilterPatch {
      */
     private static final int LITHO_LAYOUT_THREAD_POOL_SIZE = 1;
 
-    private static final byte[] EMPTY_BYTE_ARRAY = new byte[0];
+    static final byte[] EMPTY_BYTE_ARRAY = new byte[0];
 
     /**
      * List item without the spacing of the list. The lists look up the spacing of an item by the item,
@@ -233,9 +237,8 @@ public final class LithoFilterPatch {
      */
     private static final int[] GRID_ITEM_POSITION_PATH = {1, 168777401, 5, 519005951, 17, 16};
 
-    private static final StringTrieSearch contextSearchTree = new StringTrieSearch();
-    private static final StringTrieSearch pathSearchTree = new StringTrieSearch();
-    private static final StringTrieSearch identifierSearchTree = new StringTrieSearch();
+    static final StringTrieSearch pathSearchTree = new StringTrieSearch();
+    static final StringTrieSearch identifierSearchTree = new StringTrieSearch();
 
     static {
 
@@ -402,6 +405,9 @@ public final class LithoFilterPatch {
                     if (item != null) {
                         setListItemFiltered(item);
                         removeListItem(item);
+                    } else {
+                        Logger.printDebug(() -> "Filtered element is shown by an item that is not removed: "
+                                + contextInterface.patch_getIdentifier());
                     }
                 }
             }
@@ -423,6 +429,10 @@ public final class LithoFilterPatch {
             if (element != null && element.length == 0) {
                 setListItemFiltered(item);
                 removeListItem(item);
+            } else if (element != null) {
+                // The order of the elements shows what is at the place of an empty space in a list.
+                Logger.printDebug(() -> "List item: " + item
+                        + " element: " + RenderNextElementsPatch.findElementIdentifier(element));
             }
         } catch (Exception ex) {
             Logger.printException(() -> "removeHiddenElementListItem failure", ex);
@@ -553,40 +563,16 @@ public final class LithoFilterPatch {
             return;
         }
         try {
-            int start = 0;
-            int end = element.length;
-            for (int depth = 0; depth < GRID_ITEM_POSITION_PATH.length; depth++) {
-                final int field = GRID_ITEM_POSITION_PATH[depth];
-                final boolean isPosition = depth == GRID_ITEM_POSITION_PATH.length - 1;
-                CodedInputStream input = CodedInputStream.newInstance(element, start, end - start);
-                int messageStart = -1;
-                while (!input.isAtEnd()) {
-                    final int tag = input.readTag();
-                    final int wireType = WireFormat.getTagWireType(tag);
-                    if (WireFormat.getTagFieldNumber(tag) != field) {
-                        input.skipField(tag);
-                    } else if (isPosition && wireType == WireFormat.WIRETYPE_VARINT) {
-                        final int positionStart = start + input.getTotalBytesRead();
-                        final long position = input.readRawVarint64();
-                        // Positions start at 0. A position of one byte stays one byte, so it's changed in place.
-                        if (position > 0 && start + input.getTotalBytesRead() == positionStart + 1) {
-                            element[positionStart] = (byte) (position - 1);
-                            Logger.printDebug(() -> "Moved grid item back to position: " + (position - 1));
-                        }
-                        return;
-                    } else if (!isPosition && wireType == WireFormat.WIRETYPE_LENGTH_DELIMITED) {
-                        final int length = input.readRawVarint32();
-                        messageStart = start + input.getTotalBytesRead();
-                        end = messageStart + length;
-                        break;
-                    } else {
-                        input.skipField(tag);
-                    }
-                }
-                if (messageStart < 0) {
-                    return;
-                }
-                start = messageStart;
+            final int index = ProtoPath.findVarint(element, GRID_ITEM_POSITION_PATH);
+            if (index < 0) {
+                return;
+            }
+            // Positions start at 0. A position of one byte stays one byte, so it's changed in place.
+            // The first byte of a longer position is negative.
+            final byte position = element[index];
+            if (position > 0) {
+                element[index] = (byte) (position - 1);
+                Logger.printDebug(() -> "Moved grid item back to position: " + (position - 1));
             }
         } catch (Exception ex) {
             Logger.printException(() -> "moveGridItemBack failure", ex);

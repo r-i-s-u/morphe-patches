@@ -17,6 +17,7 @@ import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.instructions
+import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
 import app.morphe.patcher.fieldAccess
 import app.morphe.patcher.opcode
 import app.morphe.patcher.patch.PatchException
@@ -42,6 +43,7 @@ import app.morphe.util.findInstructionIndicesReversedOrThrow
 import app.morphe.util.indexOfFirstInstructionOrThrow
 import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
+import com.android.tools.smali.dexlib2.builder.BuilderInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.Instruction
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
@@ -62,7 +64,7 @@ private const val EXTENSION_TOOLBAR_INTERFACE =
 private lateinit var hookNavigationButtonCreatedMethodRef : WeakReference<MutableMethod>
 
 private lateinit var bottomBarContainerMethodRef: WeakReference<MutableMethod>
-private var bottomBarContainerInsertIndex = -1
+private lateinit var bottomBarContainerInstruction: BuilderInstruction
 private var bottomBarContainerRegister = -1
 private var bottomBarContainerOffset = 0
 
@@ -70,10 +72,12 @@ fun addBottomBarContainerHook(
     descriptor: String,
     highPriority: Boolean = false
 ) {
+    // Other patches can add instructions to the start of the method, so the index is not constant.
+    val instructionIndex = bottomBarContainerInstruction.location.index
     val insertIndex = if (highPriority) {
-        bottomBarContainerInsertIndex
+        instructionIndex - bottomBarContainerOffset
     } else {
-        bottomBarContainerInsertIndex + bottomBarContainerOffset
+        instructionIndex
     }
 
     bottomBarContainerMethodRef.get()!!.addInstruction(
@@ -239,6 +243,16 @@ fun addSearchResultsViewHook(descriptor: String) {
  */
 fun addSearchViewHook(descriptor: String) {
     SearchFragmentOnCreateViewFingerprint.method.addCreatedViewHook(descriptor)
+}
+
+/**
+ * Calls the extension method with the page and the view it returns when the downloads page creates its view.
+ *
+ * @param descriptor Static extension method with an Object parameter, the page,
+ *                   and a View parameter. The View can be null.
+ */
+fun addDownloadsViewHook(descriptor: String) {
+    DownloadsFragmentOnCreateViewFingerprint.method.addCreatedViewHook(descriptor)
 }
 
 internal val browseIdHookPatch = patch(description = "Hooks the browse id of the page that is shown.") {
@@ -453,11 +467,41 @@ val navigationBarHookPatch = patch(description = "Hooks the active navigation or
         }
 
         // Hook onto navigation bar touches. Needed to detect a tap on the selected
-        // navigation button closes the search, as the button is not selected again.
+        // navigation button closes the search, as the button is not selected again,
+        // and to keep the navigation bar the replaced raw coordinates below are relative to.
         PivotBarDispatchTouchEventFingerprint.method.addInstruction(
             0,
-            "invoke-static { p1 }, $EXTENSION_CLASS->navigationBarTouched(Landroid/view/MotionEvent;)V",
+            "invoke-static/range { p0 .. p1 }, $EXTENSION_CLASS->navigationBarTouched(Landroid/view/View;Landroid/view/MotionEvent;)V",
         )
+
+        // The navigation bar finds the button under a touch from the raw coordinates of the touch,
+        // which are wrong in a scaled window, such as the floating window of some devices.
+        // Replace them with coordinates found from the touch relative to the navigation bar.
+        listOf(
+            PivotBarGestureSingleTapUpFingerprint,
+            PivotBarGestureShowPressFingerprint,
+            PivotBarLongPressButtonFingerprint,
+            PivotBarDispatchScrollFingerprint
+        ).forEach { fingerprint ->
+            fingerprint.method.apply {
+                findInstructionIndicesReversedOrThrow {
+                    val reference = getReference<MethodReference>()
+                    reference?.definingClass == "Landroid/view/MotionEvent;"
+                            && (reference.name == "getRawX" || reference.name == "getRawY")
+                }.forEach { index ->
+                    val instruction = getInstruction<FiveRegisterInstruction>(index)
+                    val register = instruction.registerC
+                    // X or Y.
+                    val axis = instruction.getReference<MethodReference>()!!.name.removePrefix("getRaw")
+
+                    replaceInstruction(
+                        index,
+                        "invoke-static { v$register }, " +
+                                "$EXTENSION_CLASS->getTouchRaw$axis(Landroid/view/MotionEvent;)F"
+                    )
+                }
+            }
+        }
 
         // Hook onto back button pressed. Needed to fix race problem with
         // Litho filtering based on navigation tab before the tab is updated.
@@ -511,9 +555,9 @@ val navigationBarHookPatch = patch(description = "Hooks the active navigation or
         InitializeBottomBarContainerFingerprint.let {
             it.method.apply {
                 bottomBarContainerMethodRef = WeakReference(this)
-                bottomBarContainerInsertIndex = it.instructionMatches.last().index
-                bottomBarContainerRegister =
-                    getInstruction<FiveRegisterInstruction>(bottomBarContainerInsertIndex).registerC
+                val index = it.instructionMatches.last().index
+                bottomBarContainerInstruction = getInstruction<BuilderInstruction>(index)
+                bottomBarContainerRegister = getInstruction<FiveRegisterInstruction>(index).registerC
             }
         }
 

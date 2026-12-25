@@ -45,9 +45,6 @@ public final class AiProtocolDetector {
             @Nullable String suggestedModel,
             String reason
     ) {
-        public boolean uncertain() {
-            return !locked || confidence != Confidence.HIGH;
-        }
     }
 
     /** Result of a test/save probe. */
@@ -66,11 +63,6 @@ public final class AiProtocolDetector {
         public static ValidationResult failure(String error, AiProtocol protocol,
                                                boolean locked, Confidence confidence, String reason) {
             return new ValidationResult(error, protocol, locked, confidence, reason);
-        }
-
-        /** Never claims 100% certainty. */
-        public boolean uncertain() {
-            return !locked || confidence != Confidence.HIGH || error != null;
         }
     }
 
@@ -159,7 +151,7 @@ public final class AiProtocolDetector {
         String preferredError = null;
 
         for (AiProtocol candidate : candidates) {
-            String error = probe(endpoint.withProtocol(candidate), candidate);
+            String error = OpenAIClient.validationError(endpoint.withProtocol(candidate));
             if (error == null) {
                 boolean locked = urlLocked && candidate == preferred;
                 Confidence confidence = locked ? Confidence.HIGH : Confidence.MEDIUM;
@@ -174,18 +166,8 @@ public final class AiProtocolDetector {
 
         // Keep uncertainty on failure; do not silently switch protocol. Show why the
         // protocol the URL/feature pointed at failed, not which probe happened to run last.
-        final String reportedError = preferredError != null ? preferredError : lastError;
+        String reportedError = preferredError != null ? preferredError : lastError;
         return ValidationResult.failure(reportedError, preferred, urlLocked, urlConfidence, urlReason);
-    }
-
-    private static String probe(Endpoint endpoint, AiProtocol protocol) {
-        return switch (protocol) {
-            case OPENAI_COMPATIBLE -> OpenAIClient.validationError(endpoint);
-            case GEMINI -> GeminiNativeClient.validationError(
-                    endpoint.baseUrl(), endpoint.apiToken(), endpoint.model(), endpoint.reasoningEffort());
-            case ANTHROPIC -> AnthropicNativeClient.validationError(
-                    endpoint.baseUrl(), endpoint.apiToken(), endpoint.model(), endpoint.reasoningEffort());
-        };
     }
 
     private static ProtocolGuess guess(AiProtocol protocol, boolean locked, Confidence confidence,
@@ -217,6 +199,13 @@ public final class AiProtocolDetector {
         int f = value.indexOf('#');
         if (f >= 0) value = value.substring(0, f);
         return value;
+    }
+
+    /**
+     * @return The base URL without its query, its fragment and its trailing slashes.
+     */
+    static String trimBaseUrl(String base) {
+        return trimBase(stripQueryAndFragment(base.trim()));
     }
 
     private static String trimBase(String base) {

@@ -130,7 +130,7 @@ public final class VideoInformation extends BaseVideoInformation {
      * Information of the video loaded by one of the two players.
      */
     private static final class PlayerVideo {
-        WeakReference<PlaybackController> playerControllerRef = new WeakReference<>(null);
+        volatile WeakReference<PlaybackController> playerControllerRef = new WeakReference<>(null);
         String channelId = "";
         String channelName = "";
         String videoTitle = "";
@@ -210,6 +210,14 @@ public final class VideoInformation extends BaseVideoInformation {
         return isShortsPlayerInFront() ? shortsPlayerVideo : regularPlayerVideo;
     }
 
+    /**
+     * @return The ID of the video loaded by the regular player, also while the Shorts player is in front,
+     *         or an empty string if none.
+     */
+    public static String getRegularPlayerVideoId() {
+        return regularPlayerVideo.loadedVideoId();
+    }
+
     public static boolean isShortsPlayerInFront() {
         return ShortsPlayerState.isOpen() && !PlayerType.getCurrent().isMaximizedOrFullscreen();
     }
@@ -226,6 +234,11 @@ public final class VideoInformation extends BaseVideoInformation {
         if (pendingPlayerControllerRef != null) {
             startPlayerVideo(playerVideo, pendingPlayerControllerRef);
             pendingPlayerControllerRef = null;
+        } else if (playerVideo == shortsPlayerVideo && playerVideo.playerControllerRef.get() == null
+                && !regularPlayerVideo.videoIdSet && regularPlayerVideo.playerControllerRef.get() != null) {
+            // The first Short can start right before the Shorts player opens, such as if a link to a Short
+            // starts the app. The controller was then assigned to the regular player, which has no video.
+            startPlayerVideo(playerVideo, regularPlayerVideo.playerControllerRef);
         }
         return playerVideo;
     }
@@ -237,6 +250,7 @@ public final class VideoInformation extends BaseVideoInformation {
         playerVideo.videoIdSet = false;
         playerVideo.captionPlaybackEpoch = new Object();
         playerVideo.playerControllerRef = playerControllerRef;
+        if (playerVideo == getPlayerVideo()) NekoCap.observe("");
         playerVideo.videoLength = 0;
         playerVideo.channelId = "";
         playerVideo.channelName = "";
@@ -337,7 +351,7 @@ public final class VideoInformation extends BaseVideoInformation {
             // playbackSpeed = DEFAULT_PLAYBACK_SPEED; // Captured at video start, interferes otherwise.
             playbackSpeedFormattedString = "";
             final float audioPitchOverride = RememberPlaybackSpeedPatch.getPlaybackAudioPitchOverride();
-            final PlayerType playerType = PlayerType.getCurrent();
+            PlayerType playerType = PlayerType.getCurrent();
             final boolean noWatchWhilePlayerActive = playerType.isNoneOrHidden() ||
                     playerType == PlayerType.INLINE_MINIMAL;
             final float newPlaybackAudioPitch = audioPitchOverride > 0.0f &&
@@ -490,15 +504,16 @@ public final class VideoInformation extends BaseVideoInformation {
             playerVideo.playlistId = playerResponsePlaylistId;
         }
         boolean changed = !playerVideo.videoId.equals(newlyLoadedVideoId);
+        final boolean firstPublication = !playerVideo.videoIdSet;
         if (changed) playerVideo.captionPlaybackEpoch = new Object();
         playerVideo.videoId = newlyLoadedVideoId;
         playerVideo.videoIdSet = true;
         if (changed) {
             Logger.printDebug(() -> "New video ID: " + newlyLoadedVideoId);
-            LocalQueuePatch.onVideoChanged();
+            LocalQueuePatch.onVideoChanged(newlyLoadedVideoId);
             onVideoIdChange.invoke(newlyLoadedVideoId);
-            NekoCap.observe(getVideoId());
         }
+        if (changed || firstPublication) NekoCap.observe(getVideoId());
     }
 
     /**
@@ -856,14 +871,36 @@ public final class VideoInformation extends BaseVideoInformation {
         return getPlayerVideo().videoId;
     }
 
-    /** Returns only the ID published for the current foreground playback. */
+    /** Identity of the foreground playback, including transitions between videos. */
     public static Object captionPlaybackEpoch() {
         return getPlayerVideo().captionPlaybackEpoch;
     }
 
+    /** A provider worker can validate its own player without calling into native host objects. */
+    @Nullable
+    public static Object captionPlaybackEpoch(@Nullable PlaybackController player) {
+        if (player == null) return null;
+        // A newly attached controller can still have the previous video's ID. Wait for publication.
+        PlayerVideo slot = getPlayerVideo();
+        if (slot.playerControllerRef.get() != player) {
+            slot = slot == regularPlayerVideo ? shortsPlayerVideo : regularPlayerVideo;
+        }
+        return slot.videoIdSet && slot.playerControllerRef.get() == player ? slot.captionPlaybackEpoch : null;
+    }
+
+    public static boolean isForegroundCaptionPlayer(@Nullable PlaybackController player) {
+        return player != null && getPlayerVideo().playerControllerRef.get() == player;
+    }
+
+    /** Community overlays need local media time, including zero. A retiring player can lose its clock. */
     public static long localPlaybackTime() {
-        PlaybackController controller = getPlayerVideo().playerControllerRef.get();
-        return controller == null ? -1 : controller.patch_getVideoTime();
+        try {
+            PlaybackController controller = getPlayerVideo().playerControllerRef.get();
+            return controller == null ? -1 : controller.patch_getVideoTime();
+        } catch (RuntimeException unavailable) {
+            Logger.printException(() -> "localPlaybackTime failure: " + unavailable.getClass().getSimpleName());
+            return -1;
+        }
     }
 
     public static String getLoadedVideoId() {

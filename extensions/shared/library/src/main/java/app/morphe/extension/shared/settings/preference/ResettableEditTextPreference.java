@@ -43,15 +43,10 @@ public class ResettableEditTextPreference extends EditTextPreference implements 
      */
     private boolean savesSetting;
 
-    public ResettableEditTextPreference(Context context, AttributeSet attrs, int defStyleAttr, int defStyleRes) {
-        super(context, attrs, defStyleAttr, defStyleRes);
-    }
-    public ResettableEditTextPreference(Context context, AttributeSet attrs, int defStyleAttr) {
-        super(context, attrs, defStyleAttr);
-    }
     public ResettableEditTextPreference(Context context, AttributeSet attrs) {
         super(context, attrs);
     }
+
     public ResettableEditTextPreference(Context context) {
         super(context);
     }
@@ -73,11 +68,7 @@ public class ResettableEditTextPreference extends EditTextPreference implements 
         if (setting == null) {
             setting = SettingChange.findSetting(this, Setting.class);
         }
-        savesSetting = setting != null && isPersistent();
-        if (savesSetting) {
-            // Before attaching, which would read the value from the shared preferences.
-            setPersistent(false);
-        }
+        savesSetting = SettingChange.takeOverPersisting(this, setting);
 
         super.onAttachedToHierarchy(preferenceManager);
         updateFromSetting();

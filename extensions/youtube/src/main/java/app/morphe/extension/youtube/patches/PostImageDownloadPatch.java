@@ -1,6 +1,7 @@
 /*
  * Copyright 2026 Morphe.
  * https://github.com/MorpheApp/morphe-patches/pull/3966
+ * https://github.com/MorpheApp/morphe-patches/pull/6375
  *
  * See the included NOTICE file for GPLv3 Section 7 terms that apply to this code.
  */
@@ -17,9 +18,7 @@ import android.content.res.Configuration;
 import android.content.res.Resources;
 import android.graphics.Canvas;
 import android.graphics.Color;
-import android.graphics.ColorFilter;
 import android.graphics.Paint;
-import android.graphics.PixelFormat;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
 import android.graphics.Rect;
@@ -41,10 +40,6 @@ import androidx.annotation.GuardedBy;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
-import com.facebook.litho.ComponentHost;
-import com.facebook.litho.TextContent;
-
-import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
@@ -52,6 +47,7 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -68,11 +64,19 @@ import java.util.regex.Pattern;
 import app.morphe.extension.shared.Logger;
 import app.morphe.extension.shared.ResourceUtils;
 import app.morphe.extension.shared.Utils;
-import app.morphe.extension.shared.spoof.SpoofAppVersionPatch;
+import app.morphe.extension.shared.patches.ElementHostsPatch;
+import app.morphe.extension.shared.patches.LithoHostsPatch;
+import app.morphe.extension.shared.patches.RenderNextElementsPatch;
 import app.morphe.extension.shared.theme.ThemeUtils;
+import app.morphe.extension.shared.ui.AfterDetached;
 import app.morphe.extension.shared.ui.Dim;
+import app.morphe.extension.shared.ui.TranslucentDrawable;
+import app.morphe.extension.shared.ui.ViewParents;
+import app.morphe.extension.shared.utils.StreamUtils;
+import app.morphe.extension.youtube.patches.spoof.SpoofAppVersionPatch;
 import app.morphe.extension.youtube.patches.utils.FeedVideoCardsPatch;
 import app.morphe.extension.youtube.patches.utils.FlyoutUtils;
+import app.morphe.extension.youtube.patches.utils.PostTexts;
 import app.morphe.extension.youtube.patches.utils.ProtoNode;
 import app.morphe.extension.youtube.settings.Settings;
 
@@ -93,16 +97,16 @@ import app.morphe.extension.youtube.settings.Settings;
  * of a marked Comment button, or before the menu button of a post of the feed. It downloads the image
  * the post shows, and a Download images item is added to the menu of the post, which downloads
  * all images of the post. Polls and posts with an embedded video are not used.
+ * <p>
+ * RenderNext draws a post with its own root view, whose element has the marker, and draws the buttons
+ * of the post as icons. The download button is placed by the icons of the Share and Comment buttons.
  */
 @SuppressWarnings("unused")
 public final class PostImageDownloadPatch {
 
     public static final boolean ENABLED = isPatchIncluded() && Settings.POST_IMAGE_DOWNLOAD.get();
 
-    private static final boolean USE_EXPERIMENTAL_ICONS = VersionCheckPatch.IS_20_31_OR_GREATER
-            && !SpoofAppVersionPatch.isSpoofingToLessThan("20.31.00");
-
-    private static final String DOWNLOAD_ICON = USE_EXPERIMENTAL_ICONS
+    private static final String DOWNLOAD_ICON = SpoofAppVersionPatch.HAS_EXPERIMENTAL_ICONS
             ? "yt_outline_experimental_download_vd_theme_24"
             : "yt_outline_download_black_24";
 
@@ -137,7 +141,6 @@ public final class PostImageDownloadPatch {
     /** Options of an image url that ask for the image in its original size. */
     private static final String ORIGINAL_SIZE_OPTIONS = "=s0";
     private static final int MAX_DOWNLOAD_BYTES = 50 * 1024 * 1024;
-    private static final int DOWNLOAD_BUFFER_SIZE = 16 * 1024;
     private static final int TIMEOUT_MS = 15_000;
 
     private static final int MIN_TEXT_LENGTH = 4;
@@ -164,6 +167,11 @@ public final class PostImageDownloadPatch {
      */
     private static final String POSTS_LOCKUP = "posts_lockup";
     private static final byte[] POSTS_LOCKUP_BYTES = POSTS_LOCKUP.getBytes(StandardCharsets.US_ASCII);
+
+    /** Icon of the Share button of a RenderNext post. */
+    private static final String RENDER_NEXT_SHARE_ICON = "_SHARE_";
+    /** Icons of the buttons of a RenderNext post the download button is placed next to, in order. */
+    private static final String[] RENDER_NEXT_ANCHOR_ICONS = {RENDER_NEXT_SHARE_ICON, "_TEXT_BUBBLE_"};
 
     /**
      * Invisible character added to the label of the Share button of an image post, followed by
@@ -218,9 +226,7 @@ public final class PostImageDownloadPatch {
     /** Size of an image url, such as =s1080 or =w640-h480. */
     private static final Pattern IMAGE_SIZE_PATTERN = Pattern.compile("(?:^|-)[swh](\\d{1,5})(?=-|$)");
     /** Thumbnail of a video, which an embedded video shows. */
-    private static final Pattern VIDEO_THUMBNAIL_PATTERN = Pattern.compile("/vi(?:_webp)?/[A-Za-z0-9_-]{11}/");
-    /** The shown text can join the lines of the post text, or show invisible format characters. */
-    private static final Pattern WHITESPACE_PATTERN = Pattern.compile("[\\s\\p{Cf}]+");
+    private static final Pattern VIDEO_THUMBNAIL_PATTERN = Pattern.compile("/vi(?:_\\w+)?/[A-Za-z0-9_-]{11}/");
 
     /** Text -> key of the post images, or {@link #AMBIGUOUS}. Oldest texts are removed first. */
     @GuardedBy("itself")
@@ -244,18 +250,14 @@ public final class PostImageDownloadPatch {
     private static int lastPostNumber;
 
     /** Root host -> the post it shows. Used only on the main thread. */
-    private static final Map<ComponentHost, PostCard> cards = new WeakHashMap<>();
+    private static final Map<ViewGroup, PostCard> cards = new WeakHashMap<>();
 
     /**
      * Resets a button moved by {@link PostCard#placeButton}, once Litho removes its view,
      * which can be used again for another component.
      */
     private static final View.OnAttachStateChangeListener SHIFTED_BUTTON_RESET =
-            new View.OnAttachStateChangeListener() {
-                @Override
-                public void onViewAttachedToWindow(@NonNull View view) {
-                }
-
+            new AfterDetached() {
                 @Override
                 public void onViewDetachedFromWindow(@NonNull View view) {
                     view.setTranslationX(0);
@@ -360,23 +362,6 @@ public final class PostImageDownloadPatch {
         return hasSymbol;
     }
 
-    private static String normalize(String text) {
-        return WHITESPACE_PATTERN.matcher(text).replaceAll(" ").trim();
-    }
-
-    /**
-     * @return The start of a text cut off with an ellipsis, such as a long post text
-     *         followed by Read more, or null if the text is not cut off.
-     */
-    @Nullable
-    private static String getCutOffStart(String text) {
-        int index = text.indexOf("...");
-        if (index < 0) {
-            index = text.indexOf('…');
-        }
-        return index >= LONG_TEXT_LENGTH ? normalize(text.substring(0, index)) : null;
-    }
-
     /**
      * @return The size the url asks for, or {@link Integer#MAX_VALUE} if it does not ask for one.
      */
@@ -435,7 +420,7 @@ public final class PostImageDownloadPatch {
             // Post texts with line breaks are not parsed as text fields.
             List<String> texts = ProtoNode.texts(root);
 
-            final String elementIdentifier = findIdentifier(texts);
+            String elementIdentifier = findIdentifier(texts);
             if (elementIdentifier == null) {
                 return bytes;
             }
@@ -467,7 +452,7 @@ public final class PostImageDownloadPatch {
             List<String> current = new ArrayList<>();
             boolean currentHasImage = false;
             for (String text : texts) {
-                final UrlKind kind = getUrlKind(text);
+                UrlKind kind = getUrlKind(text);
                 if (kind == UrlKind.AVATAR && currentHasImage) {
                     posts.add(current);
                     current = new ArrayList<>();
@@ -561,7 +546,7 @@ public final class PostImageDownloadPatch {
 
         synchronized (textPostKeys) {
             for (String postText : texts) {
-                String text = normalize(postText);
+                String text = PostTexts.normalize(postText);
                 if (!isPostText(text)) {
                     continue;
                 }
@@ -617,10 +602,11 @@ public final class PostImageDownloadPatch {
      * The posts of the community of a channel have a Quote button instead of the Share button.
      */
     private static void markShareOrCommentButton(List<ProtoNode> element, String marker, String identifier) {
-        if (!markCommandButton(element, marker, SHARE_ENDPOINT_FIELD, null)
-                && !markCommandButton(element, marker, ENGAGEMENT_PANEL_FIELD, COMMENTS_PANEL_PREFIX)) {
-            Logger.printDebug(() -> "Post without a Share or Comment button: " + identifier);
+        if (markCommandButton(element, marker, SHARE_ENDPOINT_FIELD, null)
+                || markCommandButton(element, marker, ENGAGEMENT_PANEL_FIELD, COMMENTS_PANEL_PREFIX)) {
+            return;
         }
+        Logger.printDebug(() -> "Post without a Share or Comment button: " + identifier);
     }
 
     /**
@@ -770,13 +756,10 @@ public final class PostImageDownloadPatch {
 
     // region Cards
 
-    private static void collectTexts(ComponentHost host, List<String> texts) {
-        TextContent textContent = host.getTextContent();
-        if (textContent != null) {
-            for (CharSequence text : textContent.getTextItems()) {
-                if (text != null) {
-                    addPostText(texts, text);
-                }
+    private static void collectTexts(ViewGroup host, List<String> texts) {
+        for (CharSequence text : ElementHostsPatch.getTexts(host)) {
+            if (text != null) {
+                addPostText(texts, text);
             }
         }
         for (int i = 0, count = host.getChildCount(); i < count; i++) {
@@ -785,7 +768,7 @@ public final class PostImageDownloadPatch {
             if (description != null) {
                 addPostText(texts, description);
             }
-            if (view instanceof ComponentHost child) {
+            if (view instanceof ViewGroup child && LithoHostsPatch.isLithoHost(child)) {
                 collectTexts(child, texts);
             }
         }
@@ -802,7 +785,7 @@ public final class PostImageDownloadPatch {
      * @return The key of the images of the post the root host shows, or null if it is not a post.
      */
     @Nullable
-    private static String findPostKey(ComponentHost root) {
+    private static String findPostKey(ViewGroup root) {
         List<String> texts = new ArrayList<>();
         collectTexts(root, texts);
         if (texts.isEmpty()) {
@@ -812,12 +795,12 @@ public final class PostImageDownloadPatch {
         Map<String, Integer> scores = new HashMap<>();
         synchronized (textPostKeys) {
             for (String shown : texts) {
-                String text = normalize(shown);
+                String text = PostTexts.normalize(shown);
                 String key = textPostKeys.get(text);
                 if (key == null) {
                     // A long post text is cut off and shows only its start,
                     // or is shown with other line breaks or links.
-                    String start = getCutOffStart(shown);
+                    String start = PostTexts.getCutOffStart(shown, LONG_TEXT_LENGTH);
                     if (start != null) {
                         key = findKeyByStart(start);
                     } else if (text.length() >= LONG_TEXT_LENGTH) {
@@ -970,7 +953,7 @@ public final class PostImageDownloadPatch {
      *         or another marked button of the post. Null if it is not shown.
      */
     @Nullable
-    private static View findAnchorButton(ComponentHost root, ViewGroup group, Rect rect,
+    private static View findAnchorButton(ViewGroup root, ViewGroup group, Rect rect,
                                         List<String> labels) {
         for (int i = 0, count = group.getChildCount(); i < count; i++) {
             View child = group.getChildAt(i);
@@ -986,7 +969,7 @@ public final class PostImageDownloadPatch {
                     return child;
                 }
             }
-            if (child instanceof ComponentHost host) {
+            if (child instanceof ViewGroup host && LithoHostsPatch.isLithoHost(host)) {
                 View found = findAnchorButton(root, host, rect, labels);
                 if (found != null) {
                     return found;
@@ -999,7 +982,7 @@ public final class PostImageDownloadPatch {
     /**
      * Collects the other buttons in the row of the anchor button, such as the like and comment buttons.
      */
-    private static void collectRowButtons(ComponentHost root, ViewGroup group, View anchor,
+    private static void collectRowButtons(ViewGroup root, ViewGroup group, View anchor,
                                           Rect anchorRect, List<RowButton> row) {
         for (int i = 0, count = group.getChildCount(); i < count; i++) {
             View child = group.getChildAt(i);
@@ -1014,7 +997,7 @@ public final class PostImageDownloadPatch {
                     row.add(new RowButton(child, rect));
                 }
             }
-            if (child instanceof ComponentHost host) {
+            if (child instanceof ViewGroup host && LithoHostsPatch.isLithoHost(host)) {
                 collectRowButtons(root, host, anchor, anchorRect, row);
             }
         }
@@ -1024,11 +1007,16 @@ public final class PostImageDownloadPatch {
      * Called by {@link FeedVideoCardsPatch} once a root host was laid out.
      * Must be called on the main thread.
      */
-    public static void onRootLaidOut(ComponentHost root) {
+    public static void onRootLaidOut(ViewGroup root) {
         if (!ENABLED) {
             return;
         }
         try {
+            if (isRenderNextRoot(root)) {
+                onRenderNextRootLaidOut(root);
+                return;
+            }
+
             PostCard card = cards.get(root);
             // Most root hosts are not posts and have no anchor button,
             // so the texts are only looked up for the ones that do.
@@ -1058,7 +1046,7 @@ public final class PostImageDownloadPatch {
             }
             card.key = key;
             //noinspection ConstantConditions
-            final Placement placement = isShareDescription(anchor.getContentDescription(), shareLabels)
+            Placement placement = isShareDescription(anchor.getContentDescription(), shareLabels)
                     ? Placement.LEFT_OF_ANCHOR
                     : isLikeButton(anchor) ? Placement.BEFORE_LAST_BUTTON : Placement.ROW_END;
             if (!card.placeButton(root, anchor, anchorRect, placement)) {
@@ -1069,24 +1057,190 @@ public final class PostImageDownloadPatch {
         }
     }
 
+    private static boolean isRenderNextRoot(ViewGroup root) {
+        return RenderNextElementsPatch.isRenderNextView(root) && RenderNextElementsPatch.getRootView(root) == root;
+    }
+
+    /**
+     * A RenderNext post has no button views and no labels on its views: it draws its buttons as image units
+     * of a view. The key of the post is found from the marker in the labels of the element of the root view,
+     * and the download button is placed by the icons the post draws: left of the Share button,
+     * or after the last button of the row of the Comment button.
+     */
+    private static void onRenderNextRootLaidOut(ViewGroup root) {
+        PostCard card = cards.get(root);
+        String key = FeedVideoCardsPatch.isInDialog(root) ? null : getRenderNextPostKey(root);
+        List<RowButton> row = new ArrayList<>();
+        DrawnIcon anchor = key == null ? null : findRenderNextAnchor(root, row);
+        if (anchor == null) {
+            if (card != null) {
+                card.removeButton(root);
+                cards.remove(root);
+            }
+            return;
+        }
+
+        if (card == null) {
+            card = new PostCard();
+            cards.put(root, card);
+        }
+        card.key = key;
+        Placement placement = anchor.is(RENDER_NEXT_SHARE_ICON) ? Placement.LEFT_OF_ANCHOR : Placement.ROW_END;
+        if (!card.placeButton(root, anchor.view(), new Rect(anchor.rect()), placement, row)) {
+            card.removeButton(root);
+        }
+    }
+
+    /**
+     * @return The key of the images of the post from the marker in its element, or null if it has none.
+     */
+    @Nullable
+    private static String getRenderNextPostKey(ViewGroup root) {
+        byte[] element = RenderNextElementsPatch.getRootViewElement(root);
+        if (element == null) {
+            return null;
+        }
+        String key = renderNextPostKeys.get(element);
+        if (key == null) {
+            key = "";
+            List<ProtoNode> message = FeedVideoCardsPatch.templateTextLacks(element, POST)
+                    && !FeedVideoCardsPatch.contains(element, POSTS_LOCKUP_BYTES)
+                    ? null
+                    : ProtoNode.parse(element);
+            if (message != null) {
+                for (String text : ProtoNode.texts(message)) {
+                    final int markerIndex = text.indexOf(BUTTON_LABEL_MARKER);
+                    if (markerIndex < 0) {
+                        continue;
+                    }
+                    int markerEnd = text.length();
+                    if (text.endsWith(LIKE_BUTTON_MARKER_SUFFIX)) {
+                        markerEnd -= LIKE_BUTTON_MARKER_SUFFIX.length();
+                    }
+                    String found;
+                    synchronized (postMarkers) {
+                        found = markerPostKeys.get(text.substring(markerIndex, markerEnd));
+                    }
+                    if (found != null) {
+                        key = found;
+                        break;
+                    }
+                }
+            }
+            renderNextPostKeys.put(element, key);
+        }
+        return key.isEmpty() ? null : key;
+    }
+
+    /**
+     * An icon drawn by a RenderNext view, such as a button of a post.
+     *
+     * @param rect  Bounds of the icon in the root view.
+     * @param names Names of the icon.
+     */
+    private record DrawnIcon(View view, Rect rect, List<String> names) {
+        boolean is(String icon) {
+            for (String name : names) {
+                if (name.contains(icon)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+    }
+
+    /**
+     * Finds the Share button the RenderNext post draws, or else its Comment button.
+     *
+     * @param row Gets the other buttons in the row of the button.
+     * @return The button, or null if none.
+     */
+    @Nullable
+    private static DrawnIcon findRenderNextAnchor(ViewGroup root, List<RowButton> row) {
+        List<DrawnIcon> icons = new ArrayList<>();
+        collectRenderNextIcons(root, root, icons);
+        DrawnIcon anchor = null;
+        for (String name : RENDER_NEXT_ANCHOR_ICONS) {
+            for (DrawnIcon icon : icons) {
+                if (icon.is(name) && icon.rect().width() <= Dim.dp(MAX_SHARE_BUTTON_DP)) {
+                    anchor = icon;
+                    break;
+                }
+            }
+            if (anchor != null) {
+                break;
+            }
+        }
+        if (anchor == null) {
+            return null;
+        }
+
+        for (DrawnIcon icon : icons) {
+            Rect rect = icon.rect();
+            if (icon != anchor && rect.width() < root.getWidth() / 2
+                    && rect.centerY() >= anchor.rect().top && rect.centerY() <= anchor.rect().bottom) {
+                row.add(new RowButton(icon.view(), rect));
+            }
+        }
+        return anchor;
+    }
+
+    private static void collectRenderNextIcons(ViewGroup root, View view, List<DrawnIcon> icons) {
+        if (view.getVisibility() != View.VISIBLE) {
+            return;
+        }
+        for (RenderNextElementsPatch.DrawnImage image : RenderNextElementsPatch.getDrawnImages(view)) {
+            List<String> names = RenderNextElementsPatch.getImageIcons(image.unit());
+            if (!names.isEmpty()) {
+                Rect rect = new Rect(image.bounds());
+                root.offsetDescendantRectToMyCoords(view, rect);
+                icons.add(new DrawnIcon(view, rect, names));
+            }
+        }
+        if (view instanceof ViewGroup group) {
+            for (int i = 0, count = group.getChildCount(); i < count; i++) {
+                collectRenderNextIcons(root, group.getChildAt(i), icons);
+            }
+        }
+    }
+
+    /**
+     * Elements of the RenderNext root views -> the key of the images of their post, or empty if none.
+     * Used only on the main thread.
+     */
+    private static final Map<byte[], String> renderNextPostKeys = new WeakHashMap<>();
+
     private static final class PostCard {
         String key;
         final DownloadButton button = new DownloadButton();
         boolean buttonAdded;
-        /** Buttons moved left to make room for the download button. */
-        final List<View> shiftedButtons = new ArrayList<>();
+        /**
+         * Buttons moved left to make room for the download button. Kept weakly, as they are in the root host,
+         * which is the key of the post cards and would otherwise never be removed.
+         */
+        final List<WeakReference<View>> shiftedButtons = new ArrayList<>();
 
         /**
          * Places the button in the row of the anchor button.
          *
          * @return If the button was placed.
          */
-        boolean placeButton(ComponentHost root, View anchorView, Rect anchor, Placement placement) {
+        boolean placeButton(ViewGroup root, View anchorView, Rect anchor, Placement placement) {
+            List<RowButton> row = new ArrayList<>();
+            collectRowButtons(root, root, anchorView, anchor, row);
+            return placeButton(root, anchorView, anchor, placement, row);
+        }
+
+        /**
+         * Places the button in the row of the anchor button.
+         *
+         * @param row The other buttons in the row of the anchor button.
+         * @return If the button was placed.
+         */
+        boolean placeButton(ViewGroup root, View anchorView, Rect anchor, Placement placement, List<RowButton> row) {
             resetShiftedButtons(root);
             final int size = Math.max(Dim.dp(MIN_BUTTON_DP), Math.min(Dim.dp(MAX_BUTTON_DP), anchor.height()));
 
-            List<RowButton> row = new ArrayList<>();
-            collectRowButtons(root, root, anchorView, anchor, row);
             int leftNeighbor = 0;
             int rowRight = anchor.right;
             Rect last = null;
@@ -1161,7 +1315,7 @@ public final class PostImageDownloadPatch {
          *
          * @return The right end of the moved buttons, before they were moved.
          */
-        private int shiftButtons(ComponentHost root, View anchorView, Rect anchor,
+        private int shiftButtons(ViewGroup root, View anchorView, Rect anchor,
                                  List<RowButton> row, Rect last, int size) {
             List<View> shifted = new ArrayList<>();
             shifted.add(anchorView);
@@ -1180,12 +1334,12 @@ public final class PostImageDownloadPatch {
                 }
                 view.setTranslationX(-size);
                 view.addOnAttachStateChangeListener(SHIFTED_BUTTON_RESET);
-                shiftedButtons.add(view);
+                shiftedButtons.add(new WeakReference<>(view));
             }
             return right;
         }
 
-        private static boolean hasAncestorIn(View view, List<View> views, ComponentHost root) {
+        private static boolean hasAncestorIn(View view, List<View> views, ViewGroup root) {
             for (ViewParent parent = view.getParent(); parent instanceof View parentView && parent != root;
                  parent = parent.getParent()) {
                 if (views.contains(parentView)) {
@@ -1195,27 +1349,22 @@ public final class PostImageDownloadPatch {
             return false;
         }
 
-        private void resetShiftedButtons(ComponentHost root) {
-            for (View view : shiftedButtons) {
+        private void resetShiftedButtons(ViewGroup root) {
+            for (WeakReference<View> ref : shiftedButtons) {
+                View view = ref.get();
+                if (view == null) {
+                    continue;
+                }
                 view.removeOnAttachStateChangeListener(SHIFTED_BUTTON_RESET);
                 // The view can be used again for another component.
-                if (isDescendant(view, root)) {
+                if (ViewParents.isInside(view, root)) {
                     view.setTranslationX(0);
                 }
             }
             shiftedButtons.clear();
         }
 
-        private static boolean isDescendant(View view, ComponentHost root) {
-            for (ViewParent parent = view.getParent(); parent != null; parent = parent.getParent()) {
-                if (parent == root) {
-                    return true;
-                }
-            }
-            return false;
-        }
-
-        void removeButton(ComponentHost root) {
+        void removeButton(ViewGroup root) {
             resetShiftedButtons(root);
             if (buttonAdded) {
                 root.getOverlay().remove(button);
@@ -1231,7 +1380,7 @@ public final class PostImageDownloadPatch {
     /**
      * Download icon of the app, drawn like the other buttons of the post.
      */
-    private static final class DownloadButton extends Drawable {
+    private static final class DownloadButton extends TranslucentDrawable {
         private final Paint pressedPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private boolean pressed;
         private int color = Color.WHITE;
@@ -1264,20 +1413,6 @@ public final class PostImageDownloadPatch {
                 icon.setBounds(left, top, left + iconSize, top + iconSize);
                 icon.draw(canvas);
             }
-        }
-
-        @Override
-        public void setAlpha(int alpha) {
-        }
-
-        @Override
-        public void setColorFilter(@Nullable ColorFilter colorFilter) {
-        }
-
-        @Deprecated
-        @Override
-        public int getOpacity() {
-            return PixelFormat.TRANSLUCENT;
         }
     }
 
@@ -1335,8 +1470,8 @@ public final class PostImageDownloadPatch {
      *
      * @return If the touch was handled and must not be given to the children.
      */
-    public static boolean onComponentHostTouch(ComponentHost host, MotionEvent event) {
-        if (!ENABLED || host.getParent() instanceof ComponentHost) {
+    public static boolean onComponentHostTouch(ViewGroup host, MotionEvent event) {
+        if (!ENABLED || LithoHostsPatch.isLithoHost(host.getParent())) {
             return false;
         }
         try {
@@ -1387,7 +1522,7 @@ public final class PostImageDownloadPatch {
      * @return The image the post shows now, or all images if it is not known.
      */
     @Nullable
-    private static List<PostImage> getShownImages(ComponentHost root, @Nullable List<PostImage> images) {
+    private static List<PostImage> getShownImages(ViewGroup root, @Nullable List<PostImage> images) {
         if (images == null || images.size() < 2) {
             return images;
         }
@@ -1471,7 +1606,7 @@ public final class PostImageDownloadPatch {
             return index;
         }
         try {
-            ComponentHost root = FeedVideoCardsPatch.findTappedRootHost(sender);
+            ViewGroup root = FeedVideoCardsPatch.findTappedRootHost(sender);
             if (root == null) {
                 Logger.printDebug(() -> "Menu sender has no root host: " + sender);
                 return index;
@@ -1542,7 +1677,7 @@ public final class PostImageDownloadPatch {
             }
 
             final int savedCount = saved;
-            final String folder = getSaveFolderName();
+            String folder = getSaveFolderName();
             Utils.runOnMainThread(() -> {
                 String toast;
                 if (savedCount == 0) {
@@ -1571,17 +1706,8 @@ public final class PostImageDownloadPatch {
                 return null;
             }
             try (InputStream input = connection.getInputStream()) {
-                ByteArrayOutputStream output = new ByteArrayOutputStream();
-                byte[] buffer = new byte[DOWNLOAD_BUFFER_SIZE];
-                int read;
-                while ((read = input.read(buffer)) != -1) {
-                    output.write(buffer, 0, read);
-                    if (output.size() > MAX_DOWNLOAD_BYTES) {
-                        Logger.printDebug(() -> "Post image is too large: " + url);
-                        return null;
-                    }
-                }
-                return output.size() == 0 ? null : output.toByteArray();
+                byte[] data = StreamUtils.readBytes(input, MAX_DOWNLOAD_BYTES);
+                return data.length == 0 ? null : data;
             }
         } catch (Exception ex) {
             Logger.printInfo(() -> "Could not fetch post image: " + url, ex);

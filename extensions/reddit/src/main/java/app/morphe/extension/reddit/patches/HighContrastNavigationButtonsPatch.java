@@ -46,7 +46,7 @@ public final class HighContrastNavigationButtonsPatch {
 
         try {
             // Buttons on the glass bar must contrast with the glass, which can differ from the theme.
-            if (GlassNavigationBarPatch.isPatchIncluded() && Settings.GLASS_NAVIGATION_BAR.get()) {
+            if (GlassNavigationBarPatch.isGlassBarConfigured()) {
                 return GlassNavigationBarPatch.isGlassDark() ? WHITE : BLACK;
             }
 
@@ -78,7 +78,7 @@ public final class HighContrastNavigationButtonsPatch {
         return color;
     }
 
-    private static long getHighContrastColor(long color) {
+    static long getHighContrastColor(long color) {
         // A Compose color uses the same packed format as a color long.
         return Color.luminance(color) > DARK_MODE_MIN_LUMINANCE ? WHITE : BLACK;
     }

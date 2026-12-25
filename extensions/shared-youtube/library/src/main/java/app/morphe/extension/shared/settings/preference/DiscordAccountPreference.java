@@ -18,12 +18,14 @@ import app.morphe.extension.shared.Utils;
 import app.morphe.extension.shared.discordrpc.DiscordAuth;
 import app.morphe.extension.shared.discordrpc.DiscordLoginActivity;
 import app.morphe.extension.shared.discordrpc.DiscordRpcPatch;
+import app.morphe.extension.shared.discordrpc.DiscordWebViewLogin;
+import app.morphe.extension.shared.patches.GmsCoreSupportPatch;
 import app.morphe.extension.shared.settings.Setting;
 import app.morphe.extension.shared.settings.SharedYouTubeSettings;
 import app.morphe.extension.shared.ui.CustomDialog;
 
 /**
- * Logs in to Discord with OAuth2 in the browser, and logs out.
+ * Logs in to Discord with OAuth2 in the browser, or in a WebView if root mounted, and logs out.
  */
 @SuppressWarnings({"unused", "deprecation"})
 public class DiscordAccountPreference extends Preference {
@@ -39,23 +41,8 @@ public class DiscordAccountPreference extends Preference {
         }
     };
 
-    public DiscordAccountPreference(Context context, AttributeSet attrs, int defStyleAttr, int defStyleRes) {
-        super(context, attrs, defStyleAttr, defStyleRes);
-        init();
-    }
-
-    public DiscordAccountPreference(Context context, AttributeSet attrs, int defStyleAttr) {
-        super(context, attrs, defStyleAttr);
-        init();
-    }
-
     public DiscordAccountPreference(Context context, AttributeSet attrs) {
         super(context, attrs);
-        init();
-    }
-
-    public DiscordAccountPreference(Context context) {
-        super(context);
         init();
     }
 
@@ -67,7 +54,7 @@ public class DiscordAccountPreference extends Preference {
     }
 
     private void updateSummary() {
-        final String summary;
+        String summary;
         if (DiscordAuth.isLoggedIn()) {
             summary = str("morphe_discord_rpc_account_summary_logged_in", getUserName());
         } else if (DiscordRpcPatch.isDiscordAppInstalled()) {
@@ -86,7 +73,12 @@ public class DiscordAccountPreference extends Preference {
     @Override
     protected void onClick() {
         if (!DiscordAuth.isLoggedIn()) {
-            DiscordLoginActivity.start(getContext());
+            if (GmsCoreSupportPatch.isPackageNameOriginal()) {
+                // Root mounted, the login activities are not declared in the manifest.
+                DiscordWebViewLogin.show(getContext());
+            } else {
+                DiscordLoginActivity.start(getContext());
+            }
             return;
         }
 

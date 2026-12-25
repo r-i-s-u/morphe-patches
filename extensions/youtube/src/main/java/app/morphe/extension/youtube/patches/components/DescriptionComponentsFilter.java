@@ -11,6 +11,7 @@
 package app.morphe.extension.youtube.patches.components;
 
 import app.morphe.extension.shared.Utils;
+import app.morphe.extension.shared.patches.RenderNextElementsPatch;
 import app.morphe.extension.shared.patches.components.BufferAsciiStrings;
 import app.morphe.extension.shared.patches.components.ByteArrayFilterGroup;
 import app.morphe.extension.shared.patches.components.ByteArrayFilterGroupList;
@@ -37,6 +38,7 @@ public final class DescriptionComponentsFilter extends Filter {
     private final ByteArrayFilterGroupList featuredSectionGroupList = new ByteArrayFilterGroupList();
     private final StringFilterGroup hashtagSection;
     private final ByteArrayFilterGroupList hashtagSectionGroupList = new ByteArrayFilterGroupList();
+    private final StringFilterGroup infoCardsSection;
     private final StringFilterGroup linksSection;
     private final StringFilterGroup macroMarkersCarousel;
     private final ByteArrayFilterGroupList macroMarkersCarouselGroupList = new ByteArrayFilterGroupList();
@@ -48,7 +50,7 @@ public final class DescriptionComponentsFilter extends Filter {
     private final ByteArrayFilterGroup videoDetailsBuffer;
 
     public DescriptionComponentsFilter() {
-        final StringFilterGroup aiGeneratedVideoSummarySection = new StringFilterGroup(
+        StringFilterGroup aiGeneratedVideoSummarySection = new StringFilterGroup(
                 Settings.HIDE_AI_GENERATED_VIDEO_SUMMARY_SECTION,
                 "cell_expandable_metadata.e"
         );
@@ -64,7 +66,7 @@ public final class DescriptionComponentsFilter extends Filter {
                 "com.google.android.apps.bard"
         );
 
-        final StringFilterGroup askSection = new StringFilterGroup(
+        StringFilterGroup askSection = new StringFilterGroup(
                 Settings.HIDE_ASK_SECTION,
                 "input_composer_button.e",
                 "youchat_entrypoint.e"
@@ -86,12 +88,12 @@ public final class DescriptionComponentsFilter extends Filter {
                 "podcast_hero_card"
         );
 
-        final StringFilterGroup correctionsSection = new StringFilterGroup(
+        StringFilterGroup correctionsSection = new StringFilterGroup(
                 Settings.HIDE_CORRECTIONS_SECTION,
                 "error_corrections_section"
         );
 
-        final StringFilterGroup courseProgressSection = new StringFilterGroup(
+        StringFilterGroup courseProgressSection = new StringFilterGroup(
                 Settings.HIDE_COURSE_PROGRESS_SECTION,
                 "course_progress"
         );
@@ -143,22 +145,22 @@ public final class DescriptionComponentsFilter extends Filter {
                 )
         );
 
-        final StringFilterGroup howThisWasMadeSection = new StringFilterGroup(
+        StringFilterGroup howThisWasMadeSection = new StringFilterGroup(
                 Settings.HIDE_HOW_THIS_WAS_MADE_SECTION,
                 "how_this_was_made_section"
         );
 
-        final StringFilterGroup hypePoints = new StringFilterGroup(
+        StringFilterGroup hypePoints = new StringFilterGroup(
                 Settings.HIDE_HYPE_POINTS,
                 "hype_points_factoid"
         );
 
-        final StringFilterGroup infoCardsSection = new StringFilterGroup(
-                Settings.HIDE_INFO_CARDS_SECTION,
+        infoCardsSection = new StringFilterGroup(
+                null,
                 INFOCARDS_SECTION_PATH
         );
 
-        final StringFilterGroup lensSection = new StringFilterGroup(
+        StringFilterGroup lensSection = new StringFilterGroup(
                 Settings.HIDE_SEARCH_INSIDE_THIS_VIDEO_SECTION,
                 "lens_section.e"
         );
@@ -222,7 +224,7 @@ public final class DescriptionComponentsFilter extends Filter {
                 "subscribe_button"
         );
 
-        final StringFilterGroup transcriptSection = new StringFilterGroup(
+        StringFilterGroup transcriptSection = new StringFilterGroup(
                 Settings.HIDE_TRANSCRIPT_SECTION,
                 "transcript_section"
         );
@@ -296,6 +298,21 @@ public final class DescriptionComponentsFilter extends Filter {
 
         if (matchedGroup == hashtagSection) {
             return hashtagSectionGroupList.check(buffer).isFiltered();
+        }
+
+        if (matchedGroup == infoCardsSection) {
+            if (Settings.HIDE_INFO_CARDS_SECTION.get()) {
+                return true;
+            }
+            if (RenderNextElementsPatch.isRenderNextContext(contextInterface)) {
+                return Settings.HIDE_SUBSCRIBE_BUTTON.get()
+                        || Settings.HIDE_CHANNEL_LINKS_SECTION.get()
+                        || Settings.HIDE_FEATURED_CHANNELS_SECTION.get()
+                        || Settings.HIDE_FEATURED_LINKS_SECTION.get()
+                        || Settings.HIDE_FEATURED_PLAYLISTS_SECTION.get()
+                        || Settings.HIDE_FEATURED_VIDEOS_SECTION.get();
+            }
+            return false;
         }
 
         if (matchedGroup == linksSection) {

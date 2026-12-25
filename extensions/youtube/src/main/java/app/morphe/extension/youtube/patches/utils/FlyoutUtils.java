@@ -54,6 +54,9 @@ import app.morphe.extension.shared.ResourceType;
 import app.morphe.extension.shared.ResourceUtils;
 import app.morphe.extension.shared.StringRef;
 import app.morphe.extension.shared.Utils;
+import app.morphe.extension.shared.patches.BaseVideoInformation;
+import app.morphe.extension.shared.patches.ElementHostsPatch;
+import app.morphe.extension.shared.patches.RenderNextElementsPatch;
 import app.morphe.extension.shared.patches.VideoEffectsPatch;
 import app.morphe.extension.shared.patches.components.BufferAsciiStrings;
 import app.morphe.extension.shared.patches.components.LithoFilterPatch.LithoLogging;
@@ -61,6 +64,8 @@ import app.morphe.extension.shared.patches.glassmenus.GlassMenusPatch;
 import app.morphe.extension.shared.theme.ThemeUtils;
 import app.morphe.extension.shared.ui.CustomDialog;
 import app.morphe.extension.shared.ui.Dim;
+import app.morphe.extension.shared.ui.ViewParents;
+import app.morphe.extension.shared.ui.WindowListeners;
 import app.morphe.extension.youtube.patches.AddToQueuePatch;
 import app.morphe.extension.youtube.patches.FeedVideoActionsPatch;
 import app.morphe.extension.youtube.patches.LocalQueuePatch;
@@ -75,7 +80,9 @@ import app.morphe.extension.youtube.patches.ShortsAutoplayPatch;
 import app.morphe.extension.youtube.patches.VideoDelayPatch;
 import app.morphe.extension.youtube.patches.VideoInformation;
 import app.morphe.extension.youtube.patches.captions.CopyTranscriptPatch;
+import app.morphe.extension.youtube.patches.captions.TranscriptSearchPatch;
 import app.morphe.extension.youtube.patches.components.PlayerFlyoutMenuComponentsFilter;
+import app.morphe.extension.youtube.patches.dearrow.DeArrowTitleIcon;
 import app.morphe.extension.youtube.patches.ghostplay.GhostPlayPatch;
 import app.morphe.extension.youtube.patches.onthego.OnTheGoPatch;
 import app.morphe.extension.youtube.patches.playback.speed.ShortsPlaybackSpeedFlyoutPatch;
@@ -85,6 +92,7 @@ import app.morphe.extension.youtube.patches.utils.requests.ChannelIdRequest;
 import app.morphe.extension.youtube.settings.Settings;
 import app.morphe.extension.youtube.shared.EngagementPanel;
 import app.morphe.extension.youtube.shared.ShortsPlayerState;
+import app.morphe.extension.youtube.videoplayer.CopyVideoLinkButton;
 import app.morphe.extension.youtube.videoplayer.ExportDownloadButton;
 import app.morphe.extension.youtube.videoplayer.LoopCountFlyoutButton;
 import app.morphe.extension.youtube.videoplayer.PictureinPictureButton;
@@ -585,17 +593,14 @@ public final class FlyoutUtils {
 
     private static final byte[] PLAYLIST_ID_PREFIX_BYTES =
             getAsciiBytes("playlist?list=");
-    private static final List<byte[]> VIDEO_ID_PREFIXES_BYTES = List.of(
-            getAsciiBytes(".ytimg.com/vi/"),
-            getAsciiBytes("youtube.com/watch?v=")
-    );
     /**
      * Thumbnail urls of a video. Some thumbnails are webp images, such as the
-     * thumbnails of videos saved from the recommended downloads.
+     * thumbnails of videos saved from the recommended downloads, or are localized (vi_lc).
      */
     private static final List<byte[]> THUMBNAIL_VIDEO_ID_PREFIXES_BYTES = List.of(
             getAsciiBytes(".ytimg.com/vi/"),
-            getAsciiBytes(".ytimg.com/vi_webp/")
+            getAsciiBytes(".ytimg.com/vi_webp/"),
+            getAsciiBytes(".ytimg.com/vi_lc/")
     );
     /**
      * The icon names of the Save to playlist item, by preference.
@@ -637,6 +642,10 @@ public final class FlyoutUtils {
     );
     private static final int ITEM_TEXT_ID = ResourceUtils.getIdentifier(
             ResourceType.ID, "list_item_text");
+    /**
+     * Texts of a card that can be a title, and not only a symbol or a single digit.
+     */
+    private static final Pattern CARD_TEXT_PATTERN = Pattern.compile("\\p{L}|\\p{Nd}{2}");
     private static final StringRef LOADING_BUTTON_TEXT = StringRef.sfc("morphe_loading");
 
     private static final List<WeakReference<TextView>> customItemTextRefs = new ArrayList<>();
@@ -762,7 +771,7 @@ public final class FlyoutUtils {
      * @return The playlist of the menu of a playlist, or empty if the menu is not the menu of a playlist.
      */
     public static String getFlyoutPlaylistIdOfMenu() {
-        final byte[] buffer = flyoutBuffer;
+        byte[] buffer = flyoutBuffer;
         if (buffer == null) {
             return "";
         }
@@ -773,7 +782,7 @@ public final class FlyoutUtils {
 
         final int start = index + PLAYLIST_ID_PREFIX_BYTES.length;
         int end = start;
-        while (end < buffer.length && isPlaylistIdByte(buffer[end])) {
+        while (end < buffer.length && BaseVideoInformation.isIdCharacter(buffer[end])) {
             end++;
         }
         // The link can be followed by a length byte that looks like part of the id.
@@ -783,17 +792,13 @@ public final class FlyoutUtils {
             int browseIndex = byteIndexOf(buffer, browseId);
             while (browseIndex >= 0) {
                 final int after = browseIndex + browseId.length;
-                if (after >= buffer.length || !isPlaylistIdByte(buffer[after])) {
+                if (after >= buffer.length || !BaseVideoInformation.isIdCharacter(buffer[after])) {
                     return candidate;
                 }
                 browseIndex = byteIndexOf(buffer, browseId, browseIndex + 1);
             }
         }
         return "";
-    }
-
-    private static boolean isPlaylistIdByte(byte b) {
-        return (b >= 'A' && b <= 'Z') || (b >= 'a' && b <= 'z') || (b >= '0' && b <= '9') || b == '-' || b == '_';
     }
 
     /**
@@ -839,7 +844,7 @@ public final class FlyoutUtils {
         // The menus of the full history list are not litho elements, and the menu
         // of the Shorts player belongs to the playing Short, so their request starts here.
         if (flyoutChannelIdRequest == null) {
-            final String videoId = isShortsPlayerFlyout && flyoutVideoId.isEmpty()
+            String videoId = isShortsPlayerFlyout && flyoutVideoId.isEmpty()
                     ? VideoInformation.getVideoId()
                     : flyoutVideoId;
             if (!videoId.isEmpty()) {
@@ -905,6 +910,18 @@ public final class FlyoutUtils {
                 addFlyoutElementsWhenShown(popupWindow, contentView);
             }
         }, 0);
+    }
+
+    /**
+     * Adds a draw listener to the window of a Litho list while the list is in a window,
+     * as the app does with its own draw listener of the list.
+     * The app creates a list for every feed, page and menu while it is open,
+     * so a listener kept after the list leaves its window keeps the list in memory.
+     */
+    public static void addListDrawListener(RecyclerView list, ViewTreeObserver.OnDrawListener listener) {
+        WindowListeners.addWhileAttached(list,
+                observer -> observer.addOnDrawListener(listener),
+                observer -> observer.removeOnDrawListener(listener));
     }
 
     public static void dismissFlyout() {
@@ -1065,8 +1082,12 @@ public final class FlyoutUtils {
             nextButtonIndex = ShortsAutoplayPatch.addFlyoutButton(flyoutPanel, nextButtonIndex);
         }
 
-        final String flyoutVideoId = getFlyoutVideoId();
-        final String shortVideoId = flyoutVideoId.isEmpty() ? VideoInformation.getVideoId() : flyoutVideoId;
+        String flyoutVideoId = getFlyoutVideoId();
+        String shortVideoId = flyoutVideoId.isEmpty() ? VideoInformation.getVideoId() : flyoutVideoId;
+
+        if (CopyVideoLinkButton.isPatchIncluded()) {
+            nextButtonIndex = CopyVideoLinkButton.addFlyoutButton(flyoutPanel, nextButtonIndex, flyoutVideoId);
+        }
 
         if (CopyTranscriptPatch.isPatchIncluded()) {
             nextButtonIndex = CopyTranscriptPatch.addFlyoutButton(flyoutPanel, nextButtonIndex, shortVideoId);
@@ -1082,7 +1103,7 @@ public final class FlyoutUtils {
     }
 
     private static int addVideoFlyoutButtons(Object flyoutPanel, int nextButtonIndex) {
-        final String flyoutVideoId = getFlyoutVideoId();
+        String flyoutVideoId = getFlyoutVideoId();
 
         // Only added to the menus of posts with images.
         if (PostImageDownloadPatch.ENABLED) {
@@ -1105,7 +1126,7 @@ public final class FlyoutUtils {
         }
 
         // region to show the following buttons only for specific flyout menus.
-        final String allButtonsVideoId;
+        String allButtonsVideoId;
         if (!flyoutVideoId.isEmpty()) {
             allButtonsVideoId = flyoutVideoId;
         } else if (PlayerFlyoutMenuComponentsFilter.getTopFlyoutMenuVisible()) {
@@ -1226,6 +1247,15 @@ public final class FlyoutUtils {
                     nextButtonIndex,
                     flyoutVideoId,
                     PlayerFlyoutMenuComponentsFilter.getTopFlyoutMenuVisible()
+            );
+        }
+
+        if (TranscriptSearchPatch.isPatchIncluded()) {
+            nextButtonIndex = TranscriptSearchPatch.addFlyoutButton(
+                    flyoutPanel,
+                    nextButtonIndex,
+                    PlayerFlyoutMenuComponentsFilter.getTopFlyoutMenuVisible(),
+                    isShortFlyout
             );
         }
 
@@ -1835,7 +1865,7 @@ public final class FlyoutUtils {
         LinearLayout divider = new LinearLayout(context);
         divider.setLayoutParams(dividerParams);
         // Same 20% of the foreground the app draws its own separators with.
-        divider.setBackgroundColor((ThemeUtils.getAppForegroundColor() & 0xFFFFFF) | 0x33000000);
+        divider.setBackgroundColor(Utils.withAlpha(ThemeUtils.getAppForegroundColor(), 0x33));
 
         return divider;
     }
@@ -1845,13 +1875,10 @@ public final class FlyoutUtils {
      */
     public static void extractFlyoutIdFromMap(Map<?, ?> map) {
         try {
-            senderViewRef = new WeakReference<>(
-                    (View) map.get("com.google.android.libraries.youtube.rendering.elements.sender_view")
-            );
-            extractFlyoutIdFromObject(
-                    map.get("com.google.android.libraries.youtube.innertube.endpoint.tag")
-            );
-            FeedVideoActionsPatch.onFlyoutSender(senderViewRef.get());
+            View senderView = (View) map.get("com.google.android.libraries.youtube.rendering.elements.sender_view");
+            senderViewRef = new WeakReference<>(senderView);
+            extractFlyoutId(map.get("com.google.android.libraries.youtube.innertube.endpoint.tag"), senderView);
+            FeedVideoActionsPatch.onFlyoutSender(senderView);
         } catch (Exception ex) {
             Logger.printException(() -> "extractFlyoutIdFromMap failure", ex);
         }
@@ -1861,25 +1888,42 @@ public final class FlyoutUtils {
      * Injection point.
      */
     public static void extractFlyoutIdFromObject(@Nullable Object bufferObject) {
-        byte[] flyoutBuffer = bufferObject instanceof ProtocolBufferFieldInterface bufferInterface
-                && !(bufferObject instanceof FlyoutMenuVideoIdInterface)
-                ? bufferInterface.patch_getBuffer()
-                : null;
-        FlyoutUtils.flyoutBuffer = flyoutBuffer;
-        // Set before the queue reads the source. A Short has no duration badge,
-        // so the queue would otherwise treat its card as a playlist.
-        isShortFlyout = flyoutBuffer != null && byteIndexesOf(flyoutBuffer, SHORTS_VIDEO_ELEMENT_BYTES).size() == 1;
-        isVideoFlyoutWithoutSaveItem = flyoutBuffer != null
-                && (isShortFlyout || byteIndexOf(flyoutBuffer, WATCH_RELATED_MENU_BYTES) >= 0)
-                && byteIndexOf(flyoutBuffer, ADD_TO_PLAYLIST_COMMAND_BYTES) < 0;
-        if (AddToQueuePatch.isPatchIncluded() && AddToQueuePatch.isNativeQueueEnabled()) {
-            nativeQueuePlaylistSource = QueueFlyoutActions.playlistSource(bufferObject, senderViewRef.get());
+        try {
+            // The menu has no sender, so do not use the sender of the previous menu.
+            senderViewRef = new WeakReference<>(null);
+            extractFlyoutId(bufferObject, null);
+        } catch (Exception ex) {
+            Logger.printException(() -> "extractFlyoutIdFromObject failure", ex);
         }
+    }
+
+    private static void extractFlyoutId(@Nullable Object bufferObject, @Nullable View senderView) {
         Logger.printDebug(() -> "Flyout buffer class: " + ((bufferObject == null)
                 ? null : bufferObject.getClass()));
 
+        byte[] buffer = getFlyoutBuffer(bufferObject, senderView);
+        flyoutBuffer = buffer;
+        FlyoutVideoParser.Result bufferVideo = FlyoutVideoParser.parse(buffer);
+        // Set before the queue reads the source. A Short has no duration badge,
+        // so the queue would otherwise treat its card as a playlist.
+        isShortFlyout = bufferVideo.isShort()
+                || byteIndexesOf(buffer, SHORTS_VIDEO_ELEMENT_BYTES).size() == 1;
+        isVideoFlyoutWithoutSaveItem = buffer != null
+                && (isShortFlyout || byteIndexOf(buffer, WATCH_RELATED_MENU_BYTES) >= 0)
+                && byteIndexOf(buffer, ADD_TO_PLAYLIST_COMMAND_BYTES) < 0;
+        isMyTabHistoryFlyout = false;
+        if (AddToQueuePatch.isPatchIncluded() && AddToQueuePatch.isNativeQueueEnabled()) {
+            Object playlistSource = bufferObject == null && buffer != null
+                    ? (ProtocolBufferFieldInterface) () -> buffer
+                    : bufferObject;
+            nativeQueuePlaylistSource = QueueFlyoutActions.playlistSource(playlistSource, senderView);
+            if (!bufferVideo.videoId().isEmpty() && getNativeQueuePlaylistId().isEmpty()) {
+                // The queue treats every card without a duration as a playlist, such as a live stream.
+                nativeQueuePlaylistSource = null;
+            }
+        }
+
         if (bufferObject instanceof FlyoutMenuVideoIdInterface videoIdInterface) {
-            isMyTabHistoryFlyout = false;
             String videoId = videoIdInterface.patch_getVideoId();
             if (videoId != null) {
                 // An empty typed ID must clear the previous menu's video as well.
@@ -1889,156 +1933,201 @@ public final class FlyoutUtils {
             return;
         }
 
-        if (flyoutBuffer == null) {
+        if (buffer == null) {
             return;
         }
 
+        // A menu that never opened does not reset the ids when it closes.
+        flyoutVideoId = "";
+        flyoutPlaylistId = "";
+        flyoutChannelIdRequest = null;
+
         if (Settings.DEBUG_LITHO.get() == LithoLogging.PATH_AND_BUFFER) {
-            Logger.printDebug(() -> "Flyout buffer: " + new BufferAsciiStrings(flyoutBuffer).getStrings());
+            Logger.printDebug(() -> "Flyout buffer: " + new BufferAsciiStrings(buffer).getStrings());
         }
 
-        List<Integer> horizontalShelfHistoryBytesIndexes = byteIndexesOf(flyoutBuffer, HORIZONTAL_SHELF_HISTORY_BYTES);
-        isMyTabHistoryFlyout =
-                !horizontalShelfHistoryBytesIndexes.isEmpty() &&
-                        horizontalShelfHistoryBytesIndexes.size() == HORIZONTAL_SHELF_HISTORY_BYTES.size() &&
-                        horizontalShelfHistoryBytesIndexes.get(0) <= 30;
+        List<Integer> horizontalShelfHistoryBytesIndexes = byteIndexesOf(buffer, HORIZONTAL_SHELF_HISTORY_BYTES);
+        isMyTabHistoryFlyout = horizontalShelfHistoryBytesIndexes.size() == HORIZONTAL_SHELF_HISTORY_BYTES.size()
+                && horizontalShelfHistoryBytesIndexes.get(0) <= 30;
 
-        setFlyoutPlaylistId(flyoutBuffer);
+        setFlyoutPlaylistId(buffer);
 
-        View senderView = senderViewRef.get();
-        Logger.printDebug(() -> "Flyout sender view object: " + (senderView != null));
-        if (senderView != null) {
-            // Long pressing an item, such as a Short in the Shorts tab of a channel, sends the flyout
-            // from the item itself, which has the description. The item is still pressed, unlike
-            // a button of the item that opens the flyout when released.
-            ViewParent parent = senderView instanceof ViewGroup senderViewGroup
-                    && senderView.isPressed() && senderView.getContentDescription() != null
-                    ? senderViewGroup
-                    : senderView.getParent();
-            int parentCount = 0;
-            while (parent != null && !parent.toString().contains("results")) {
-                parentCount++;
+        if (bufferVideo.isNotVideo() || isNativeQueuePlaylistMenu()) {
+            return;
+        }
+        if (!bufferVideo.videoId().isEmpty()) {
+            setFlyoutVideoId(bufferVideo.videoId());
+        } else if (senderView != null && getFlyoutPlaylistIdOfMenu().isEmpty()) {
+            findFlyoutVideoIdOfSender(buffer, senderView);
+        }
+    }
 
-                ViewParent loggingParent = parent;
-                final int loggingParentCount = parentCount;
-                Logger.printDebug(() -> "Flyout senderView parent " +
-                        loggingParentCount +
-                        ": " +
-                        loggingParent
-                );
+    /**
+     * @return The buffer of the menu, or the element of the tapped card if the menu was opened without a buffer.
+     */
+    @Nullable
+    private static byte[] getFlyoutBuffer(@Nullable Object bufferObject, @Nullable View senderView) {
+        if (bufferObject instanceof FlyoutMenuVideoIdInterface) {
+            return null;
+        }
+        byte[] buffer = bufferObject instanceof ProtocolBufferFieldInterface bufferInterface
+                ? bufferInterface.patch_getBuffer()
+                : null;
+        return buffer == null && senderView != null ? findRenderNextElement(senderView) : buffer;
+    }
 
-                if (parent instanceof ViewGroup viewGroupParent) {
-                    CharSequence description = viewGroupParent.getContentDescription();
-                    boolean descriptionNull = description == null;
+    /**
+     * @return The element of the closest RenderNext root view around the view, or null if there is none.
+     */
+    @Nullable
+    private static byte[] findRenderNextElement(View senderView) {
+        View view = senderView;
+        while (view != null && !isResultsList(view)) {
+            byte[] element = RenderNextElementsPatch.getRootViewElement(view);
+            if (element != null) {
+                return element;
+            }
+            view = ViewParents.parentOf(view);
+        }
+        return null;
+    }
 
-                    Logger.printDebug(() -> "Flyout viewGroupParent description is null: " +
-                            descriptionNull
-                    );
+    /**
+     * @return If the view is the list of the feed, which is around all cards.
+     */
+    private static boolean isResultsList(Object view) {
+        return view.toString().contains("results");
+    }
 
-                    if (!descriptionNull) {
-                        String stringDescription = description.toString();
+    /**
+     * Finds the video of a menu whose buffer is of many videos, such as a shelf,
+     * by the description, the element or the texts of the tapped card.
+     */
+    private static void findFlyoutVideoIdOfSender(byte[] buffer, View senderView) {
+        // Long pressing an item, such as a Short in the Shorts tab of a channel, sends the flyout
+        // from the item itself, which has the description. The item is still pressed, unlike
+        // a button of the item that opens the flyout when released.
+        ViewParent parent = senderView instanceof ViewGroup senderViewGroup
+                && senderView.isPressed()
+                && (senderView.getContentDescription() != null || RenderNextElementsPatch.isRenderNextView(senderView))
+                ? senderViewGroup
+                : senderView.getParent();
+        boolean cardTextsSearched = false;
 
-                        Logger.printDebug(() -> "Flyout viewGroupParent description content: " +
-                                stringDescription
-                        );
+        for (; parent != null && !isResultsList(parent); parent = parent.getParent()) {
+            if (!(parent instanceof ViewGroup group)) {
+                continue;
+            }
+            CharSequence description = group.getContentDescription();
+            Logger.printDebug(() -> "Flyout sender parent: " + group + " description: " + description);
 
-                        setFlyoutVideoId(flyoutBuffer, stringDescription);
+            if (description != null) {
+                setFlyoutVideoId(FlyoutVideoParser.findVideoIdOfDescription(buffer, description.toString()));
+                continue;
+            }
+            if (!flyoutVideoId.isEmpty() || !isRenderNextCard(group)) {
+                continue;
+            }
 
-                        // Since not every element (especially in shelf) in feed have
-                        // a channelId, we'll use YT API to safely retrieve it.
-                        // The request is never waited for here, so the menu opens right away.
-                        if (!flyoutVideoId.isEmpty()) {
-                            flyoutChannelIdRequest = ChannelIdRequest.fetchRequestIfNeeded(flyoutVideoId);
-                        }
-                    }
-                }
-                parent = parent.getParent();
+            // RenderNext keeps the accessibility label in its native code.
+            FlyoutVideoParser.Result cardVideo = FlyoutVideoParser.parse(RenderNextElementsPatch.getRootViewElement(group));
+            if (cardVideo.isNotVideo()) {
+                return;
+            }
+            isShortFlyout |= cardVideo.isShort();
+            setFlyoutVideoId(cardVideo.videoId().isEmpty()
+                    ? FlyoutVideoParser.findVideoIdOfDescription(buffer, cardVideo.accessibilityText())
+                    : cardVideo.videoId());
+
+            // Only the texts of the innermost card are of the tapped video.
+            // The views around it can show other cards, such as a row of a grid.
+            if (flyoutVideoId.isEmpty() && !cardTextsSearched) {
+                cardTextsSearched = true;
+                setFlyoutVideoId(findVideoIdOfCardTexts(buffer, group));
+            }
+            if (!flyoutVideoId.isEmpty()) {
+                return;
             }
         }
     }
 
-    public static void setFlyoutVideoId(byte[] buffer, String rawDescription) {
-        if (buffer == null || rawDescription == null || rawDescription.isEmpty()) {
+    /**
+     * @param videoId The video of the open menu. Ignored if empty.
+     */
+    private static void setFlyoutVideoId(String videoId) {
+        if (videoId.isEmpty()) {
             return;
         }
+        flyoutVideoId = videoId;
+        Logger.printDebug(() -> "Flyout Video ID found: " + videoId);
+        // Since not every element (especially in shelf) in feed have
+        // a channelId, we'll use YT API to safely retrieve it.
+        // The request is never waited for here, so the menu opens right away.
+        flyoutChannelIdRequest = ChannelIdRequest.fetchRequestIfNeeded(videoId);
+    }
 
-        String cleanDescription = rawDescription.replaceAll(
-                "[^\\p{L}\\p{N}\\p{M}]",
-                " "
-        );
-        String[] tokens = cleanDescription.split("\\s+");
+    /**
+     * @return If the group is a RenderNext view that draws a whole card: the root view of an element
+     *         that is not a shelf, or a card of a row of cards.
+     */
+    private static boolean isRenderNextCard(ViewGroup group) {
+        if (!RenderNextElementsPatch.isRenderNextView(group) || FeedVideoCardsPatch.hasHorizontalList(group)) {
+            return false;
+        }
+        if (!(group.getParent() instanceof ViewGroup parent)
+                || !RenderNextElementsPatch.isRenderNextView(parent)
+                || FeedVideoCardsPatch.hasHorizontalList(parent)) {
+            return true;
+        }
+        // A card of a row with 2 to 4 columns, and not a part of a card such as its menu button.
+        if (group.getWidth() < parent.getWidth() / 4
+                || group.getWidth() > parent.getWidth() / 2
+                || group.getHeight() <= parent.getHeight() / 2) {
+            return false;
+        }
+        List<String> titles = new ArrayList<>();
+        collectCardTexts(group, titles, new ArrayList<>());
+        return !titles.isEmpty();
+    }
 
-        List<String> words = new ArrayList<>();
-        for (String token : tokens) {
-            String trimmed = token.trim();
-            if (!trimmed.isEmpty()) {
-                words.add(trimmed);
+    private static String findVideoIdOfCardTexts(byte[] buffer, ViewGroup card) {
+        List<String> titles = new ArrayList<>();
+        List<String> metadata = new ArrayList<>();
+        collectCardTexts(card, titles, metadata);
+        for (String title : titles) {
+            String videoId = FlyoutVideoParser.findVideoIdOfTitle(buffer, title);
+            if (!videoId.isEmpty()) {
+                return videoId;
             }
         }
-
-        int targetWordCount = Math.min(words.size(), 3);
-        if (targetWordCount == 0) {
-            return;
-        }
-
-        byte[][] wordsBytes = new byte[targetWordCount][];
-        for (int i = 0; i < targetWordCount; i++) {
-            wordsBytes[i] = words.get(i).getBytes(StandardCharsets.UTF_8);
-        }
-
-        int byteTitleStartIndex = -1;
-        byte[] firstWordBytes = wordsBytes[0];
-        int fromIndex = 0;
-
-        while ((fromIndex = byteIndexOf(buffer, firstWordBytes, fromIndex)) != -1) {
-            int candidateStart = fromIndex;
-            int currentPos = candidateStart + firstWordBytes.length;
-            boolean fullMatch = true;
-
-            for (int i = 1; i < wordsBytes.length; i++) {
-                byte[] nextWordBytes = wordsBytes[i];
-                int nextWordIndex = byteIndexOf(buffer, nextWordBytes, currentPos);
-
-                if (nextWordIndex != -1 && (nextWordIndex - currentPos) <= 30) {
-                    currentPos = nextWordIndex + nextWordBytes.length;
-                } else {
-                    fullMatch = false;
-                    break;
-                }
+        for (String text : metadata) {
+            String videoId = FlyoutVideoParser.findVideoIdOfText(buffer, text);
+            if (!videoId.isEmpty()) {
+                return videoId;
             }
-
-            if (fullMatch) {
-                byteTitleStartIndex = candidateStart;
-                break;
-            }
-
-            fromIndex++;
         }
+        return "";
+    }
 
-        if (byteTitleStartIndex == -1) {
-            return;
-        }
-
-        for (byte[] VIDEO_ID_PREFIX_BYTES : VIDEO_ID_PREFIXES_BYTES) {
-            int index = byteIndexOf(buffer, VIDEO_ID_PREFIX_BYTES, byteTitleStartIndex);
-
-            if (index >= 0) {
-                final int videoIdStart = index + VIDEO_ID_PREFIX_BYTES.length;
-                final int videoIdEnd = videoIdStart + VideoInformation.VIDEO_ID_LENGTH;
-                if (videoIdEnd <= buffer.length) {
-                    flyoutVideoId = new String(
-                            buffer,
-                            videoIdStart,
-                            VideoInformation.VIDEO_ID_LENGTH,
-                            StandardCharsets.US_ASCII
-                    );
-
-                    Logger.printDebug(() -> "Flyout Video ID found: " +
-                            flyoutVideoId
-                    );
-                }
-                return;
+    /**
+     * @param titles   Receives the texts that can be the title, in the order they are drawn.
+     * @param metadata Receives the texts with a delimiter, such as the channel and the view count.
+     */
+    private static void collectCardTexts(View view, List<String> titles, List<String> metadata) {
+        for (CharSequence text : ElementHostsPatch.getTexts(view)) {
+            if (text == null) {
+                continue;
             }
+            // The titles of the video are known without the DeArrow icon.
+            String cardText = DeArrowTitleIcon.removeIcon(text).toString().trim();
+            if (FeedVideoCardsPatch.isVideoBadgeText(cardText) || !CARD_TEXT_PATTERN.matcher(cardText).find()) {
+                continue;
+            }
+            final boolean hasDelimiter = cardText.indexOf('•') >= 0 || cardText.indexOf('·') >= 0;
+            (hasDelimiter ? metadata : titles).add(cardText);
+        }
+        for (View child : FeedVideoCardsPatch.getCardChildren(view)) {
+            collectCardTexts(child, titles, metadata);
         }
     }
 
@@ -2051,7 +2140,7 @@ public final class FlyoutUtils {
 
             int playlistIdEnd = playlistIdStart;
             while (playlistIdEnd < flyoutBuffer.length) {
-                if (!isPlaylistIdByte(flyoutBuffer[playlistIdEnd])) {
+                if (!BaseVideoInformation.isIdCharacter(flyoutBuffer[playlistIdEnd])) {
                     break;
                 }
                 playlistIdEnd++;
@@ -2101,7 +2190,7 @@ public final class FlyoutUtils {
         final int haystackLen = haystack.length;
         final int numNeedles = needles.size();
 
-        final boolean[] found = new boolean[numNeedles];
+        boolean[] found = new boolean[numNeedles];
         int foundCount = 0;
 
         for (int i = start; i < haystackLen; i++) {

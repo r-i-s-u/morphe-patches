@@ -11,10 +11,8 @@ import static app.morphe.extension.shared.StringRef.str;
 
 import android.app.Activity;
 import android.content.Context;
-import android.content.res.ColorStateList;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.RippleDrawable;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -36,6 +34,7 @@ import app.morphe.extension.music.patches.lyrics.ui.LyricsBackgroundStyle;
 import app.morphe.extension.music.patches.lyrics.ui.LyricsDuetColors;
 import app.morphe.extension.music.patches.lyrics.ui.LyricsDuetColors.DuetSlot;
 import app.morphe.extension.music.settings.MusicActivityHook;
+import app.morphe.extension.music.shared.SheetButtons;
 import app.morphe.extension.shared.Logger;
 import app.morphe.extension.shared.Utils;
 import app.morphe.extension.shared.theme.ThemeUtils;
@@ -43,6 +42,7 @@ import app.morphe.extension.shared.ui.CustomDialog;
 import app.morphe.extension.shared.ui.Dim;
 import app.morphe.extension.shared.ui.SheetBottomDialog;
 import app.morphe.extension.shared.ui.SheetBottomDialog.SlideDialog;
+import app.morphe.extension.shared.utils.ActivityUtils;
 
 public final class LyricsDuetPaletteSheet {
 
@@ -50,8 +50,7 @@ public final class LyricsDuetPaletteSheet {
     }
 
     public static void show(Context context, @Nullable Lyrics lyrics, @Nullable Runnable onChanged) {
-        if (context instanceof Activity activity
-                && (activity.isFinishing() || activity.isDestroyed())) {
+        if (context instanceof Activity activity && !ActivityUtils.isActive(activity)) {
             return;
         }
         List<DuetSlot> slots = LyricsDuetColors.slotsFor(lyrics);
@@ -76,7 +75,7 @@ public final class LyricsDuetPaletteSheet {
         content.addView(tagStrip.root());
         content.addView(tagHint);
 
-        Button reset = pillButton(
+        Button reset = SheetButtons.create(
                 context, str("morphe_settings_reset"),
                 ThemeUtils.getOkButtonTextColor(), ThemeUtils.getOkButtonBackgroundColor(), () -> {
                     LyricsDuetColors.resetAllToDefaults();
@@ -85,7 +84,7 @@ public final class LyricsDuetPaletteSheet {
                         onChanged.run();
                     }
                 });
-        Button openTextSize = pillButton(
+        Button openTextSize = SheetButtons.create(
                 context, str("morphe_music_lyrics_text_size_title"),
                 ThemeUtils.getCancelOrNeutralButtonTextColor(),
                 ThemeUtils.getCancelOrNeutralButtonBackgroundColor(), () -> {
@@ -95,16 +94,7 @@ public final class LyricsDuetPaletteSheet {
         ScrollView scroll = SheetBottomDialog.createCappedScrollView(context, 70);
         scroll.addView(content);
         sheet.addView(scroll);
-        LinearLayout actions = new LinearLayout(context);
-        actions.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams openParams = new LinearLayout.LayoutParams(0, Dim.dp(48), 1);
-        openParams.setMarginEnd(Dim.dp(8));
-        actions.addView(openTextSize, openParams);
-        actions.addView(reset, new LinearLayout.LayoutParams(0, Dim.dp(48), 1));
-        LinearLayout.LayoutParams actionsParams = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        actionsParams.topMargin = Dim.dp(12);
-        sheet.addView(actions, actionsParams);
+        SheetButtons.addRow(sheet, Dim.dp(12), openTextSize, reset);
 
         try {
             dialog.show();
@@ -172,7 +162,7 @@ public final class LyricsDuetPaletteSheet {
             row.addView(tag, params);
             tagViews.put(agentId, tag);
 
-            final String clickedAgent = agentId;
+            String clickedAgent = agentId;
             tag.setOnClickListener(v -> cyclePreset(clickedAgent, presetSlots, refresh, onChanged));
             tag.setOnLongClickListener(v -> {
                 openCustomPicker(context, clickedAgent, label, refresh, onChanged);
@@ -295,27 +285,5 @@ public final class LyricsDuetPaletteSheet {
             }
         }
         return "v" + Math.max(1, ordinal);
-    }
-
-    /** A 48dp pill action button styled like the playback speed sheet actions. */
-    private static Button pillButton(Context context, String label, int textColor,
-                                     int background, Runnable action) {
-        Button button = new Button(context);
-        button.setText(label);
-        button.setAllCaps(false);
-        button.setTextColor(textColor);
-        button.setMinWidth(0);
-        button.setMinimumWidth(0);
-        button.setMinHeight(0);
-        button.setMinimumHeight(0);
-        button.setPaddingRelative(Dim.dp(8), 0, Dim.dp(8), 0);
-        button.setStateListAnimator(null);
-        GradientDrawable shape = new GradientDrawable();
-        shape.setCornerRadius(Dim.dp(24));
-        shape.setColor(background);
-        int ripple = (textColor & 0x00FFFFFF) | 0x29000000;
-        button.setBackground(new RippleDrawable(ColorStateList.valueOf(ripple), shape, null));
-        button.setOnClickListener(view -> action.run());
-        return button;
     }
 }

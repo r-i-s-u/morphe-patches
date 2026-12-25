@@ -37,7 +37,14 @@ Second \"item\" text"</string>
   <string name="morphe_custom_branding_name_title">Naziv aplikacije</string>
   <string name="morphe_custom_branding_name_ai_hint">Naziv koji se prikazuje ispod ikone aplikacije na pokretaču</string>
   <!-- layout.theme.baseThemePatch -->
-  <string name="morphe_theme_color_dark_title">Pozadina tamne teme</string>
+  <string name="morphe_theme_colors_title">Boje teme</string>
+  <string name="morphe_theme_colors_summary">Boje pozadine, teksta i akcentne boje aplikacije</string>
+  <string name="morphe_theme_colors_dark">Tamna tema</string>
+  <string name="morphe_theme_colors_light">Svjetla tema</string>
+  <string name="morphe_theme_colors_background">Pozadina</string>
+  <string name="morphe_theme_colors_foreground">Tekst i ikone</string>
+  <string name="morphe_theme_colors_accent">Akcent</string>
+  <string name="morphe_theme_colors_system">Sistemska boja</string>
   <string name="morphe_theme_color_dark_entry_2">Čisto crna</string>
   <string name="morphe_theme_color_dark_entry_3">Material You (Čisto crna)</string>
   <string name="morphe_theme_color_dark_entry_9">Klasični YouTube</string>
@@ -47,8 +54,6 @@ Second \"item\" text"</string>
   <string name="morphe_theme_color_dark_entry_13">Tamnožuta</string>
   <string name="morphe_theme_color_dark_entry_14">Tamno narandžasta</string>
   <string name="morphe_theme_color_dark_entry_15">Tamno crvena</string>
-  <string name="morphe_theme_color_dark_custom_title">Prilagođena tamna pozadina</string>
-  <string name="morphe_theme_color_dark_custom_summary">Postavite boju pozadine tamne teme</string>
   <string name="morphe_theme_color_entry_1">Zadano za aplikaciju</string>
   <string name="morphe_theme_color_entry_4">Material You (Neutralna)</string>
   <string name="morphe_theme_color_entry_5">Material You (Primarna)</string>
@@ -119,6 +124,8 @@ Da biste promijenili ikonu svuda, ponovo zakrpite aplikaciju i promijenite opcij
   <string name="morphe_spoof_video_streams_summary">"Ispravlja probleme sa reprodukcijom za većinu korisnika zahtijevanjem kompatibilnog video strima
 
 Ako ste YouTube Premium korisnik, ovo podešavanje možda nije potrebno"</string>
+  <!-- 'Morphe MicroG stream spoofing' must use the same translation as morphe_microg_stream_spoofing_title -->
+  <string name="morphe_spoof_video_streams_unavailable_summary">Da biste koristili ovu funkciju, isključite \"Morphe MicroG spoofing streamova\"</string>
   <string name="morphe_spoof_video_streams_ai_hint">Popravlja videozapise koji se ne puštaju, stalno učitavaju ili baferuju, ili prikazuju grešku pri reprodukciji ili poruku \"sadržaj nije dostupan\"</string>
   <string name="morphe_spoof_video_streams_no_clients_toast">Nije bilo moguće preuzeti klijentske strimove</string>
   <!-- 'Default client' must use the same translation as morphe_spoof_video_streams_client_type_title -->
@@ -181,6 +188,7 @@ document.addEventListener('DOMContentLoaded', () =&gt; {
   console.error(document.title);
 });"</string>
   <string name="morphe_spoof_video_streams_website_scriptlets_failed">Scriptleti web stranice su neuspjeli: %s</string>
+  <string name="morphe_spoof_video_streams_website_unusual_traffic">Google je blokirao web stranicu klijenta zbog neobičnog saobraćaja (google.com/sorry). Ovo nije YouTube provjera bota. Korištenje drugog klijenta</string>
   <!-- Ensure this translation matches the translation of morphe_spoof_video_streams_no_clients_suggest_vr_toast -->
   <string name="morphe_spoof_video_streams_sign_in_android_vr_about_title">Prijava za \"Android VR\"</string>
   <string name="morphe_spoof_video_streams_sign_in_android_vr_about_summary">Za \'Android VR\' je potrebna posebna prijava. Dodirnite ovdje da nastavite</string>
@@ -188,9 +196,9 @@ document.addEventListener('DOMContentLoaded', () =&gt; {
   <!-- "Default client" must be the same translated text as morphe_spoof_video_streams_client_type_title -->
   <string name="morphe_spoof_video_streams_sign_in_android_vr_about_summary_disabled_generic">Da biste koristili ovu funkciju, promijenite \'Podrazumijevani klijent\' u \'Android VR\'</string>
   <!-- "Sign in to Google apps" must be the same translated text as morphe_gms_core_remote_auth_title -->
-  <string name="morphe_spoof_video_streams_sign_in_android_vr_about_summary_disabled_remote">"Kontrolisano putem MicroG-RE
+  <string name="morphe_spoof_video_streams_sign_in_android_vr_about_summary_disabled_remote">"Kontroliše MicroG
 
-Da biste koristili stari postupak prijave, onemogućite 'Prijava u Google aplikacije'"</string>
+Da biste koristili stari proces prijave, onemogućite opciju \"Prijava u Google aplikacije\""</string>
   <string name="morphe_spoof_video_streams_sign_in_android_vr_dialog_title">Prijavite se na \'Android VR\'</string>
   <string name="morphe_spoof_video_streams_sign_in_android_vr_dialog_not_signed_in_message">"Prijava na 'Android VR' može riješiti probleme sa reprodukcijom za neke korisnike
 
@@ -283,7 +291,7 @@ Za prijavu pritisnite nastavite ispod"</string>
   <string name="morphe_video_effect_entry_none">Isključeno</string>
   <string name="morphe_video_effects_custom_title">Uredi video efekte</string>
   <string name="morphe_video_effects_custom_summary">Promijenite, preimenujte, izbrišite ili dodajte video efekte. Efekti su shader kod, pa AI chatbot može napisati nove</string>
-  <string name="morphe_video_effects_custom_empty">Nema video efekata. Dodirnite Dodaj efekt da kreirate jedan.</string>
+  <string name="morphe_video_effects_custom_empty">Nema video efekata. Dodirnite Dodaj efekat da napravite jedan</string>
   <string name="morphe_video_effects_custom_add">Dodaj efekat</string>
   <string name="morphe_video_effects_custom_restore">Vrati zadane postavke</string>
   <string name="morphe_video_effects_custom_add_title">Novi efekat</string>
@@ -300,7 +308,7 @@ Zatražite kraći kod od AI-ja ili zalijepite kod u dijelovima."</string>
   <string name="morphe_video_effects_custom_copy_error">Kopiraj grešku</string>
   <string name="morphe_video_effects_custom_save_anyway">Ipak sačuvaj</string>
   <string name="morphe_video_effects_custom_delete_title">Obrisati efekat?</string>
-  <string name="morphe_video_effects_custom_delete_message">%s će biti obrisano.</string>
+  <string name="morphe_video_effects_custom_delete_message">%s će biti izbrisano</string>
   <!-- misc.proxy.networkProxyPatch -->
   <string name="morphe_proxy_screen_title">Mrežni proxy</string>
   <string name="morphe_proxy_screen_summary">Usmjerite podržane mrežne zahtjeve preko proxyja</string>
@@ -362,29 +370,18 @@ Međutim, ovo će također bilježiti neke korisničke podatke kao što je vaša
   <!-- interaction.dialog.removeViewerDiscretionDialogPatch -->
   <string name="morphe_remove_viewer_discretion_dialog_title">Ukloni dijalog o diskreciji gledatelja</string>
   <string name="morphe_remove_viewer_discretion_dialog_summary">Ovo ne zaobilazi ograničenje starosti. Samo je automatski prihvata</string>
-  <!-- misc.potoken.poTokenProviderPatch -->
-  <string name="morphe_potoken_provider_screen_title">PoToken pružatelj</string>
-  <string name="morphe_potoken_provider_screen_summary">Konfigurišite PoToken pružatelja kako biste spriječili probleme sa reprodukcijom</string>
-  <string name="morphe_external_potoken_provider_title">Eksterni PoToken pružatelj</string>
-  <string name="morphe_external_potoken_provider_summary">"Popravlja probleme sa reprodukcijom koristeći eksterni PoToken minter (Eksperimentalno)
-
-Ako ste korisnik YouTube Premium usluge, ovo podešavanje možda nije potrebno"</string>
-  <!-- "Fixes playback issues using an external PoToken minter (Experimental)" should use the same wording as morphe_external_potoken_provider_summary
-         'Spoof video streams' must use the same translation as morphe_spoof_video_streams_title -->
-  <string name="morphe_external_potoken_provider_unavailable_summary">"Popravlja probleme s reprodukcijom koristeći vanjski PoToken minter (Eksperimentalno)
-
-Da biste koristili ovu funkciju, isključite 'Simuliraj video streamove'"</string>
-  <string name="morphe_external_potoken_provider_user_dialog_message">Ako ne radi, pokušajte prisilno zatvoriti MicroG</string>
-  <string name="morphe_external_potoken_provider_settings_summary">Otvori PotHelper postavke</string>
-  <string name="morphe_external_potoken_provider_about_summary">"Ova funkcija je trenutno u razvoju i možda neće raditi
-
-Dodirnite ovdje da preuzmete PotHelper"</string>
-  <string name="morphe_external_potoken_provider_expired_dialog_title">PotHelper više ne radi</string>
+  <!-- misc.spoof.microGStreamSpoofingPatch -->
+  <string name="morphe_microg_stream_spoofing_title">Morphe MicroG spoofing streamova</string>
+  <string name="morphe_microg_stream_spoofing_entry_1">Onemogućeno</string>
+  <string name="morphe_microg_stream_spoofing_entry_2">Koristite lokalni spoofing Morphe MicroG-a (preporučeno)</string>
+  <string name="morphe_microg_stream_spoofing_entry_3">Koristite Morphe MicroG API spoofing</string>
+  <string name="morphe_microg_stream_spoofing_unsupported_toast">Ažurirajte MicroG. Instalirana verzija ne podržava spoofing strimova</string>
+  <string name="morphe_microg_stream_spoofing_dialog_title">Morphe MicroG spoofing strimova ne radi</string>
   <!-- 'Spoof video streams' must use the same translation as morphe_spoof_video_streams_title -->
-  <string name="morphe_external_potoken_provider_expired_dialog_message">"Token ugrađen u ovu verziju PotHelper-a više ne radi
+  <string name="morphe_microg_stream_spoofing_dialog_message">"Morphe MicroG nije mogao preuzeti ono što je potrebno za reprodukciju videozapisa
 
-Uključite 'Simuliraj video streamove' kako biste popravili reprodukciju"</string>
-  <string name="morphe_external_potoken_provider_expired_dialog_turn_on">Uključi</string>
+Uključite \"Spoof video streams\" kako biste popravili reprodukciju"</string>
+  <string name="morphe_microg_stream_spoofing_dialog_turn_on">Uključi</string>
   <!-- misc.spoof.appversion.spoofAppVersionPatch -->
   <string name="morphe_spoof_app_version_title">Lažiranje verzije aplikacije</string>
   <string name="morphe_spoof_app_version_ai_hint">Vratite stariji izgled i raspored aplikacije</string>
@@ -501,6 +498,8 @@ ID videozapisa koji gledate šalje se Return YouTube Dislike API-ju, a vaši lik
   <string name="morphe_flyout_menu_screen_title">Flyout meni</string>
   <string name="morphe_miniplayer_screen_title">Mini-plejer</string>
   <string name="morphe_appearance_title">Izgled</string>
+  <string name="morphe_buttons_category_title">Dugmad</string>
+  <string name="morphe_glass_category_title">Staklo</string>
   <string name="morphe_cancel">Otkaži</string>
   <string name="morphe_comments_screen_summary">Odaberite koje komponente se pojavljuju u odjeljku sa komentarima</string>
   <string name="morphe_copy_code">Kopiraj kod</string>
@@ -571,7 +570,9 @@ ID videozapisa koji gledate šalje se Return YouTube Dislike API-ju, a vaši lik
   <string name="morphe_discord_rpc_account_log_out">Odjavi se</string>
   <string name="morphe_discord_rpc_account_logged_out_toast">Odjavljeno</string>
   <string name="morphe_discord_rpc_activity_name_title">Naziv aktivnosti</string>
+  <string name="morphe_discord_rpc_activity_name_entry_custom">Prilagođeno</string>
   <string name="morphe_discord_rpc_button_label_title">Oznaka dugmeta</string>
+  <string name="morphe_discord_rpc_custom_activity_name_title">Prilagođeno ime aktivnosti</string>
   <string name="morphe_discord_rpc_details_template_title">Prva linija</string>
   <string name="morphe_discord_rpc_display_category_title">Prikaz</string>
   <string name="morphe_discord_rpc_hide_when_paused_title">Sakrij kada je pauzirano</string>

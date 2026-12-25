@@ -1744,8 +1744,7 @@ private class MicroGScreenPreference(
     override fun serialize(
         parent: XmlElement,
         index: Int,
-        resourceCallback: (app.morphe.patches.util.resource.BaseResource) -> Unit,
-    ) = super.serialize(parent, index, resourceCallback).apply {
+    ) = super.serialize(parent, index).apply {
         setAttribute("android:title", microGString(titleKey.orEmpty()))
         summaryKey?.let { setAttribute("android:summary", microGString(it)) }
     }
@@ -1764,8 +1763,7 @@ private class MicroGSwitchPreference(
     override fun serialize(
         parent: XmlElement,
         index: Int,
-        resourceCallback: (app.morphe.patches.util.resource.BaseResource) -> Unit,
-    ) = super.serialize(parent, index, resourceCallback).apply {
+    ) = super.serialize(parent, index).apply {
         setAttribute("android:title", microGString(titleKey.orEmpty()))
         summaryKey?.let { setAttribute("android:summary", microGString(it)) }
         setAttribute("android:persistent", "false")
@@ -1786,8 +1784,7 @@ private class MicroGListPreference(
     override fun serialize(
         parent: XmlElement,
         index: Int,
-        resourceCallback: (app.morphe.patches.util.resource.BaseResource) -> Unit,
-    ) = super.serialize(parent, index, resourceCallback).apply {
+    ) = super.serialize(parent, index).apply {
         setAttribute("android:title", microGString(titleKey.orEmpty()))
         setAttribute("android:persistent", "false")
         setAttribute("android:entries", "$microGArrayPrefix/$entriesName")
@@ -1812,8 +1809,7 @@ private class MicroGActionPreference(
     override fun serialize(
         parent: XmlElement,
         index: Int,
-        resourceCallback: (app.morphe.patches.util.resource.BaseResource) -> Unit,
-    ) = super.serialize(parent, index, resourceCallback).apply {
+    ) = super.serialize(parent, index).apply {
         setAttribute("android:title", microGString(titleKey.orEmpty()))
         summaryKey?.let { setAttribute("android:summary", microGString(it)) }
         setAttribute("android:persistent", "false")
@@ -1835,8 +1831,7 @@ private class MicroGInfoPreference(
     override fun serialize(
         parent: XmlElement,
         index: Int,
-        resourceCallback: (app.morphe.patches.util.resource.BaseResource) -> Unit,
-    ) = super.serialize(parent, index, resourceCallback).apply {
+    ) = super.serialize(parent, index).apply {
         val title = rawTitle ?: titleKeyRes?.let { microGString(it) }
         if (title != null) setAttribute("android:title", title)
         val summary = rawSummary ?: summaryKeyRes?.let { microGString(it) }
@@ -1859,8 +1854,7 @@ private class MicroGProfileImportPreference(
     override fun serialize(
         parent: XmlElement,
         index: Int,
-        resourceCallback: (app.morphe.patches.util.resource.BaseResource) -> Unit,
-    ) = super.serialize(parent, index, resourceCallback).apply {
+    ) = super.serialize(parent, index).apply {
         setAttribute("android:title", microGString(titleKey.orEmpty()))
         summaryKey?.let { setAttribute("android:summary", microGString(it)) }
         setAttribute("android:persistent", "false")
@@ -1876,8 +1870,7 @@ private class MicroGCustomPreference(
     override fun serialize(
         parent: XmlElement,
         index: Int,
-        resourceCallback: (app.morphe.patches.util.resource.BaseResource) -> Unit,
-    ) = super.serialize(parent, index, resourceCallback).apply {
+    ) = super.serialize(parent, index).apply {
         setAttribute("android:title", microGString(titleKey.orEmpty()))
         summaryKey?.let { setAttribute("android:summary", microGString(it)) }
         setAttribute("android:persistent", "false")
@@ -1895,8 +1888,7 @@ private class MicroGCategory(
     override fun serialize(
         parent: XmlElement,
         index: Int,
-        resourceCallback: (app.morphe.patches.util.resource.BaseResource) -> Unit,
-    ) = super.serialize(parent, index, resourceCallback).apply {
+    ) = super.serialize(parent, index).apply {
         setAttribute("android:title", rawTitle ?: microGString(titleKey.orEmpty()))
         summaryKeyRes?.let { setAttribute("android:summary", microGString(it)) }
         rawSummary?.let { setAttribute("android:summary", it) }

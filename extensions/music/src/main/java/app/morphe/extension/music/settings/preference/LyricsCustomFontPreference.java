@@ -9,14 +9,10 @@ package app.morphe.extension.music.settings.preference;
 
 import static app.morphe.extension.shared.StringRef.str;
 
-import android.app.Activity;
-import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
-import android.database.Cursor;
 import android.net.Uri;
 import android.preference.Preference;
-import android.provider.OpenableColumns;
 import android.util.AttributeSet;
 import android.view.WindowManager;
 
@@ -29,8 +25,9 @@ import app.morphe.extension.music.patches.lyrics.ui.LyricsFontManager;
 import app.morphe.extension.music.patches.lyrics.ui.LyricsFontManager.FontImportResult;
 import app.morphe.extension.shared.Logger;
 import app.morphe.extension.shared.Utils;
-import app.morphe.extension.shared.settings.preference.AbstractPreferenceFragment;
 import app.morphe.extension.shared.ui.CustomDialog;
+import app.morphe.extension.shared.utils.ActivityUtils;
+import app.morphe.extension.shared.utils.DocumentPicker;
 
 /**
  * Preference row in the Lyrics Display section allowing the user to upload a custom
@@ -46,23 +43,8 @@ public class LyricsCustomFontPreference extends Preference {
     private static WeakReference<LyricsCustomFontPreference> shownPreference = new WeakReference<>(null);
     private boolean dialogOpen;
 
-    public LyricsCustomFontPreference(Context context, AttributeSet attrs, int defStyleAttr, int defStyleRes) {
-        super(context, attrs, defStyleAttr, defStyleRes);
-        initialize();
-    }
-
-    public LyricsCustomFontPreference(Context context, AttributeSet attrs, int defStyleAttr) {
-        super(context, attrs, defStyleAttr);
-        initialize();
-    }
-
     public LyricsCustomFontPreference(Context context, AttributeSet attrs) {
         super(context, attrs);
-        initialize();
-    }
-
-    public LyricsCustomFontPreference(Context context) {
-        super(context);
         initialize();
     }
 
@@ -84,9 +66,7 @@ public class LyricsCustomFontPreference extends Preference {
     }
 
     private void showFontDialog(Context context) {
-        if (dialogOpen || context == null
-                || (context instanceof Activity activity
-                && (activity.isFinishing() || activity.isDestroyed()))) {
+        if (dialogOpen || !ActivityUtils.canShowDialog(context)) {
             return;
         }
         boolean hasActiveFont = !LyricsFontManager.activeFontSummaryName().isEmpty();
@@ -119,37 +99,24 @@ public class LyricsCustomFontPreference extends Preference {
     }
 
     private void openPicker() {
-        AbstractPreferenceFragment fragment = AbstractPreferenceFragment.instance.get();
-        if (fragment == null) {
-            Logger.printException(() -> "No settings fragment available to open lyrics font picker");
-            return;
-        }
-        // Document providers do not consistently tag .ttf / .otf files with font/* MIME types,
-        // so allow picking any openable file and validate its SFNT header on import.
-        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-        intent.addCategory(Intent.CATEGORY_OPENABLE);
-        intent.setType("*/*");
-        try {
-            fragment.startActivityForResult(intent, PICK_FONT_REQUEST_CODE);
-        } catch (ActivityNotFoundException ex) {
-            Logger.printException(() -> "No document picker found", ex);
-        }
+        // The SFNT header of the file is checked on import.
+        DocumentPicker.open(PICK_FONT_REQUEST_CODE, DocumentPicker.MIME_TYPE_ANY);
     }
 
-    /** Handles the result of {@link Intent#ACTION_OPEN_DOCUMENT} from {@link MusicPreferenceFragment}. */
+    /** Handles the result of {@link DocumentPicker} from {@link MusicPreferenceFragment}. */
     public static void handleActivityResult(@Nullable Context context, int resultCode, @Nullable Intent data) {
         try {
-            if (context == null || resultCode != Activity.RESULT_OK || data == null || data.getData() == null) {
+            Uri uri = DocumentPicker.getPickedFile(resultCode, data);
+            if (context == null || uri == null) {
                 return;
             }
             if (!IMPORT_IN_FLIGHT.compareAndSet(false, true)) {
                 return;
             }
-            Uri uri = data.getData();
             Context appContext = context.getApplicationContext();
             Utils.runOnBackgroundThread(() -> {
                 try {
-                    String fileName = queryFileName(appContext, uri);
+                    String fileName = DocumentPicker.getFileName(appContext, uri);
                     FontImportResult result = LyricsFontManager.importFontFile(appContext, uri, fileName);
                     Utils.runOnMainThread(() -> {
                         if (!result.success()) {
@@ -173,21 +140,5 @@ public class LyricsCustomFontPreference extends Preference {
             IMPORT_IN_FLIGHT.set(false);
             Logger.printException(() -> "LyricsCustomFontPreference.handleActivityResult failure", ex);
         }
-    }
-
-    @Nullable
-    private static String queryFileName(Context context, Uri uri) {
-        try (Cursor cursor = context.getContentResolver().query(
-                uri, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
-            if (cursor != null && cursor.moveToFirst()) {
-                String name = cursor.getString(0);
-                if (name != null && !name.isEmpty()) {
-                    return name;
-                }
-            }
-        } catch (Exception ex) {
-            Logger.printDebug(() -> "Could not query font file display name: " + uri, ex);
-        }
-        return uri.getLastPathSegment();
     }
 }

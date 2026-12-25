@@ -50,6 +50,7 @@ import app.morphe.extension.shared.settings.StringSetting;
 import app.morphe.extension.shared.settings.preference.AbstractPreferenceFragment;
 import app.morphe.extension.shared.settings.preference.SeekBarPreference;
 import app.morphe.extension.shared.theme.ThemeUtils;
+import app.morphe.extension.shared.ui.AccessibilityActions;
 import app.morphe.extension.shared.ui.CustomDialog;
 import app.morphe.extension.shared.ui.Dim;
 import app.morphe.extension.youtube.patches.LegacyPlayerControlsPatch;
@@ -349,7 +350,7 @@ public final class PlayerButtonsLayoutPreference extends Preference {
         }
 
         private View createButtonView(PlayerButton button) {
-            final View view;
+            View view;
             if (button.iconBaseName != null) {
                 view = createIconView(button.getIconId());
             } else {
@@ -407,11 +408,10 @@ public final class PlayerButtonsLayoutPreference extends Preference {
          */
         private float rowEnd(boolean isTop, int buttonCount) {
             if (isTop) {
-                int appButtons = 0;
-                for (AppButton button : AppButton.TOP_END) {
-                    if (button.isShown()) appButtons++;
-                }
-                return getWidth() - ROW_MARGIN - BUTTON_SIZE * appButtons;
+                final int appButtons = shownTopEndButtons();
+                return appButtons == 0
+                        ? getWidth() - ROW_MARGIN
+                        : topEdgeCenterX() - slotWidth(true, buttonCount) * (appButtons - 0.5f);
             }
 
             // Without the fullscreen button the first button is in its place.
@@ -424,8 +424,14 @@ public final class PlayerButtonsLayoutPreference extends Preference {
          */
         private float slotWidth(boolean isTop, int buttonCount) {
             if (isTop) {
+                // The player also places its own buttons at the top closer together, and the one at the edge
+                // keeps its place, so only half of it takes part.
                 final float start = ROW_MARGIN + (AppButton.COLLAPSE.isShown() ? BUTTON_SIZE : 0);
-                return Math.min(BUTTON_SIZE, (rowEnd(true, buttonCount) - start) / Math.max(1, buttonCount));
+                final int appButtons = shownTopEndButtons();
+                if (appButtons == 0) {
+                    return Math.min(BUTTON_SIZE, (getWidth() - ROW_MARGIN - start) / Math.max(1, buttonCount));
+                }
+                return Math.min(BUTTON_SIZE, (topEdgeCenterX() - start) / (buttonCount + appButtons - 0.5f));
             }
 
             final int extraButtons = AppButton.FULLSCREEN.isShown() ? buttonCount : buttonCount - 1;
@@ -434,6 +440,21 @@ public final class PlayerButtonsLayoutPreference extends Preference {
             // The player also places too many buttons closer together to keep them on the screen.
             final float available = fullscreenCenterX() - ROW_MARGIN - BUTTON_SIZE / 2f;
             return Math.min(playerSlotWidth, available / Math.max(1, extraButtons));
+        }
+
+        private static int shownTopEndButtons() {
+            int count = 0;
+            for (AppButton button : AppButton.TOP_END) {
+                if (button.isShown()) count++;
+            }
+            return count;
+        }
+
+        /**
+         * @return Center of the button of the app at the end of the top, which keeps its place.
+         */
+        private float topEdgeCenterX() {
+            return getWidth() - ROW_MARGIN - BUTTON_SIZE / 2f;
         }
 
         /**
@@ -470,20 +491,23 @@ public final class PlayerButtonsLayoutPreference extends Preference {
         }
 
         /**
-         * Only the bottom buttons have a circle behind them, and a button gets or loses it when it is moved.
+         * The top buttons have a circle behind them only if turned on, so a button gets or loses it when it is moved.
          */
         private static void updateCircle(View view, boolean isTop) {
-            view.getBackground().setTint(isTop ? Color.TRANSPARENT : getButtonBackgroundColor());
+            view.getBackground().setTint(isTop && !Settings.PLAYER_TOP_BUTTONS_BACKGROUND.get()
+                    ? Color.TRANSPARENT
+                    : getButtonBackgroundColor());
         }
 
         private void placeAppButtons(boolean animate) {
             placeAppButton(AppButton.COLLAPSE, ROW_MARGIN + BUTTON_SIZE / 2f, true, animate);
             placeAppButton(AppButton.FULLSCREEN, fullscreenCenterX(), false, animate);
 
-            float centerX = getWidth() - ROW_MARGIN - BUTTON_SIZE / 2f;
+            final float slotWidth = slotWidth(true, layout.getShownButtons(true).size());
+            float centerX = topEdgeCenterX();
             for (AppButton button : AppButton.TOP_END) {
                 placeAppButton(button, centerX, true, animate);
-                if (button.isShown()) centerX -= BUTTON_SIZE;
+                if (button.isShown()) centerX -= slotWidth;
             }
         }
 
@@ -689,11 +713,10 @@ public final class PlayerButtonsLayoutPreference extends Preference {
          * Screen readers cannot drag, and move the buttons with actions instead.
          */
         private final class MoveActionsDelegate extends AccessibilityDelegate {
-            private static final int FIRST_ACTION_ID = 0x00FF0000;
-            private static final int MOVE_LEFT = FIRST_ACTION_ID;
-            private static final int MOVE_RIGHT = FIRST_ACTION_ID + 1;
-            private static final int MOVE_UP = FIRST_ACTION_ID + 2;
-            private static final int MOVE_DOWN = FIRST_ACTION_ID + 3;
+            private static final int MOVE_LEFT = AccessibilityActions.FIRST_ID;
+            private static final int MOVE_RIGHT = AccessibilityActions.FIRST_ID + 1;
+            private static final int MOVE_UP = AccessibilityActions.FIRST_ID + 2;
+            private static final int MOVE_DOWN = AccessibilityActions.FIRST_ID + 3;
 
             private final PlayerButton button;
 
@@ -709,20 +732,16 @@ public final class PlayerButtonsLayoutPreference extends Preference {
                 final int index = row.indexOf(button);
 
                 if (index > 0) {
-                    addAction(info, MOVE_LEFT, "morphe_player_buttons_layout_move_left");
+                    AccessibilityActions.add(info, MOVE_LEFT, str("morphe_player_buttons_layout_move_left"));
                 }
                 if (index < row.size() - 1) {
-                    addAction(info, MOVE_RIGHT, "morphe_player_buttons_layout_move_right");
+                    AccessibilityActions.add(info, MOVE_RIGHT, str("morphe_player_buttons_layout_move_right"));
                 }
                 if (isTop) {
-                    addAction(info, MOVE_DOWN, "morphe_settings_move_down");
+                    AccessibilityActions.add(info, MOVE_DOWN, str("morphe_settings_move_down"));
                 } else {
-                    addAction(info, MOVE_UP, "morphe_settings_move_up");
+                    AccessibilityActions.add(info, MOVE_UP, str("morphe_settings_move_up"));
                 }
-            }
-
-            private void addAction(AccessibilityNodeInfo info, int id, String stringName) {
-                info.addAction(new AccessibilityNodeInfo.AccessibilityAction(id, str(stringName)));
             }
 
             @Override

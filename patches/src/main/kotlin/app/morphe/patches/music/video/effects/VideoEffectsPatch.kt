@@ -10,6 +10,8 @@ package app.morphe.patches.music.video.effects
 import app.morphe.patches.music.misc.extension.sharedExtensionPatch
 import app.morphe.patches.music.misc.playermenu.addPlayerMenuItem
 import app.morphe.patches.music.misc.playermenu.playerMenuItemPatch
+import app.morphe.patches.music.misc.playservice.is_9_51_or_greater
+import app.morphe.patches.music.misc.playservice.versionCheckPatch
 import app.morphe.patches.music.misc.settings.PreferenceScreen
 import app.morphe.patches.music.misc.settings.settingsPatch
 import app.morphe.patches.music.shared.Constants.COMPATIBILITY_YOUTUBE_MUSIC
@@ -29,11 +31,13 @@ val videoEffectsPatch = videoEffectsPatch(
             sharedExtensionPatch,
             settingsPatch,
             musicVideoInformationPatch,
-            playerMenuItemPatch
+            playerMenuItemPatch,
+            versionCheckPatch
         )
 
         compatibleWith(COMPATIBILITY_YOUTUBE_MUSIC)
     },
+    hasGlSurfaceViewType = { !is_9_51_or_greater },
     preferenceScreen = PreferenceScreen.VIDEO_PICTURE,
     hookVideoId = ::musicVideoIdHook,
     executeBlock = {
@@ -42,6 +46,10 @@ val videoEffectsPatch = videoEffectsPatch(
         )
 
         // Add the video effect item after the Quality item, which the app adds only while a video plays.
-        addPlayerMenuItem(EXTENSION_CLASS, "VideoEffect")
+        addPlayerMenuItem(
+            EXTENSION_CLASS,
+            "VideoEffect",
+            addItemMethod = "$EXTENSION_CLASS->addVideoEffectMenuItem(Ljava/util/List;Ljava/lang/Object;)Ljava/util/List;"
+        )
     }
 )

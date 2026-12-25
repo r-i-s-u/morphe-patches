@@ -10,10 +10,8 @@ package app.morphe.extension.youtube.patches.dearrow;
 
 import static app.morphe.extension.shared.StringRef.str;
 
-import android.app.Dialog;
 import android.content.Context;
 import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.InputFilter;
@@ -22,10 +20,6 @@ import android.view.PixelCopy;
 import android.view.SurfaceView;
 import android.view.TextureView;
 import android.view.View;
-import android.view.ViewGroup;
-import android.view.ViewParent;
-import android.view.Window;
-import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.ImageView;
@@ -34,9 +28,6 @@ import android.widget.TextView;
 
 import androidx.annotation.Nullable;
 
-import java.io.IOException;
-import java.io.InputStream;
-import java.net.HttpURLConnection;
 import java.text.DecimalFormat;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -51,23 +42,22 @@ import app.morphe.extension.shared.Logger;
 import app.morphe.extension.shared.ResourceType;
 import app.morphe.extension.shared.ResourceUtils;
 import app.morphe.extension.shared.Utils;
-import app.morphe.extension.shared.requests.Requester;
 import app.morphe.extension.shared.theme.ThemeUtils;
 import app.morphe.extension.shared.ui.CustomDialog;
 import app.morphe.extension.shared.ui.Dim;
 import app.morphe.extension.shared.ui.SheetBottomDialog;
-import app.morphe.extension.youtube.ambientlight.LightSurface;
+import app.morphe.extension.shared.ui.ThumbnailLoader;
 import app.morphe.extension.youtube.patches.VideoInformation;
 import app.morphe.extension.youtube.patches.dearrow.DeArrowVoteRequest.Branding;
 import app.morphe.extension.youtube.patches.dearrow.DeArrowVoteRequest.ThumbnailSubmission;
 import app.morphe.extension.youtube.patches.dearrow.DeArrowVoteRequest.TitleSubmission;
 import app.morphe.extension.youtube.patches.originaltitles.RestoreOriginalTitlesPatch;
 import app.morphe.extension.youtube.patches.utils.SearchResultsSheet;
-import app.morphe.extension.youtube.patches.utils.ThumbnailLoader;
 import app.morphe.extension.youtube.patches.utils.VoteRow;
 import app.morphe.extension.youtube.settings.Settings;
 import app.morphe.extension.youtube.shared.PipDismissHelper;
 import app.morphe.extension.youtube.shared.VideoState;
+import app.morphe.extension.youtube.shared.VideoSurfaces;
 
 /**
  * Sheet of the DeArrow titles and thumbnails of the video in the player, to vote on them
@@ -83,17 +73,12 @@ final class DeArrowVoteDialog {
      */
     private static final int NEW_TITLE_MAX_LINES = 4;
 
-    private static final int THUMBNAIL_TIMEOUT_MILLISECONDS = 10_000;
 
     /**
      * Width the current frame is copied at, which is enough for the sheet.
      */
     private static final int FRAME_PREVIEW_MAX_WIDTH = 640;
     private static final int FRAME_PREVIEW_MAX_HEIGHT = Dim.dp(180);
-    /**
-     * Number of layouts above the player button that are searched for the video surface.
-     */
-    private static final int MAX_PLAYER_ANCESTORS = 8;
 
     /**
      * Step of the outer buttons that move the video to a nearby frame to submit.
@@ -223,7 +208,7 @@ final class DeArrowVoteDialog {
         PipDismissHelper.dismissOnPip(dialog, missingFrames::cancel);
 
         // The original title is filled in when fetched.
-        final String[] originalTitle = {null};
+        String[] originalTitle = {null};
         Button newTitleButton = CustomDialog.createAccentButton(context,
                 str("morphe_dearrow_vote_new_title"),
                 () -> showNewTitleDialog(context, dialog, videoId, originalTitle[0], videoLength));
@@ -402,37 +387,13 @@ final class DeArrowVoteDialog {
      */
     private static void loadImage(ImageView imageView, String url, Consumer<Boolean> onFinished) {
         Utils.runOnBackgroundThread(() -> {
-            boolean loaded = false;
-            try {
-                HttpURLConnection connection = Requester.openConnection(url);
-                connection.setConnectTimeout(THUMBNAIL_TIMEOUT_MILLISECONDS);
-                connection.setReadTimeout(THUMBNAIL_TIMEOUT_MILLISECONDS);
-                final int responseCode = connection.getResponseCode();
-                if (responseCode != Requester.HTTP_STATUS_CODE_SUCCESS) {
-                    // The thumbnail cache has not yet generated the image of the frame.
-                    Logger.printDebug(() -> "No thumbnail image (status code: " + responseCode + "): " + url);
-                    connection.disconnect();
-                    return;
+            Bitmap bitmap = ThumbnailLoader.downloadImage(url, null);
+            Utils.runOnMainThread(() -> {
+                if (bitmap != null) {
+                    imageView.setImageBitmap(bitmap);
                 }
-                Bitmap bitmap;
-                try (InputStream input = connection.getInputStream()) {
-                    bitmap = BitmapFactory.decodeStream(input);
-                }
-                connection.disconnect();
-                if (bitmap == null) {
-                    Logger.printDebug(() -> "Could not decode thumbnail image: " + url);
-                    return;
-                }
-                loaded = true;
-                Utils.runOnMainThread(() -> imageView.setImageBitmap(bitmap));
-            } catch (IOException ex) {
-                Logger.printInfo(() -> "Could not load thumbnail image: " + url, ex);
-            } catch (Exception ex) {
-                Logger.printException(() -> "loadImage failure", ex);
-            } finally {
-                final boolean result = loaded;
-                Utils.runOnMainThread(() -> onFinished.accept(result));
-            }
+                onFinished.accept(bitmap != null);
+            });
         });
     }
 
@@ -470,7 +431,7 @@ final class DeArrowVoteDialog {
                 editText.setSelection(editText.length());
             }
 
-            Dialog dialog = new CustomDialog.Builder(context)
+            new CustomDialog.Builder(context)
                     .setTitle(str("morphe_dearrow_vote_new_title"))
                     .setEditText(editText)
                     .setOkButton(str("morphe_submit"), () -> {
@@ -483,14 +444,8 @@ final class DeArrowVoteDialog {
                                 videoId, title, original, false, videoLength));
                     })
                     .setCancelButton()
-                    .build().getDialog();
-            // Shows the keyboard, so the title can be edited right away.
-            Window window = dialog.getWindow();
-            if (window != null) {
-                window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
-            }
-            editText.requestFocus();
-            dialog.show();
+                    .build()
+                    .showWithKeyboard(editText);
         } catch (Exception ex) {
             Logger.printException(() -> "showNewTitleDialog failure", ex);
         }
@@ -533,7 +488,7 @@ final class DeArrowVoteDialog {
                     Runnable updateViews = getUpdateViews(chosen, messageView, imageView);
 
                     final long fineStep = Settings.DEARROW_VOTE_TIME_STEP.get();
-                    final long[] steps = {-FRAME_STEP_LARGE_MILLISECONDS, -fineStep,
+                    long[] steps = {-FRAME_STEP_LARGE_MILLISECONDS, -fineStep,
                             fineStep, FRAME_STEP_LARGE_MILLISECONDS};
                     Button[] stepButtons = new Button[steps.length];
                     for (int i = 0; i < steps.length; i++) {
@@ -642,7 +597,7 @@ final class DeArrowVoteDialog {
      * @param onCaptured Called on the main thread with the frame, or with null if it could not be copied.
      */
     private static void captureCurrentFrame(View playerButton, Consumer<Bitmap> onCaptured) {
-        View video = findVideoSurface(playerButton);
+        View video = VideoSurfaces.findVideoSurface(playerButton);
         if (video == null) {
             Logger.printDebug(() -> "Video surface not found");
             onCaptured.accept(null);
@@ -667,57 +622,23 @@ final class DeArrowVoteDialog {
             onCaptured.accept(null);
             return;
         }
-        try {
-            PixelCopy.request(surfaceView, bitmap, result -> {
-                if (result == PixelCopy.SUCCESS) {
-                    onCaptured.accept(bitmap);
-                } else {
-                    Logger.printDebug(() -> "Could not copy the video frame: " + result);
-                    onCaptured.accept(null);
-                }
-            }, new Handler(Looper.getMainLooper()));
-        } catch (IllegalArgumentException ex) {
-            Logger.printInfo(() -> "Video surface went away during the copy", ex);
-            onCaptured.accept(null);
-        }
-    }
-
-    /**
-     * @return The largest shown video surface in the closest player layout above the button,
-     *         or null if none is found.
-     */
-    @Nullable
-    private static View findVideoSurface(View playerButton) {
-        ViewParent parent = playerButton.getParent();
-        for (int i = 0; i < MAX_PLAYER_ANCESTORS && parent instanceof ViewGroup group;
-             i++, parent = parent.getParent()) {
-            View surface = findLargestSurface(group, null);
-            if (surface != null) {
-                return surface;
+        Handler mainThread = new Handler(Looper.getMainLooper());
+        // Before Android 14 the request blocks until the copy is finished.
+        Utils.runOnBackgroundThread(() -> {
+            try {
+                PixelCopy.request(surfaceView, bitmap, result -> {
+                    if (result == PixelCopy.SUCCESS) {
+                        onCaptured.accept(bitmap);
+                    } else {
+                        Logger.printDebug(() -> "Could not copy the video frame: " + result);
+                        onCaptured.accept(null);
+                    }
+                }, mainThread);
+            } catch (IllegalArgumentException ex) {
+                Logger.printInfo(() -> "Video surface went away during the copy", ex);
+                mainThread.post(() -> onCaptured.accept(null));
             }
-        }
-        return null;
-    }
-
-    @Nullable
-    private static View findLargestSurface(View view, @Nullable View best) {
-        // YouTube can hide a video surface that is being replaced by setting its alpha to 0.
-        if (view.getVisibility() != View.VISIBLE || view.getAlpha() == 0) {
-            return best;
-        }
-        // Ambient light draws on surfaces around the video.
-        if ((view instanceof SurfaceView && !(view instanceof LightSurface)) || view instanceof TextureView) {
-            final long area = (long) view.getWidth() * view.getHeight();
-            if (area > 0 && (best == null || area > (long) best.getWidth() * best.getHeight())) {
-                best = view;
-            }
-        }
-        if (view instanceof ViewGroup group) {
-            for (int i = 0, count = group.getChildCount(); i < count; i++) {
-                best = findLargestSurface(group.getChildAt(i), best);
-            }
-        }
-        return best;
+        });
     }
 
     /**

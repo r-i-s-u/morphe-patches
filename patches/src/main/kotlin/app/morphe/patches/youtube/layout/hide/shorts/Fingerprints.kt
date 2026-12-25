@@ -26,6 +26,7 @@ import app.morphe.patcher.opcode
 import app.morphe.patcher.resource.ResourceType
 import app.morphe.patcher.resourceLiteral
 import app.morphe.patcher.string
+import app.morphe.patches.youtube.misc.playservice.is_21_51_or_greater
 import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
 
@@ -73,6 +74,43 @@ internal object ShortsPlayerViewCreatedFingerprint : Fingerprint(
     parameters = listOf("Landroid/view/View;", "Landroid/os/Bundle;"),
     filters = listOf(
         string("r_pfvc")
+    )
+)
+
+/**
+ * Looks up the Shorts header with the back button, title, search and menu buttons,
+ * which the app then sets up and shows.
+ */
+internal object ShortsStaticHeaderFingerprint : Fingerprint(
+    filters = listOf(
+        resourceLiteral(ResourceType.ID, "reel_static_header_group"),
+        methodCall(
+            smali = "Landroid/view/View;->findViewById(I)Landroid/view/View;",
+            location = MatchAfterWithin(5)
+        ),
+        opcode(Opcode.MOVE_RESULT_OBJECT, location = MatchAfterImmediately()),
+        fieldAccess(
+            opcode = Opcode.IPUT_OBJECT,
+            type = "Landroid/view/View;",
+            location = MatchAfterWithin(5)
+        )
+    )
+)
+
+/**
+ * Looks up the container of the Shorts header element, which is used instead of [ShortsStaticHeaderFingerprint]
+ * if the server sends the header as an element.
+ */
+internal object ShortsHeaderElementContainerFingerprint : Fingerprint(
+    returnType = "Landroid/view/View;",
+    parameters = listOf("Landroid/view/LayoutInflater;", "Landroid/view/ViewGroup;", "Landroid/os/Bundle;"),
+    filters = listOf(
+        resourceLiteral(ResourceType.ID, "elements_top_bar_container"),
+        methodCall(
+            smali = "Landroid/view/View;->findViewById(I)Landroid/view/View;",
+            location = MatchAfterWithin(5)
+        ),
+        opcode(Opcode.MOVE_RESULT_OBJECT, location = MatchAfterImmediately())
     )
 )
 
@@ -156,25 +194,44 @@ internal object SetPivotBarVisibilityLegacyFingerprint : Fingerprint(
     )
 )
 
-internal object ShortsExperimentalPlayerFeatureFlagFingerprint : Fingerprint(
-    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
-    returnType = "Z",
-    parameters = listOf(),
-    filters = listOf(
-        literal(45677719L)
-    )
-)
-
-internal object RenderNextUIFeatureFlagFingerprint : Fingerprint(
-    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
-    returnType = "Z",
-    parameters = listOf(),
-    filters = listOf(
-        literal(45649743L)
-    )
-)
-
+/**
+ * Keeps the first tap of a double tap in one of two fields, depending on whether the taps are traced.
+ */
 internal object DoubleTapToLikeLogicFingerprint : Fingerprint(
+    returnType = "Z",
+    parameters = listOf("Landroid/view/MotionEvent;"),
+    filters = listOf(
+        literal(255),
+        methodCall("Landroid/view/MotionEvent;->getEventTime()J"),
+        methodCall("Ljava/lang/Math;->hypot(DD)D"),
+        // If the taps are traced.
+        methodCall(
+            opcode = Opcode.INVOKE_STATIC,
+            parameters = listOf(),
+            returnType = "Z",
+            location = MatchAfterWithin(15)
+        ),
+        // Traced first tap.
+        fieldAccess(
+            opcode = Opcode.IGET_OBJECT,
+            definingClass = "this",
+            location = MatchAfterWithin(15)
+        ),
+        opcode(Opcode.IF_NEZ, location = MatchAfterImmediately()),
+        // If there is a first tap that is not traced.
+        fieldAccess(
+            opcode = Opcode.IGET_BOOLEAN,
+            definingClass = "this",
+            location = MatchAfterWithin(5)
+        ),
+        opcode(Opcode.IF_NEZ, location = MatchAfterWithin(5))
+    )
+)
+
+/**
+ * 21.50 and older.
+ */
+internal object DoubleTapToLikeLogicLegacyFingerprint : Fingerprint(
     returnType = "Z",
     parameters = listOf("Landroid/view/MotionEvent;"),
     filters = listOf(
@@ -187,6 +244,26 @@ internal object DoubleTapToLikeLogicFingerprint : Fingerprint(
             location = MatchAfterWithin(25)
         ),
         opcode(Opcode.IF_EQZ, location = MatchAfterWithin(5))
+    )
+)
+
+/**
+ * The views of the Shorts player that give the touches no view over the video handles to the double tap logic.
+ */
+internal object ShortsPlayerTouchEventFingerprint : Fingerprint(
+    name = "onTouchEvent",
+    returnType = "Z",
+    parameters = listOf("Landroid/view/MotionEvent;"),
+    filters = listOf(
+        methodCall(
+            reference = {
+                if (is_21_51_or_greater) {
+                    DoubleTapToLikeLogicFingerprint.originalMethod
+                } else {
+                    DoubleTapToLikeLogicLegacyFingerprint.originalMethod
+                }
+            }
+        )
     )
 )
 
@@ -330,6 +407,28 @@ internal object RecyclerViewOnTouchEventFingerprint : Fingerprint(
     returnType = "Z",
     parameters = listOf("Landroid/view/MotionEvent;"),
     filters = layoutManagerCanScrollFilters()
+)
+
+/**
+ * Reads canScrollVertically() of the layout manager before handling a mouse wheel scroll.
+ */
+internal object RecyclerViewOnGenericMotionEventFingerprint : Fingerprint(
+    definingClass = RECYCLER_VIEW_CLASS,
+    name = "onGenericMotionEvent",
+    returnType = "Z",
+    parameters = listOf("Landroid/view/MotionEvent;"),
+    filters = listOf(
+        // Mouse wheel and other pointer scrolls.
+        methodCall(smali = "Landroid/view/MotionEvent;->getSource()I"),
+        opcode(Opcode.MOVE_RESULT, location = MatchAfterImmediately()),
+        // The layout manager field, read from this RecyclerView.
+        fieldAccess(opcode = Opcode.IGET_OBJECT, definingClass = "this", location = MatchAfterWithin(5)),
+        // canScrollVertically()
+        methodCall(opcode = Opcode.INVOKE_VIRTUAL, returnType = "Z", parameters = listOf(), location = MatchAfterImmediately()),
+        opcode(Opcode.MOVE_RESULT, location = MatchAfterImmediately()),
+        // MotionEvent.AXIS_VSCROLL
+        literal(9L, location = MatchAfterWithin(2))
+    )
 )
 
 internal object SwipeRefreshLayoutCanChildScrollUpFingerprint : Fingerprint(

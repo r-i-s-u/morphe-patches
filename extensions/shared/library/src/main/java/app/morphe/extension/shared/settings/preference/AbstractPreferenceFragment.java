@@ -21,6 +21,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.graphics.Color;
+import android.graphics.Insets;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -45,6 +46,7 @@ import android.view.HapticFeedbackConstants;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowInsets;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.AdapterView;
 import android.widget.BaseAdapter;
@@ -81,6 +83,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.function.Consumer;
+import java.util.regex.Pattern;
 
 import app.morphe.extension.shared.Logger;
 import app.morphe.extension.shared.ResourceType;
@@ -289,6 +292,11 @@ public abstract class AbstractPreferenceFragment extends PreferenceFragment {
      */
     private static final int SETTINGS_CLIPBOARD_MAX_LENGTH = 20_000;
 
+    /**
+     * Characters not allowed in file names by FAT and some document providers.
+     */
+    private static final Pattern INVALID_FILE_NAME_CHARACTERS = Pattern.compile("[\\\\/:*?\"<>|]");
+
     private Collection<String> pendingLinesToExport = null;
     private Consumer<Boolean> pendingTextExportResult = null;
     private Consumer<String> pendingTextImportResult = null;
@@ -458,6 +466,7 @@ public abstract class AbstractPreferenceFragment extends PreferenceFragment {
             // Must set text before showing dialog,
             // otherwise text is non-selectable if this preference is later reopened.
             existingSettings = Setting.exportToJson(context);
+            showExportWarningIfNeeded(context);
             currentImportExportEditText = getEditText(context);
 
             Button buttonExport = CustomDialog.createButton(context,
@@ -508,6 +517,23 @@ public abstract class AbstractPreferenceFragment extends PreferenceFragment {
         }
     }
 
+    /**
+     * Warns that the export contains private data, unless the user dismissed the warning.
+     */
+    private static void showExportWarningIfNeeded(Activity context) {
+        if (SharedSettings.HIDE_EXPORT_WARNING.get() || !Setting.exportIncludesSensitiveSettings()) {
+            return;
+        }
+
+        CustomDialog customDialog = new CustomDialog.Builder(context)
+                .setMessage(str("morphe_settings_export_private_data_warning"))
+                .setOkButton()
+                .setNeutralButton(str("morphe_do_not_show_again"), () -> SharedSettings.HIDE_EXPORT_WARNING.save(true))
+                .build();
+        customDialog.getDialog().setCancelable(false);
+        customDialog.show();
+    }
+
     private EditText getEditText(Context context) {
         EditText editText = new EditText(context);
         editText.setText(existingSettings);
@@ -525,10 +551,23 @@ public abstract class AbstractPreferenceFragment extends PreferenceFragment {
      * @return App name, kind and date, suggested as the name of an exported file.
      */
     public static String exportFileName(String kind) {
+        return exportFileName(kind, false);
+    }
+
+    /**
+     * @param includeVersions If the app version and the patches version are added after the date,
+     *                        so exports of different versions can be told apart.
+     */
+    private static String exportFileName(String kind, boolean includeVersions) {
         String appName = Utils.getApplicationName().replaceAll("\\s+", "_");
         String date = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
 
-        return appName + "_" + kind + "_" + date + ".txt";
+        String fileName = appName + "_" + kind + "_" + date;
+        if (includeVersions) {
+            fileName += " (" + Utils.getAppVersionName() + " - " + Utils.getPatchesReleaseVersion() + ")";
+        }
+
+        return INVALID_FILE_NAME_CHARACTERS.matcher(fileName).replaceAll("_") + ".txt";
     }
 
     public void exportActivity() {
@@ -538,7 +577,7 @@ public abstract class AbstractPreferenceFragment extends PreferenceFragment {
     }
 
     private void exportSettingsText(String textToExport) {
-        exportTextActivity(exportFileName("Settings"), textToExport, success -> showLocalizedToast(
+        exportTextActivity(exportFileName("Settings", true), textToExport, success -> showLocalizedToast(
                 success ? "morphe_settings_export_file_success" : "morphe_settings_export_file_failed",
                 success ? "Settings exported successfully" : "Failed to export settings"));
     }
@@ -610,7 +649,7 @@ public abstract class AbstractPreferenceFragment extends PreferenceFragment {
      * @return The settings text as JSON, or null if the text is not valid JSON.
      */
     @Nullable
-    private static JSONObject parseSettingsText(String settingsText) {
+    public static JSONObject parseSettingsText(String settingsText) {
         // Same parsing as Setting.importFromJSON(), which accepts the text without outer braces.
         String text = settingsText.trim();
         if (text.endsWith(",")) {
@@ -736,46 +775,66 @@ public abstract class AbstractPreferenceFragment extends PreferenceFragment {
     private void saveTextToUri(Uri uri) {
         if (pendingTextExportResult == null || pendingLinesToExport == null) return;
 
-        boolean success = false;
-        try (OutputStream out = getContext().getContentResolver().openOutputStream(uri, "rwt");
-             BufferedWriter writer = out != null
-                     ? new BufferedWriter(new OutputStreamWriter(out, StandardCharsets.UTF_8))
-                     : null) {
-            if (writer != null) {
-                boolean first = true;
-                for (String line : pendingLinesToExport) {
-                    if (!first) {
-                        writer.newLine();
-                    }
-                    writer.write(line);
-                    first = false;
-                }
-                writer.flush();
-                success = true;
-            }
-        } catch (Exception ex) {
-            Logger.printException(() -> "saveTextToUri failure", ex);
-        }
-
-        pendingTextExportResult.accept(success);
+        Consumer<Boolean> onResult = pendingTextExportResult;
+        Collection<String> lines = pendingLinesToExport;
         pendingLinesToExport = null;
         pendingTextExportResult = null;
+
+        Context context = getContext().getApplicationContext();
+        // Written off the main thread, because the document provider can upload the file first.
+        Utils.runOnBackgroundThread(() -> {
+            boolean success = false;
+            try (OutputStream out = context.getContentResolver().openOutputStream(uri, "rwt");
+                 BufferedWriter writer = out != null
+                         ? new BufferedWriter(new OutputStreamWriter(out, StandardCharsets.UTF_8))
+                         : null) {
+                if (writer != null) {
+                    boolean first = true;
+                    for (String line : lines) {
+                        if (!first) {
+                            writer.newLine();
+                        }
+                        writer.write(line);
+                        first = false;
+                    }
+                    writer.flush();
+                    success = true;
+                }
+            } catch (Exception ex) {
+                Logger.printException(() -> "saveTextToUri failure", ex);
+            }
+
+            final boolean saved = success;
+            Utils.runOnMainThread(() -> onResult.accept(saved));
+        });
     }
 
     private void readTextFromUri(Uri uri) {
         if (pendingTextImportResult == null) return;
 
-        String text = null;
-        try (InputStream in = getContext().getContentResolver().openInputStream(uri)) {
-            if (in != null) {
-                text = readImportText(in);
-            }
-        } catch (Exception ex) {
-            Logger.printException(() -> "readTextFromUri failure", ex);
-        }
-
-        pendingTextImportResult.accept(text);
+        Consumer<String> onResult = pendingTextImportResult;
         pendingTextImportResult = null;
+
+        Context context = getContext().getApplicationContext();
+        // Read off the main thread, because the document provider can download the file first.
+        Utils.runOnBackgroundThread(() -> {
+            String text = null;
+            try (InputStream in = context.getContentResolver().openInputStream(uri)) {
+                if (in != null) {
+                    text = readImportText(in);
+                }
+            } catch (Exception ex) {
+                Logger.printException(() -> "readTextFromUri failure", ex);
+            }
+
+            String importedText = text;
+            Utils.runOnMainThread(() -> {
+                // The text is shown in the settings, which can be closed while the file is read.
+                if (isAdded()) {
+                    onResult.accept(importedText);
+                }
+            });
+        });
     }
 
     /**
@@ -980,8 +1039,8 @@ public abstract class AbstractPreferenceFragment extends PreferenceFragment {
 
             int margin = Dim.dp(16);
 
-            final Handler searchHandler = new Handler(Looper.getMainLooper());
-            final Runnable[] searchRunnable = {null};
+            Handler searchHandler = new Handler(Looper.getMainLooper());
+            Runnable[] searchRunnable = {null};
 
             EditText searchBar = CustomDialog.createSearchBar(context,
                     str("morphe_debug_logs_search_hint"), query -> {
@@ -1179,7 +1238,7 @@ public abstract class AbstractPreferenceFragment extends PreferenceFragment {
         for (int i = 0, prefCount = group.getPreferenceCount(); i < prefCount; i++) {
             Preference preference = group.getPreference(i);
 
-            final Sort preferenceSort;
+            Sort preferenceSort;
             if (preference instanceof PreferenceGroup subGroup) {
                 sortPreferenceGroups(subGroup);
 
@@ -1196,7 +1255,7 @@ public abstract class AbstractPreferenceFragment extends PreferenceFragment {
                 preferenceSort = Sort.fromKey(preference.getKey(), groupSort);
             }
 
-            final String sortValue;
+            String sortValue;
             switch (preferenceSort) {
                 case BY_TITLE:
                     sortValue = Utils.removePunctuationToLowercase(NewIndicatorSpan.removeFrom(preference.getTitle()));
@@ -1299,5 +1358,32 @@ public abstract class AbstractPreferenceFragment extends PreferenceFragment {
         }
 
         return cachedCollator;
+    }
+
+    /**
+     * Fixes the edge-to-edge dialog of a sub page, with padding for the system bars.
+     * <a href="https://developer.android.com/develop/ui/views/layout/edge-to-edge#system-bars-insets">Documentation</a>
+     */
+    protected static void addSystemBarsPadding(View dialogRoot) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            return;
+        }
+
+        dialogRoot.setOnApplyWindowInsetsListener((view, insets) -> {
+            Insets statusInsets = insets.getInsets(WindowInsets.Type.statusBars());
+            Insets navInsets = insets.getInsets(WindowInsets.Type.navigationBars());
+            Insets cutoutInsets = insets.getInsets(WindowInsets.Type.displayCutout());
+
+            // Apply padding for display cutout in landscape,
+            // and in portrait if the status bar is hidden.
+            view.setPadding(
+                    cutoutInsets.left,
+                    Math.max(statusInsets.top, cutoutInsets.top),
+                    cutoutInsets.right,
+                    navInsets.bottom
+            );
+            return insets;
+        });
+        dialogRoot.requestApplyInsets();
     }
 }

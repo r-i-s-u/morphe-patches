@@ -18,13 +18,12 @@ import android.net.Uri;
 import android.os.Environment;
 import android.preference.Preference;
 import android.provider.DocumentsContract;
-import android.text.Editable;
 import android.text.InputType;
 import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.BaseAdapter;
+import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.HorizontalScrollView;
@@ -33,6 +32,7 @@ import android.widget.ListView;
 import android.widget.Switch;
 import android.widget.TextView;
 
+import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
 import java.lang.ref.WeakReference;
@@ -45,15 +45,18 @@ import java.util.function.Consumer;
 import app.morphe.extension.reddit.patches.DownloadLocationPatch;
 import app.morphe.extension.reddit.patches.DownloadLocationPatch.Option;
 import app.morphe.extension.reddit.settings.Settings;
-import app.morphe.extension.reddit.utils.DocumentTree;
 import app.morphe.extension.reddit.utils.DownloadPathPattern;
 import app.morphe.extension.reddit.utils.RedditAccounts;
 import app.morphe.extension.shared.Logger;
 import app.morphe.extension.shared.Utils;
+import app.morphe.extension.shared.settings.SharedSettings;
 import app.morphe.extension.shared.settings.preference.AbstractPreferenceFragment;
 import app.morphe.extension.shared.theme.ThemeUtils;
+import app.morphe.extension.shared.ui.AfterTextChanged;
 import app.morphe.extension.shared.ui.CustomDialog;
 import app.morphe.extension.shared.ui.Dim;
+import app.morphe.extension.shared.ui.ViewTree;
+import app.morphe.extension.shared.utils.DocumentTree;
 
 /**
  * Lists the download location of all accounts and of each account.
@@ -152,24 +155,10 @@ public final class DownloadLocationPreference extends Preference {
         Context context = getContext();
         List<Location> locations = getLocations();
 
-        BaseAdapter adapter = new BaseAdapter() {
+        ArrayAdapter<Location> adapter = new ArrayAdapter<>(context, 0, locations) {
+            @NonNull
             @Override
-            public int getCount() {
-                return locations.size();
-            }
-
-            @Override
-            public Location getItem(int position) {
-                return locations.get(position);
-            }
-
-            @Override
-            public long getItemId(int position) {
-                return position;
-            }
-
-            @Override
-            public View getView(int position, View convertView, ViewGroup parent) {
+            public View getView(int position, @Nullable View convertView, @NonNull ViewGroup parent) {
                 Location location = getItem(position);
                 LinearLayout row = new LinearLayout(context);
                 row.setOrientation(LinearLayout.VERTICAL);
@@ -190,7 +179,7 @@ public final class DownloadLocationPreference extends Preference {
                 .show();
     }
 
-    private ListView createLocationList(Context context, List<Location> locations, BaseAdapter adapter) {
+    private ListView createLocationList(Context context, List<Location> locations, ArrayAdapter<Location> adapter) {
         ListView listView = new ListView(context);
         listView.setAdapter(adapter);
         listView.setDivider(null);
@@ -235,9 +224,9 @@ public final class DownloadLocationPreference extends Preference {
         String[] rootFolders = new String[DownloadPathPattern.ROOT_FOLDERS.length + 1];
         rootFolders[0] = "";
         System.arraycopy(DownloadPathPattern.ROOT_FOLDERS, 0, rootFolders, 1, DownloadPathPattern.ROOT_FOLDERS.length);
-        final String[] rootFolder = {""};
+        String[] rootFolder = {""};
         // A folder picked outside the root folders, which replaces the root folder and subfolder.
-        final String[] tree = {null};
+        String[] tree = {null};
         EditText subfolderInput = CustomDialog.createEditText(context);
         subfolderInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         subfolderInput.setSingleLine(true);
@@ -324,7 +313,7 @@ public final class DownloadLocationPreference extends Preference {
 
             final boolean editable = account == null || ownLocation.isChecked();
             optionsLayout.setAlpha(editable ? 1 : 0.5f);
-            setEnabledRecursive(optionsLayout, editable);
+            ViewTree.forEach(optionsLayout, view -> view.setEnabled(editable));
             subfolderInput.setEnabled(editable && tree[0] == null && !rootFolder[0].isEmpty());
             subfolderInput.setHint(str(tree[0] != null
                     ? "morphe_download_location_subfolder_tree_hint"
@@ -353,7 +342,7 @@ public final class DownloadLocationPreference extends Preference {
         update.run();
 
         // Kept while Default is selected, so the field can show that Reddit's folders are used.
-        final String[] hiddenSubfolder = {""};
+        String[] hiddenSubfolder = {""};
         for (int i = 0; i < rootFolders.length; i++) {
             String root = rootFolders[i];
             rootChipViews[i].setOnClickListener(view -> {
@@ -369,20 +358,7 @@ public final class DownloadLocationPreference extends Preference {
             });
         }
         ownLocation.setOnCheckedChangeListener((buttonView, isChecked) -> update.run());
-        TextWatcher updateOnChange = new TextWatcher() {
-            @Override
-            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
-            }
-
-            @Override
-            public void onTextChanged(CharSequence s, int start, int before, int count) {
-            }
-
-            @Override
-            public void afterTextChanged(Editable s) {
-                update.run();
-            }
-        };
+        TextWatcher updateOnChange = (AfterTextChanged) s -> update.run();
         subfolderInput.addTextChangedListener(updateOnChange);
         patternInput.addTextChangedListener(updateOnChange);
         Consumer<String> onFolderPicked = pickedFolder -> {
@@ -394,7 +370,7 @@ public final class DownloadLocationPreference extends Preference {
                         : getFolder(rootFolder[0], subfolderInput.getText().toString()),
                 onFolderPicked));
 
-        final Dialog[] locationDialog = {null};
+        Dialog[] locationDialog = {null};
         CustomDialog customDialog = new CustomDialog.Builder(context)
                 .setTitle(location.label)
                 .setOkButton(str("morphe_settings_save"), () -> {
@@ -441,6 +417,8 @@ public final class DownloadLocationPreference extends Preference {
             for (String account : DownloadLocationPatch.getAccountsWithOptions()) {
                 folders.add(DownloadLocationPatch.getAccountOptionValue(Option.FOLDER, account));
             }
+            // The folder the settings are exported to is not a download folder.
+            folders.add(SharedSettings.AUTO_EXPORT_FOLDER.get());
             DocumentTree.releaseUnusedPermissions(folders);
         } catch (Exception ex) {
             Logger.printException(() -> "releaseUnusedFolderPermissions failure", ex);
@@ -504,15 +482,6 @@ public final class DownloadLocationPreference extends Preference {
      */
     private static void setChipSelected(TextView chip, boolean selected) {
         CustomDialog.setButtonColors(chip, selected);
-    }
-
-    private static void setEnabledRecursive(View view, boolean enabled) {
-        view.setEnabled(enabled);
-        if (view instanceof ViewGroup group) {
-            for (int i = 0; i < group.getChildCount(); i++) {
-                setEnabledRecursive(group.getChildAt(i), enabled);
-            }
-        }
     }
 
     private static void openPicker(String initialFolder, Consumer<String> onFolderPicked) {

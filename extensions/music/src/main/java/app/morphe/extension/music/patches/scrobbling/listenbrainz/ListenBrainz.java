@@ -8,9 +8,9 @@
 package app.morphe.extension.music.patches.scrobbling.listenbrainz;
 
 import org.json.JSONArray;
+import org.json.JSONException;
 import org.json.JSONObject;
 
-import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.nio.charset.StandardCharsets;
 
@@ -90,18 +90,11 @@ public class ListenBrainz {
         ScrobbleManager.getInstance().runOnBackgroundThread(() -> {
             try {
                 String effectiveAlbum = ScrobbleManager.getEffectiveAlbum(artist, track, album);
-                JSONObject req = new JSONObject();
-                req.put("listen_type", "single");
+                JSONObject listen = new JSONObject();
+                listen.put("listened_at", timestamp);
+                listen.put("track_metadata", createTrackMetadata(artist, track, songId, effectiveAlbum, duration));
 
-                JSONObject payload = new JSONObject();
-                payload.put("listened_at", timestamp);
-                payload.put("track_metadata", createTrackMetadata(artist, track, songId, effectiveAlbum, duration));
-
-                JSONArray payloadArray = new JSONArray();
-                payloadArray.put(payload);
-                req.put("payload", payloadArray);
-
-                String jsonBody = req.toString();
+                String jsonBody = createListenBody("single", listen);
                 if (postRequest("1/submit-listens", token, jsonBody)) {
                     Logger.printDebug(() -> "Successfully scrobbled: '" + track + "' by: " + artist);
                 }
@@ -124,23 +117,23 @@ public class ListenBrainz {
         ScrobbleManager.getInstance().runOnBackgroundThread(() -> {
             try {
                 String effectiveAlbum = ScrobbleManager.getEffectiveAlbum(artist, track, album);
-                JSONObject req = new JSONObject();
-                req.put("listen_type", "playing_now");
+                JSONObject listen = new JSONObject();
+                listen.put("track_metadata", createTrackMetadata(artist, track, songId, effectiveAlbum, duration));
 
-                JSONObject payload = new JSONObject();
-                payload.put("track_metadata", createTrackMetadata(artist, track, songId, effectiveAlbum, duration));
-
-                JSONArray payloadArray = new JSONArray();
-                payloadArray.put(payload);
-                req.put("payload", payloadArray);
-
-                String jsonBody = req.toString();
+                String jsonBody = createListenBody("playing_now", listen);
                 postRequest("1/submit-listens?return_msid=true", token, jsonBody);
                 Logger.printDebug(() -> "Updated Now Playing status to '" + track + "'");
             } catch (Exception ex) {
                 Logger.printException(() -> "Now Playing update failure", ex);
             }
         });
+    }
+
+    private static String createListenBody(String listenType, JSONObject listen) throws JSONException {
+        return new JSONObject()
+                .put("listen_type", listenType)
+                .put("payload", new JSONArray().put(listen))
+                .toString();
     }
 
     private static JSONObject createTrackMetadata(String artist, String track,
@@ -175,14 +168,11 @@ public class ListenBrainz {
         conn.setRequestProperty("User-Agent", USER_AGENT);
         conn.setRequestProperty("Authorization", "Token " + token);
         conn.setRequestProperty("Content-Type", "application/json");
-        conn.setFixedLengthStreamingMode(jsonBodyBytes.length);
         conn.setDoOutput(true);
         conn.setConnectTimeout(10000);
         conn.setReadTimeout(10000);
 
-        try (OutputStream os = conn.getOutputStream()) {
-            os.write(jsonBodyBytes);
-        }
+        Requester.writeBody(conn, jsonBodyBytes);
 
         final int code = conn.getResponseCode();
         if (code == Requester.HTTP_STATUS_CODE_SUCCESS) {

@@ -7,20 +7,20 @@
 
 package app.morphe.extension.youtube.patches.utils;
 
+import static app.morphe.extension.shared.StringRef.str;
+
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
-import android.graphics.Outline;
 import android.graphics.Typeface;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.ViewOutlineProvider;
+import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -30,9 +30,7 @@ import android.widget.TextView;
 
 import androidx.annotation.Nullable;
 
-import java.io.InputStream;
 import java.lang.ref.WeakReference;
-import java.net.HttpURLConnection;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -41,11 +39,13 @@ import java.util.Map;
 
 import app.morphe.extension.shared.Logger;
 import app.morphe.extension.shared.Utils;
-import app.morphe.extension.shared.requests.Requester;
 import app.morphe.extension.shared.settings.search.BaseSearchViewController;
 import app.morphe.extension.shared.theme.ThemeUtils;
+import app.morphe.extension.shared.ui.CustomDialog;
 import app.morphe.extension.shared.ui.Dim;
+import app.morphe.extension.shared.ui.RoundedCorners;
 import app.morphe.extension.shared.ui.SheetBottomDialog;
+import app.morphe.extension.shared.ui.ThumbnailLoader;
 import app.morphe.extension.youtube.patches.LoadVideoPatch;
 import app.morphe.extension.youtube.patches.dearrow.DeArrowPatch;
 import app.morphe.extension.youtube.patches.originaltitles.RestoreOriginalTitlesPatch;
@@ -57,12 +57,17 @@ import app.morphe.extension.youtube.patches.utils.requests.ChannelSearchRequest.
  */
 public final class SearchResultsSheet {
 
+    /**
+     * Number of videos shown at first, and added each time "Show more" is tapped.
+     * Every row has its own views and thumbnail, and the list is not recycled,
+     * so thousands of results at once freeze the app.
+     */
+    private static final int VIDEO_BATCH_SIZE = 50;
+
     private static final int THUMBNAIL_CORNER_RADIUS = Dim.dp(8);
 
     private static final int THUMBNAIL_WIDTH = Dim.dp(120);
     private static final int THUMBNAIL_HEIGHT = Dim.dp(68);
-    private static final int THUMBNAIL_TIMEOUT_MILLISECONDS = 10 * 1000;
-
     /**
      * Share of the screen height the results take up at most.
      */
@@ -81,6 +86,8 @@ public final class SearchResultsSheet {
     private final LinearLayout listContainer;
     private final ScrollView scrollView;
     private boolean isScopeNameSet;
+
+    private int visibleVideoCount = VIDEO_BATCH_SIZE;
 
     /**
      * Shows the sheet.
@@ -168,17 +175,19 @@ public final class SearchResultsSheet {
     }
 
     /**
-     * Scrolls to the first result, such as when the results are sorted differently.
+     * Scrolls to the first result, and shows only the first videos again,
+     * such as when the results are sorted differently.
      */
     public void scrollToTop() {
         scrollView.scrollTo(0, 0);
+        visibleVideoCount = VIDEO_BATCH_SIZE;
     }
 
     /**
      * Removes the results and scrolls to the top, such as when other results are shown.
      */
     public void clear() {
-        scrollView.scrollTo(0, 0);
+        scrollToTop();
         listContainer.removeAllViews();
     }
 
@@ -217,18 +226,21 @@ public final class SearchResultsSheet {
     }
 
     /**
-     * Shows the videos instead of the results that are shown.
+     * Shows the videos instead of the results that are shown. Only the first videos are shown,
+     * followed by a button that shows more of them.
      *
      * @param playlistId    Playlist the picked video plays in, or null to play the video alone.
      * @param isLoadingMore Whether more results are still searched for, which shows a loading
      *                      animation after the results.
      */
     public void showVideos(List<ChannelSearchResult> results, @Nullable String playlistId, boolean isLoadingMore) {
-        final String listParameter = playlistId == null ? "" : "&list=" + playlistId;
+        String listParameter = playlistId == null ? "" : "&list=" + playlistId;
+        final int visibleCount = Math.min(visibleVideoCount, results.size());
         Map<String, View> existingRows = getRows();
-        List<View> rows = new ArrayList<>(results.size() + 1);
+        List<View> rows = new ArrayList<>(visibleCount + 2);
 
-        for (ChannelSearchResult result : results) {
+        for (int i = 0; i < visibleCount; i++) {
+            ChannelSearchResult result = results.get(i);
             View row = existingRows.remove(result.videoId);
             if (row == null) {
                 row = createVideoRow(result);
@@ -237,6 +249,19 @@ public final class SearchResultsSheet {
                 row.setOnClickListener(view -> open(url));
             }
             rows.add(row);
+        }
+
+        if (visibleCount < results.size()) {
+            // Recreated with every update, so it always shows more of the latest results.
+            LinearLayout footer = new LinearLayout(activity);
+            footer.setGravity(Gravity.CENTER);
+            footer.setPadding(0, Dim.dp8, 0, Dim.dp8);
+            Button showMore = CustomDialog.createButton(activity, str("morphe_search_results_show_more"), () -> {
+                visibleVideoCount += VIDEO_BATCH_SIZE;
+                showVideos(results, playlistId, isLoadingMore);
+            });
+            footer.addView(showMore);
+            rows.add(footer);
         }
 
         if (isLoadingMore) {
@@ -377,14 +402,7 @@ public final class SearchResultsSheet {
     public static ImageView createThumbnailView(Context context) {
         ImageView thumbnail = new ImageView(context);
         thumbnail.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        thumbnail.setClipToOutline(true);
-        thumbnail.setOutlineProvider(new ViewOutlineProvider() {
-            @Override
-            public void getOutline(View view, Outline outline) {
-                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(),
-                        THUMBNAIL_CORNER_RADIUS);
-            }
-        });
+        RoundedCorners.clip(thumbnail, THUMBNAIL_CORNER_RADIUS);
         return thumbnail;
     }
 
@@ -412,10 +430,10 @@ public final class SearchResultsSheet {
             try {
                 // The thumbnail can be replaced by DeArrow, which can wait for DeArrow off the main thread.
                 String replacementUrl = DeArrowPatch.getSearchResultThumbnailURL(url);
-                Bitmap downloaded = downloadThumbnail(replacementUrl);
+                Bitmap downloaded = ThumbnailLoader.downloadImage(replacementUrl, null);
                 if (downloaded == null && !replacementUrl.equals(url)) {
                     // The replacement can be not available, such as a still capture of a live stream.
-                    downloaded = downloadThumbnail(url);
+                    downloaded = ThumbnailLoader.downloadImage(url, null);
                 }
                 if (downloaded == null) {
                     return;
@@ -437,25 +455,4 @@ public final class SearchResultsSheet {
         });
     }
 
-    /**
-     * @return The thumbnail, or null if it could not be loaded.
-     */
-    @Nullable
-    private static Bitmap downloadThumbnail(String url) {
-        try {
-            HttpURLConnection connection = Requester.openConnection(url);
-            connection.setConnectTimeout(THUMBNAIL_TIMEOUT_MILLISECONDS);
-            connection.setReadTimeout(THUMBNAIL_TIMEOUT_MILLISECONDS);
-            // A response without an image, such as no content, is not decoded.
-            if (connection.getResponseCode() != Requester.HTTP_STATUS_CODE_SUCCESS) {
-                return null;
-            }
-            try (InputStream stream = connection.getInputStream()) {
-                return BitmapFactory.decodeStream(stream);
-            }
-        } catch (Exception ex) {
-            Logger.printInfo(() -> "Could not load thumbnail: " + url, ex);
-            return null;
-        }
-    }
 }
