@@ -59,9 +59,16 @@ def main() -> None:
             raise SystemExit("Input APK must contain classes.dex and resources.arsc")
 
         packages = resource_packages(source.read("resources.arsc"))
-        if (0x80, "$GMS_CORE_VENDOR_GROUP_ID.android.gms") not in packages:
+        supported_package_names = {
+            "$GMS_CORE_VENDOR_GROUP_ID.android.gms",
+            "app.music.android.gms",
+        }
+        if not any(
+            package_id == 0x80 and package_name in supported_package_names
+            for package_id, package_name in packages
+        ):
             raise SystemExit(
-                "MicroG resources must use the separate $GMS_CORE_VENDOR_GROUP_ID.android.gms resource package "
+                "MicroG resources must use the separate app.music.android.gms (or vendor-placeholder) resource package "
                 "at package id 0x80 so YouTube's 0x7f resource IDs remain intact"
             )
 
