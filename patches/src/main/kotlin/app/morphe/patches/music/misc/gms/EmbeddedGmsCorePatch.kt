@@ -2011,12 +2011,12 @@ private fun relocateEmbeddedMicroGPreferencesToMicroGCategory() {
 }
 
 private fun trimEmbeddedAccountsMoreOptions() {
-    // Remove only the Game/Passkey additions; retain MicroG's original shaded invoke-super unchanged.
+    // Newer MicroG versions no longer expose this callback; otherwise remove only Game/Passkey additions.
     val accountsFragment = mutableClassDefBy("Lorg/microg/gms/ui/AccountsFragment;")
-    val onCreateOptionsMenu = accountsFragment.methods.first { method ->
+    val onCreateOptionsMenu = accountsFragment.methods.firstOrNull { method ->
         method.name == "onCreateOptionsMenu" &&
             method.parameterTypes == listOf("Landroid/view/Menu;", "Landroid/view/MenuInflater;")
-    }
+    } ?: return
     val instructions = onCreateOptionsMenu.implementation?.instructions.orEmpty().toList()
     if (instructions.isEmpty()) return
 
