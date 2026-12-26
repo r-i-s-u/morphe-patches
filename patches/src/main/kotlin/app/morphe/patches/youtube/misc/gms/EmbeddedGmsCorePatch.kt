@@ -1476,6 +1476,38 @@ private fun addMicroGResourcesToHostPackageTable(vendor: EmbeddedVendor) {
             }
         }
     }
+
+    // Potoken's JNI library must be in the host APK's native-library directory for System.loadLibrary.
+    val hostAbis = listApkEntries("lib/").mapNotNullTo(mutableSetOf()) { path ->
+        path.split('/').getOrNull(1)
+    }
+    ZipFile(remappedResourceApk).use { zip ->
+        val nativeLibraryEntries = zip.entries().asSequence()
+            .filter { !it.isDirectory && it.name.startsWith("lib/") }
+            .toList()
+        val embeddedAbis = nativeLibraryEntries.mapNotNullTo(mutableSetOf()) { entry ->
+            entry.name.split('/').getOrNull(1)
+        }
+        val supportedAbis = if (hostAbis.isEmpty()) embeddedAbis else embeddedAbis intersect hostAbis
+        if (nativeLibraryEntries.isNotEmpty() && supportedAbis.isEmpty()) {
+            throw PatchException("Embedded MicroG native libraries have no ABI in common with the host APK")
+        }
+        nativeLibraryEntries.forEach { entry ->
+            val path = entry.name
+            val abi = path.split('/').getOrNull(1) ?: return@forEach
+            if (abi !in supportedAbis) return@forEach
+            val bytes = zip.getInputStream(entry).use { input -> input.readBytes() }
+            val target = resourceFile(path, copy = false)
+            if (listApkEntries(path).isNotEmpty()) {
+                if (!resourceFile(path).readBytes().contentEquals(bytes)) {
+                    throw PatchException("Embedded MicroG native library conflicts with a host library: $path")
+                }
+            } else {
+                target.parentFile.mkdirs()
+                target.writeBytes(bytes)
+            }
+        }
+    }
 }
 
 

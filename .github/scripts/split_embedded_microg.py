@@ -53,10 +53,12 @@ def main() -> None:
         )
         resource_names = sorted(
             name for name in names
-            if name == "resources.arsc" or name.startswith(("res/", "assets/"))
+            if name == "resources.arsc" or name.startswith(("res/", "assets/", "lib/"))
         )
         if "classes.dex" not in dex_names or "resources.arsc" not in resource_names:
             raise SystemExit("Input APK must contain classes.dex and resources.arsc")
+        if not any(name.startswith("lib/") and name.endswith("/libpot.so") for name in resource_names):
+            raise SystemExit("Input APK is missing the Potoken native library (libpot.so)")
 
         packages = resource_packages(source.read("resources.arsc"))
         supported_package_names = {
