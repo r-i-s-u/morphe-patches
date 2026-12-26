@@ -1606,16 +1606,20 @@ private fun ensureEmbeddedAppCompatThemeAttrs(microGPackage: Any) {
         // colorSurfaceContainerHighest, which Material widgets like MaterialDivider resolve while
         // inflating layouts. Copy the embedded Material attributes from Theme.Base into every
         // activity/dialog theme that does not inherit it.
-        val sourceResource = invokeArsclib(microGPackage, "getResource", "style", "Theme.Base") ?: return
-        val sourceEntry = invokeArsclib(sourceResource, "get") ?: return
-        val sourceBag = createBag.invoke(null, sourceEntry) as? java.util.Map<*, *> ?: return
         val materialItems = HashMap<Int, Pair<Any?, Int>>()
-        for (item in sourceBag.entrySet()) {
-            val attrId = item.key as? Int ?: continue
-            if ((attrId ushr 24) != 0x80) continue
-            val dataType = invokeArsclib(item.value, "getValueType") ?: continue
-            val data = (invokeArsclib(item.value, "getValue") as? Number)?.toInt() ?: continue
-            materialItems[attrId] = dataType to data
+        // Theme.Base.SettingsColors is separate from Theme.Base, but embedded layouts such as
+        // login_assistant refer to colorSettingsPage while running under Theme.App.Login.
+        for (sourceStyleName in listOf("Theme.Base", "Theme.Base.SettingsColors")) {
+            val sourceResource = invokeArsclib(microGPackage, "getResource", "style", sourceStyleName) ?: continue
+            val sourceEntry = invokeArsclib(sourceResource, "get") ?: continue
+            val sourceBag = createBag.invoke(null, sourceEntry) as? java.util.Map<*, *> ?: continue
+            for (item in sourceBag.entrySet()) {
+                val attrId = item.key as? Int ?: continue
+                if ((attrId ushr 24) != 0x80) continue
+                val dataType = invokeArsclib(item.value, "getValueType") ?: continue
+                val data = (invokeArsclib(item.value, "getValue") as? Number)?.toInt() ?: continue
+                materialItems[attrId] = dataType to data
+            }
         }
 
         fun copyMaterialAttrs(styleName: String) {
