@@ -1,12 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Component snapshot based on the embedded microG GmsCore 8.0.1 manifest. -->
 <application xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
-    <activity android:name="com.google.android.gms.wearable.consent.TermsOfServiceActivity" android:exported="true" android:configChanges="screenSize|orientation|keyboardHidden">
-        <intent-filter>
-            <action android:name="${basePackageName}.android.gms.wearable.TOS" />
-            <category android:name="android.intent.category.DEFAULT" />
-        </intent-filter>
-    </activity>
     <activity android:name="org.microg.tools.AccountPickerActivity" android:excludeFromRecents="true" android:exported="true" android:theme="@style/Theme.AppCompat.DayNight.Dialog.Alert">
         <intent-filter>
             <action android:name="${basePackageName}.android.gms.common.account.CHOOSE_ACCOUNT" />
@@ -29,12 +23,6 @@
         </intent-filter>
     </activity>
     <activity android:name=".auth.TokenActivity" android:exported="true" />
-    <activity android:name="org.microg.gms.auth.credentials.CredentialPickerActivity" android:exported="true">
-        <intent-filter>
-            <action android:name="${basePackageName}.android.gms.auth.api.credentials.PICKER" />
-            <category android:name="android.intent.category.DEFAULT" />
-        </intent-filter>
-    </activity>
     <activity android:name="org.microg.gms.auth.signin.AuthSignInActivity" android:theme="@style/Theme.AppCompat.DayNight.Dialog.Alert" android:configChanges="keyboardHidden|keyboard|orientation|screenSize" android:exported="true">
         <intent-filter>
             <action android:name="${basePackageName}.android.gms.auth.GOOGLE_SIGN_IN" />
@@ -42,8 +30,6 @@
         </intent-filter>
     </activity>
     <activity android:name="org.microg.gms.auth.folsom.ui.GenericActivity" android:exported="false" />
-    <activity android:name="org.microg.gms.auth.credentials.identity.IdentityFidoProxyActivity" android:exported="false" android:theme="@style/Theme.App" android:excludeFromRecents="true" />
-    <activity android:name="org.microg.gms.auth.credentials.identity.IdentityCredentialChooserActivity" android:exported="false" android:theme="@style/Theme.App" android:excludeFromRecents="true" />
     <activity android:theme="@style/Theme.App" android:name="org.microg.gms.auth.signin.AssistedSignInActivity" android:enabled="true" android:exported="true" android:configChanges="keyboardHidden|keyboard|orientation|screenSize|smallestScreenSize|layoutDirection" android:launchMode="singleTask" android:excludeFromRecents="false">
         <intent-filter>
             <action android:name="${basePackageName}.android.gms.auth.api.credentials.ASSISTED_SIGNIN" />
@@ -52,32 +38,8 @@
     </activity>
     <activity android:name="org.microg.gms.auth.consent.ConsentSignInActivity" android:exported="false" android:excludeFromRecents="true" android:configChanges="keyboardHidden|keyboard|orientation|screenSize" android:theme="@style/Theme.AppCompat.DayNight.Dialog" />
     <activity android:name="org.microg.gms.accountaction.AccountActionActivity" android:exported="true" android:theme="@style/Theme.App" tools:targetApi="21" />
-    <activity android:name="org.microg.gms.auth.credentials.provider.PublicKeyProxyActivity" android:exported="false" android:theme="@style/Theme.App" android:excludeFromRecents="true" tools:targetApi="34" />
-    <activity android:name="org.microg.gms.auth.credentials.provider.SignInProxyActivity" android:exported="false" android:theme="@style/Theme.App" android:excludeFromRecents="true" tools:targetApi="34">
-        <intent-filter>
-            <action android:name="${basePackageName}.gms.auth.credentials.GOOGLE_ID_PROXY_INTENT" />
-            <category android:name="android.intent.category.DEFAULT" />
-        </intent-filter>
-    </activity>
-    <activity android:name="org.microg.gms.games.ui.GamePlayDataActivity" android:exported="false" android:theme="@style/Theme.App" />
-    <activity android:name="org.microg.gms.games.ui.InGameUiActivity" android:configChanges="keyboardHidden|keyboard|orientation|screenSize|smallestScreenSize|layoutDirection" android:excludeFromRecents="false" android:exported="true" android:launchMode="singleTask" android:theme="@style/Theme.App">
-        <intent-filter>
-            <action android:name="${basePackageName}.android.gms.games.SHOW_SELECT_SNAPSHOT" />
-            <action android:name="${basePackageName}.android.gms.games.VIEW_ACHIEVEMENTS" />
-            <action android:name="${basePackageName}.android.gms.games.VIEW_LEADERBOARDS" />
-            <action android:name="${basePackageName}.android.gms.games.VIEW_LEADERBOARD_SCORES" />
-            <category android:name="android.intent.category.DEFAULT" />
-        </intent-filter>
-    </activity>
-    <activity android:name="org.microg.gms.games.GamesSignInActivity" android:enabled="true" android:exported="false" android:configChanges="keyboardHidden|keyboard|orientation|screenSize" android:theme="@style/Theme.App" />
-    <activity android:name="org.microg.gms.games.UpgradeActivity" android:exported="true" android:theme="@style/Theme.AppCompat.DayNight.Dialog">
-        <intent-filter>
-            <action android:name="${basePackageName}.android.gms.games.PLAY_GAMES_UPGRADE" />
-            <category android:name="android.intent.category.DEFAULT" />
-        </intent-filter>
-    </activity>
-    <activity android:theme="@style/Theme.App" android:label="@string/prefcat_about" android:name="org.microg.gms.ui.AboutActivity" android:exported="false" android:process=":ui" />
-    <activity android:label="@string/gms_settings_name" android:icon="@drawable/ic_launcher" android:name="org.microg.gms.ui.MainSettingsActivity" android:exported="true" android:process=":ui" android:taskAffinity="org.microg.gms.settings" android:roundIcon="@drawable/ic_launcher_round">
+    <activity android:theme="@style/Theme.App" android:name="org.microg.gms.ui.AboutActivity" android:exported="false" android:process=":ui" />
+    <activity android:name="org.microg.gms.ui.MainSettingsActivity" android:exported="true" android:process=":ui" android:taskAffinity="org.microg.gms.settings">
         <intent-filter>
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="x-gms-settings" />
@@ -102,12 +64,11 @@
         </intent-filter>
     </activity>
     <activity-alias android:name="com.google.android.gms.app.settings.GoogleSettingsLink" android:exported="true" android:targetActivity="org.microg.gms.ui.MainSettingsActivity" />
-    <activity-alias android:label="@string/gms_settings_name" android:icon="@drawable/ic_launcher" android:name="org.microg.gms.ui.SettingsActivityLink" android:exported="true" android:targetActivity="org.microg.gms.ui.MainSettingsActivity">
+    <activity-alias android:name="org.microg.gms.ui.SettingsActivityLink" android:exported="true" android:targetActivity="org.microg.gms.ui.MainSettingsActivity">
         <intent-filter>
             <action android:name="com.android.settings.action.EXTRA_SETTINGS" />
         </intent-filter>
         <meta-data android:name="com.android.settings.category" android:value="com.android.settings.category.device" />
-        <meta-data android:name="com.android.settings.icon" android:resource="@drawable/ic_launcher_monochrome" />
         <meta-data android:name="com.android.settings.summary" android:resource="@string/gms_settings_summary" />
     </activity-alias>
     <activity-alias android:name="org.microg.gms.ui.SettingsActivityInfo" android:enabled="false" android:exported="true" android:targetActivity="org.microg.gms.ui.MainSettingsActivity">
@@ -124,16 +85,9 @@
             <category android:name="android.intent.category.DEFAULT" />
         </intent-filter>
     </activity-alias>
-    <activity-alias android:label="@string/gms_app_name" android:icon="@drawable/ic_launcher" android:name="org.microg.gms.ui.SettingsActivityLauncher" android:enabled="${launcherIconEnabled}" android:exported="true" android:targetActivity="org.microg.gms.ui.MainSettingsActivity" android:roundIcon="@drawable/ic_launcher_round">
-        <intent-filter>
-            <action android:name="android.intent.action.MAIN" />
-            <category android:name="android.intent.category.LAUNCHER" />
-        </intent-filter>
-    </activity-alias>
-    <activity android:name="org.microg.gms.ui.SettingsDashboardActivity" android:icon="@mipmap/ic_launcher" android:label="Legacy microG Settings" android:roundIcon="@mipmap/ic_launcher_round" />
+    <activity android:name="org.microg.gms.ui.SettingsDashboardActivity" />
     <activity android:name="org.microg.gms.ui.AskPushPermission" android:configChanges="orientation|screenSize|keyboard|keyboardHidden" android:excludeFromRecents="true" android:noHistory="true" android:theme="@style/Theme.App" />
-    <activity android:name="org.microg.gms.ui.GoogleMoreFragment$AsActivity" android:label="@string/gms_settings_name" />
-    <activity android:name="org.microg.gms.ui.SelfCheckFragment$AsActivity" />
+    <activity android:name="org.microg.gms.ui.GoogleMoreFragment$AsActivity" />
     <activity android:name="org.microg.gms.accountsettings.ui.MainActivity" android:exported="false" android:theme="@style/Theme.App" android:configChanges="orientation|screenSize|keyboard|keyboardHidden">
         <intent-filter>
             <action android:name="com.google.android.gms.accountsettings.MY_ACCOUNT" />
@@ -169,12 +123,6 @@
             <action android:name="android.intent.action.SEARCH" />
         </intent-filter>
     </activity>
-    <activity android:name="org.microg.gms.backup.BackupSettingsActivity" android:theme="@android:style/Theme.Translucent.NoTitleBar" android:exported="true">
-        <intent-filter>
-            <action android:name="${basePackageName}.android.gms.backup.ACTION_BACKUP_SETTINGS" />
-            <category android:name="android.intent.category.DEFAULT" />
-        </intent-filter>
-    </activity>
     <activity android:name="com.google.android.gms.family.v2.manage.FamilyManagementActivity" android:exported="true" android:configChanges="screenSize|screenLayout|orientation">
         <intent-filter>
             <action android:name="${basePackageName}.android.gms.family.v2.MANAGE" />
@@ -187,6 +135,4 @@
             <category android:name="android.intent.category.DEFAULT" />
         </intent-filter>
     </activity>
-    <activity android:name="com.google.android.gms.feedback.FeedbackActivity" android:exported="true" android:excludeFromRecents="true" android:theme="@style/Theme.App" />
-    <activity android:name="com.google.android.gms.credential.manager.PasswordManagerActivity" android:exported="true" android:excludeFromRecents="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 </application>

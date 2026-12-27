@@ -428,8 +428,6 @@ private fun mergeEmbeddedActivities(
     fun normalizedValue(name: String, value: String): String {
         var normalized = value
             .replace("\${basePackageName}", resolvedVendor)
-            // Match the standard MicroG build flavor, which keeps the launcher alias enabled.
-            .replace("\${launcherIconEnabled}", "false")
         if (name == "android:name" || name == "android:targetActivity") {
             normalized = when {
                 normalized.startsWith(".") -> "com.google.android.gms$normalized"
@@ -1050,18 +1048,12 @@ private fun addEmbeddedRuntimeManifest(
             launchMode = "singleTask",
             configChanges = "keyboardHidden|keyboard|orientation|screenSize|smallestScreenSize|layoutDirection",
         )
-        addActivity("org.microg.gms.auth.credentials.CredentialPickerActivity", "$gmsPrefix.android.gms.auth.api.credentials.PICKER", "com.google.android.gms.auth.api.credentials.PICKER")
         addActivity("org.microg.gms.ui.UnpackingRedirectActivity", "com.google.android.gms.ui.UNPACKING_REDIRECT", theme = "@style/Theme.App", excludeFromRecents = true)
-        addActivity("org.microg.gms.auth.credentials.identity.IdentityFidoProxyActivity", exported = false, theme = "@style/Theme.App", excludeFromRecents = true)
-        addActivity("org.microg.gms.auth.credentials.identity.IdentityCredentialChooserActivity", exported = false, theme = "@style/Theme.App", excludeFromRecents = true)
-        addActivity("org.microg.gms.auth.credentials.provider.PublicKeyProxyActivity", exported = false, theme = "@style/Theme.App", excludeFromRecents = true)
-        addActivity("org.microg.gms.auth.credentials.provider.SignInProxyActivity", "org.microg.gms.auth.credentials.GOOGLE_ID_PROXY_INTENT", exported = false, theme = "@style/Theme.App", excludeFromRecents = true)
         addActivity("org.microg.gms.auth.folsom.ui.GenericActivity", exported = false)
         addActivity("org.microg.gms.auth.consent.ConsentSignInActivity", exported = false, theme = "@style/Theme.AppCompat.DayNight.Dialog", excludeFromRecents = true, configChanges = "keyboardHidden|keyboard|orientation|screenSize")
         addActivity("org.microg.gms.accountaction.AccountActionActivity", theme = "@style/Theme.App")
         addActivity("org.microg.gms.ui.AskPushPermission", exported = false, theme = "@style/Theme.App", excludeFromRecents = true, configChanges = "keyboardHidden|keyboard|orientation|screenSize")
         addActivity("org.microg.gms.ui.GoogleMoreFragment\$AsActivity", exported = false)
-        addActivity("org.microg.gms.ui.SelfCheckFragment\$AsActivity", exported = false)
         addActivity("org.microg.gms.ui.SettingsDashboardActivity", exported = false, theme = "@style/Theme.App")
         if (application.elements("provider").none { it.attribute("android:name") == "org.microg.gms.auth.AccountContentProvider" }) {
             application.appendChild("provider") {
@@ -1108,12 +1100,6 @@ private fun addEmbeddedRuntimeManifest(
         addActivity("com.google.android.gms.family.v2.manage.DeleteMemberActivity", "$gmsPrefix.family.v2.DELETE_MEMBER")
         // These AppCompat activities inherit a framework or host theme from the bundled manifest,
         // which lacks the embedded AppCompat attributes and crashes in AppCompatDelegate.
-        addActivity("com.google.android.gms.wearable.consent.TermsOfServiceActivity")
-        addActivity(
-            "com.google.android.gms.credential.manager.PasswordManagerActivity",
-            theme = "@style/Theme.App.Translucent",
-            excludeFromRecents = true,
-        )
 
     }
 }
@@ -2645,7 +2631,6 @@ val embeddedGmsCorePatch = bytecodePatch(
             "org.microg.gms.ui.AboutActivity",
             "org.microg.gms.ui.AskPushPermission",
             "org.microg.gms.ui.GoogleMoreFragment\$AsActivity",
-            "org.microg.gms.ui.SelfCheckFragment\$AsActivity",
             "org.microg.gms.auth.AskPermissionActivity",
             "org.microg.gms.auth.AskPackageOverrideActivity",
             "org.microg.gms.auth.signin.AuthSignInActivity",
