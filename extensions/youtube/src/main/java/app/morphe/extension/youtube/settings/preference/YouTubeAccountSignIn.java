@@ -43,6 +43,7 @@ import java.util.Locale;
 import app.morphe.extension.shared.Logger;
 import app.morphe.extension.shared.Utils;
 import app.morphe.extension.shared.patches.GmsCoreSupportPatch;
+import app.morphe.extension.shared.settings.preference.MicroGSettingsBridge;
 
 /**
  * In-app Google web sign-in for the YouTube account, like the official iOS app.
@@ -154,12 +155,22 @@ public final class YouTubeAccountSignIn {
         WebView webView;
         CookieManager cookieManager;
         try {
-            webView = new WebView(activity);
+            // Use the application context rather than the Activity's themed/configuration
+            // context. On Android 17, the latter can pass redirected host resources into the
+            // WebView provider and make provider initialization fail.
+            webView = MicroGSettingsBridge.createEmbeddedMicroGWebView(activity);
             cookieManager = CookieManager.getInstance();
         } catch (Exception ex) {
-            // WebView is missing or disabled.
             Logger.printException(() -> "Could not create the account sign-in WebView", ex);
-            Utils.showToastLong(str("morphe_spoof_video_streams_sign_in_mweb_toast_webview_missing"));
+            boolean webViewInstalled;
+            try {
+                webViewInstalled = WebView.getCurrentWebViewPackage() != null;
+            } catch (Exception ignored) {
+                webViewInstalled = false;
+            }
+            Utils.showToastLong(str(webViewInstalled
+                    ? "morphe_youtube_web_sign_in_error"
+                    : "morphe_spoof_video_streams_sign_in_mweb_toast_webview_missing"));
             if (closeHostActivity) {
                 activity.finish();
             }
