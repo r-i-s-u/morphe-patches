@@ -835,6 +835,18 @@ private fun addEmbeddedRuntimeManifest(
                 appendChild("action") { setAttribute("android:name", "com.google.android.gms.potokens.service.START") }
                 appendChild("category") { setAttribute("android:name", "android.intent.category.DEFAULT") }
             }
+        // These actions stay independent of the MicroG package name and are resolved by the
+        // embedded stream-spoofing patch to request API or locally generated Morphe tokens.
+        addService(
+            "org.microg.gms.potokens.MorpheApiPoTokensService",
+            true,
+            action = "app.morphe.microg.api.potokens.service.START",
+        )
+        addService(
+            "org.microg.gms.potokens.MorpheLocalPoTokensService",
+            true,
+            action = "app.morphe.microg.local.potokens.service.START",
+        )
         addService("org.microg.gms.googlehelp.GoogleHelpService", true, action = "$gmsPrefix.googlehelp.service.GoogleHelpService.START")
         application.elements("service").first { it.attribute("android:name") == "org.microg.gms.googlehelp.GoogleHelpService" }
             .appendChild("intent-filter") {
