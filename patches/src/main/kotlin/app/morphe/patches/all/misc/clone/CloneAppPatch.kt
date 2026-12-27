@@ -80,7 +80,7 @@ private const val FIXED_PACKAGE_NAME_SUFFIX = "fixedname"
 internal const val AUTOMATIC_GMS_CORE_VENDOR_ID = "Automatic"
 
 /** Vendor namespaces embedded in the unpatched YouTube and YouTube Music apps. */
-internal val BASE_GMS_CORE_VENDOR_IDS = setOf("app.music", "app.ytube")
+internal val BASE_GMS_CORE_VENDOR_IDS = setOf("app.music", "app.play")
 
 private val GMS_CORE_VENDOR_ID_OPTION_DEFAULT = AUTOMATIC_GMS_CORE_VENDOR_ID
 

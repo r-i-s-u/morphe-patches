@@ -67,7 +67,7 @@ internal fun repairEmbeddedAccounts(appPackage: String, accountType: String) {
         throw PatchException("Unexpected embedded account lookup method signatures")
     }
     val authClient = mutableClassDefBy(accountList.definingClass)
-    val baseVendors = listOf(GMS_CORE_VENDOR_GROUP_ID, "app.music", accountType).distinct()
+    val baseVendors = listOf(GMS_CORE_VENDOR_GROUP_ID, "app.play", "app.music", accountType).distinct()
 
     // Keep the normal fallback in the two synchronous callers. The embedded runtime
     // provides GetToken, but does not register the companion app's AANG service.

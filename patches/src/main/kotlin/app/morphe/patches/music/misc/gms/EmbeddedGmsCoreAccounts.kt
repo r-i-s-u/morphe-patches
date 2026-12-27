@@ -67,7 +67,7 @@ internal fun repairEmbeddedAccounts(appPackage: String, accountType: String) {
         runCatching { EmbeddedAangAvailabilityCheckFingerprint.method }.getOrNull()
     } else null
 
-    val baseVendors = listOf(GMS_CORE_VENDOR_GROUP_ID, "app.ytube", accountType).distinct()
+    val baseVendors = listOf(GMS_CORE_VENDOR_GROUP_ID, "app.play", accountType).distinct()
 
     if (providerLookup == null || accountList == null) {
         // Version mismatch: skip account-repair hooks but keep namespace/authority rewrites.

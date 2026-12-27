@@ -54,9 +54,9 @@ private const val OLD_MICROG_ACTIVITY_CLASS_NAME =
     "app.morphe.extension.shared.patches.OldMicroGActivity"
 
 /**
- * Old vendor id for maximum backwards compatibility.
+ * Default vendor id used by the YouTube patch.
  */
-internal const val GMS_CORE_VENDOR_GROUP_ID = "app.ytube"
+internal const val GMS_CORE_VENDOR_GROUP_ID = "app.play"
 
 /**
  * A patch that allows patched Google apps to run without root and under a different package name

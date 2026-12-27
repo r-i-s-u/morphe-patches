@@ -100,7 +100,7 @@ import com.android.tools.smali.dexlib2.rewriter.RewriterModule
 import com.android.tools.smali.dexlib2.rewriter.Rewriters
 import com.android.tools.smali.dexlib2.writer.pool.DexPool
 
-private const val BASE_MICROG_VENDOR = "app.ytube"
+private const val BASE_MICROG_VENDOR = "app.play"
 private const val EMBEDDED_ACCOUNT_LABEL = "YouTube"
 
 private data class EmbeddedVendor(

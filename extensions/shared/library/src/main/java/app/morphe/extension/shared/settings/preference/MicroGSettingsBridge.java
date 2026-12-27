@@ -166,7 +166,7 @@ public final class MicroGSettingsBridge {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
         try {
             AccountManager accountManager = AccountManager.get(context);
-            String[] types = {"app.music", "app.ytube"};
+            String[] types = {"app.music", "app.play"};
             for (String type : types) {
                 for (Account account : accountManager.getAccountsByType(type)) {
                     accountManager.setAccountVisibility(

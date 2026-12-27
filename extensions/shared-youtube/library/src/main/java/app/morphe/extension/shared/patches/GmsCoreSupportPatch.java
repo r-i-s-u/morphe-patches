@@ -67,9 +67,9 @@ import app.morphe.extension.shared.utils.HashUtils;
 @SuppressWarnings("unused")
 public class GmsCoreSupportPatch {
     private static final String GMS_CORE_PACKAGE_NAME
-            = "app.ytube.android.gms";
+            = "app.play.android.gms";
     private static final Uri GMS_CORE_PROVIDER
-            = Uri.parse("content://app.ytube.android.gsf.gservices/prefix");
+            = Uri.parse("content://app.play.android.gsf.gservices/prefix");
     private static final String GMS_CORE_REMOTE_AUTH_ACTIVITY_CLASS
             = "org.microg.gms.auth.AskPackageOverrideActivity";
 
@@ -1047,8 +1047,8 @@ public class GmsCoreSupportPatch {
             //       Do not use /releases/latest, as it does not include pre-releases.
             return "https://github.com/MorpheApp/MicroG-RE/releases";
         }
-        if ("app.ytube".equals(vendor) || "app.music".equals(vendor)
-                || vendor.startsWith("app.ytube.") || vendor.startsWith("app.music.")) {
+        if ("app.play".equals(vendor) || "app.music".equals(vendor)
+                || vendor.startsWith("app.play.") || vendor.startsWith("app.music.")) {
             return "https://github.com/r-i-s-u/microG/releases";
         }
         // For cloned/mutated vendor ids, fall back to the corresponding base release.
@@ -1068,6 +1068,6 @@ public class GmsCoreSupportPatch {
         if (GMS_CORE_PACKAGE_NAME.endsWith(suffix)) {
             return GMS_CORE_PACKAGE_NAME.substring(0, GMS_CORE_PACKAGE_NAME.length() - suffix.length());
         }
-        return "app.ytube";
+        return "app.play";
     }
 }
