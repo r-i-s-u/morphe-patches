@@ -123,6 +123,8 @@ public final class YouTubeAccountSignIn {
             return;
         }
 
+        installCrashLogHandler(activity);
+
         try {
             showSignIn(activity, closeHostActivity);
         } catch (Exception ex) {
@@ -150,6 +152,20 @@ public final class YouTubeAccountSignIn {
         return Utils.getActivity();
     }
 
+    /**
+     * CrashLogPatch is injected into patched apps and is not a compile-time extension dependency.
+     * Resolve it at runtime so every Add account entry path (Activity or View) installs the
+     * uncaught-exception handler before starting the WebView flow.
+     */
+    private static void installCrashLogHandler(Activity activity) {
+        try {
+            Class<?> crashLogPatch = Class.forName("app.morphe.extension.shared.patches.CrashLogPatch");
+            crashLogPatch.getMethod("setUncaughtExceptionHandler", Activity.class).invoke(null, activity);
+        } catch (Exception | LinkageError ex) {
+            Logger.printInfo(() -> "Could not install Morphe crash log handler", ex);
+        }
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     private static void showSignIn(Activity activity, boolean closeHostActivity) {
         WebView webView;
@@ -168,9 +184,22 @@ public final class YouTubeAccountSignIn {
             } catch (Exception ignored) {
                 webViewInstalled = false;
             }
-            Utils.showToastLong(str(webViewInstalled
+            String message = str(webViewInstalled
                     ? "morphe_youtube_web_sign_in_error"
-                    : "morphe_spoof_video_streams_sign_in_mweb_toast_webview_missing"));
+                    : "morphe_spoof_video_streams_sign_in_mweb_toast_webview_missing");
+            Throwable cause = ex;
+            while (cause.getCause() != null && cause.getCause() != cause) {
+                cause = cause.getCause();
+            }
+            String detail = cause.getClass().getSimpleName();
+            String causeMessage = cause.getMessage();
+            if (causeMessage != null && !causeMessage.trim().isEmpty()) {
+                detail += ": " + causeMessage;
+                if (detail.length() > 180) {
+                    detail = detail.substring(0, 180) + "…";
+                }
+            }
+            Utils.showToastLong(message + " (" + detail + ")");
             if (closeHostActivity) {
                 activity.finish();
             }
