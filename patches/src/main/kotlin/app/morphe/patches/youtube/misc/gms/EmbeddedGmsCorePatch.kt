@@ -1632,47 +1632,51 @@ private fun validateEmbeddedThemeInheritance(microGPackage: Any) {
  */
 private fun applyEmbeddedMicroGThemeColors(microGPackage: Any, appPackage: String) {
     val lightThemeAvailable = appPackage != "com.google.android.apps.youtube.music"
-    val resources = invokeArsclib(microGPackage, "getResources") as? Iterator<*>
-        ?: throw PatchException("Could not enumerate embedded MicroG color resources")
+    val specTypePairs = invokeArsclib(microGPackage, "listSpecTypePairs") as? Iterable<*>
+        ?: throw PatchException("Could not enumerate embedded MicroG resource types")
+    for (specTypePair in specTypePairs) {
+        if (specTypePair == null || invokeArsclib(specTypePair, "getTypeName") != "color") continue
+        val resources = invokeArsclib(specTypePair, "getResources") as? Iterator<*>
+            ?: throw PatchException("Could not enumerate embedded MicroG color resources")
 
-    while (resources.hasNext()) {
-        val resource = resources.next() ?: continue
-        if (invokeArsclib(resource, "getType") != "color") continue
-        val name = invokeArsclib(resource, "getName") as? String ?: continue
-        if (!name.startsWith("md_theme_")) continue
+        while (resources.hasNext()) {
+            val resource = resources.next() ?: continue
+            val name = invokeArsclib(resource, "getName") as? String ?: continue
+            if (!name.startsWith("md_theme_")) continue
 
-        val isForeground = name.startsWith("md_theme_on") ||
-            name.startsWith("md_theme_outline")
-        // Keep error/scrim colors semantic. Morphe changes the palette/background, not warnings.
-        val isSemanticColor = name.startsWith("md_theme_error") ||
-            name.startsWith("md_theme_onError") || name.startsWith("md_theme_scrim")
-        if (isSemanticColor) continue
+            val isForeground = name.startsWith("md_theme_on") ||
+                name.startsWith("md_theme_outline")
+            // Keep error/scrim colors semantic. Morphe changes the palette/background, not warnings.
+            val isSemanticColor = name.startsWith("md_theme_error") ||
+                name.startsWith("md_theme_onError") || name.startsWith("md_theme_scrim")
+            if (isSemanticColor) continue
 
-        val entries = invokeArsclib(resource, "iterator") as? Iterator<*>
-            ?: throw PatchException("Could not enumerate embedded MicroG color $name")
-        while (entries.hasNext()) {
-            val entry = entries.next() ?: continue
-            val configuration = invokeArsclib(entry, "getResConfig")?.toString().orEmpty()
-            val night = configuration.contains("night", ignoreCase = true)
-            val alias = when {
-                isForeground && lightThemeAvailable -> if (night) "morphe_theme_color_light" else "morphe_theme_color_dark"
-                isForeground -> null
-                night -> "morphe_theme_color_dark"
-                lightThemeAvailable -> "morphe_theme_color_light"
-                else -> "morphe_theme_color_dark"
+            val entries = invokeArsclib(resource, "iterator") as? Iterator<*>
+                ?: throw PatchException("Could not enumerate embedded MicroG color $name")
+            while (entries.hasNext()) {
+                val entry = entries.next() ?: continue
+                val configuration = invokeArsclib(entry, "getResConfig")?.toString().orEmpty()
+                val night = configuration.contains("night", ignoreCase = true)
+                val alias = when {
+                    isForeground && lightThemeAvailable -> if (night) "morphe_theme_color_light" else "morphe_theme_color_dark"
+                    isForeground -> null
+                    night -> "morphe_theme_color_dark"
+                    lightThemeAvailable -> "morphe_theme_color_light"
+                    else -> "morphe_theme_color_dark"
+                }
+
+                val resourceId = alias?.let { resourceIds.getOrNull(ResourceType.COLOR, it)?.toInt() }
+                    ?: if (alias == null) {
+                        if (night) 0x0106000B else 0x0106000C // android.R.color.white / black
+                    } else null
+                if (resourceId == null) {
+                    throw PatchException("Morphe Theme color resource $alias is unavailable")
+                }
+                val value = invokeArsclib(entry, "getResValue")
+                    ?: throw PatchException("Embedded MicroG color $name has no resource value")
+                invokeArsclib(value, "setDataType", 1) // TYPE_REFERENCE
+                invokeArsclib(value, "setData", resourceId)
             }
-
-            val resourceId = alias?.let { resourceIds.getOrNull(ResourceType.COLOR, it)?.toInt() }
-                ?: if (alias == null) {
-                    if (night) 0x0106000B else 0x0106000C // android.R.color.white / black
-                } else null
-            if (resourceId == null) {
-                throw PatchException("Morphe Theme color resource $alias is unavailable")
-            }
-            val value = invokeArsclib(entry, "getResValue")
-                ?: throw PatchException("Embedded MicroG color $name has no resource value")
-            invokeArsclib(value, "setDataType", 1) // TYPE_REFERENCE
-            invokeArsclib(value, "setData", resourceId)
         }
     }
 }
