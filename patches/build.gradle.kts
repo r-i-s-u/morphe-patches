@@ -2,10 +2,14 @@ import com.googlecode.pngtastic.core.processing.zopfli.Options as ZopfliOptions
 import com.googlecode.pngtastic.core.processing.zopfli.Zopfli
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import java.io.ByteArrayOutputStream
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.time.LocalDateTime
 import java.util.zip.CRC32
 import java.util.zip.Inflater
+import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
 
 buildscript {
     repositories {
@@ -252,12 +256,55 @@ sourceSets.main { resources.srcDir(libassResources) }
 // file after the jar task, so the signature covers the recompressed file.
 val zopfliIterations = providers.gradleProperty("zopfliIterations").map(String::toInt)
 
+// These resources are already ZIP/APK archives. Keeping them stored in the outer patch bundle
+// avoids a second DEFLATE layer when patchers read them through Android's class loader.
+val storedEmbeddedPayloads = setOf(
+    "embedded/microg-resources-play.bin",
+    "embedded/microg-runtime-dex-play.bin",
+)
+
+fun storeEmbeddedPayloads(archive: File) {
+    class Entry(val name: String, val time: Long, val comment: String?, val data: ByteArray)
+
+    val entries = ZipFile(archive).use { zip ->
+        zip.entries().toList().map { entry ->
+            Entry(entry.name, entry.time, entry.comment, zip.getInputStream(entry).use { it.readBytes() })
+        }
+    }
+    val temporary = File(archive.parentFile, "${archive.name}.stored")
+    ZipOutputStream(temporary.outputStream().buffered()).use { output ->
+        entries.forEach { entry ->
+            val zipEntry = ZipEntry(entry.name).apply {
+                time = entry.time
+                comment = entry.comment
+                if (name in storedEmbeddedPayloads) {
+                    val checksum = CRC32().apply { update(entry.data) }.value
+                    method = ZipEntry.STORED
+                    size = entry.data.size.toLong()
+                    compressedSize = entry.data.size.toLong()
+                    crc = checksum
+                }
+            }
+            output.putNextEntry(zipEntry)
+            output.write(entry.data)
+            output.closeEntry()
+        }
+    }
+    Files.move(
+        temporary.toPath(),
+        archive.toPath(),
+        StandardCopyOption.REPLACE_EXISTING,
+        StandardCopyOption.ATOMIC_MOVE,
+    )
+}
+
 tasks.jar {
     inputs.property("zopfliIterations", zopfliIterations).optional(true)
 
     doLast {
-        val iterations = zopfliIterations.orNull ?: return@doLast
         val archive = archiveFile.get().asFile
+        storeEmbeddedPayloads(archive)
+        val iterations = zopfliIterations.orNull ?: return@doLast
         val sizeBefore = archive.length()
         val start = System.nanoTime()
         recompressWithZopfli(archive, iterations)
@@ -290,6 +337,7 @@ fun recompressWithZopfli(archive: File, iterations: Int) {
     // Largest files first, so the longest ones do not start last and keep the other threads idle.
     val deflatedByName = entries.sortedByDescending { it.data.size }.parallelStream().map { entry ->
         if (entry.data.isEmpty()) return@map entry.name to null
+        if (entry.name in storedEmbeddedPayloads) return@map entry.name to null
 
         val deflated = ByteArrayOutputStream().also { zopfli.get().compress(options, entry.data, it) }.toByteArray()
         val inflater = Inflater(true)
