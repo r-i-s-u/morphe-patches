@@ -20,6 +20,7 @@ import android.content.Context;
 import android.content.ContextWrapper;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
+import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -44,6 +45,7 @@ import app.morphe.extension.shared.Logger;
 import app.morphe.extension.shared.Utils;
 import app.morphe.extension.shared.patches.GmsCoreSupportPatch;
 import app.morphe.extension.shared.settings.preference.MicroGSettingsBridge;
+import app.morphe.extension.shared.theme.ThemeColorPatch;
 
 /**
  * In-app Google web sign-in for the YouTube account, like the official iOS app.
@@ -209,6 +211,9 @@ public final class YouTubeAccountSignIn {
         }
 
         WebSettings settings = webView.getSettings();
+        boolean darkTheme = ThemeColorPatch.isDarkTheme();
+        webView.setBackgroundColor(darkTheme ? Color.BLACK : Color.WHITE);
+        updateWebViewTheme(settings, darkTheme);
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
         settings.setAllowFileAccess(false);
@@ -287,8 +292,18 @@ public final class YouTubeAccountSignIn {
         String userAgent = webViewUserAgent;
         userAgent += EMBEDDED_SIGN_IN_USER_AGENT_MARKER;
         userAgent += " OcIdWebView ({\"os\":\"Android\",\"osVersion\":" + Build.VERSION.SDK_INT
-                + ",\"app\":\"" + getAuthPackageName(activity) + "\",\"callingAppId\":\"\",\"isDarkTheme\":false})";
+                + ",\"app\":\"" + getAuthPackageName(activity) + "\",\"callingAppId\":\"\",\"isDarkTheme\":"
+                + ThemeColorPatch.isDarkTheme() + "})";
         return userAgent;
+    }
+
+    @SuppressWarnings("deprecation")
+    private static void updateWebViewTheme(WebSettings settings, boolean darkTheme) {
+        if (Build.VERSION.SDK_INT >= 33) {
+            settings.setAlgorithmicDarkeningAllowed(darkTheme);
+        } else if (Build.VERSION.SDK_INT >= 29) {
+            settings.setForceDark(darkTheme ? WebSettings.FORCE_DARK_ON : WebSettings.FORCE_DARK_OFF);
+        }
     }
 
     @Nullable
