@@ -1007,7 +1007,7 @@ public class ThemeColorPatch {
      *
      * @see Utils#isDarkModeEnabled()
      */
-    static boolean isDarkTheme() {
+    public static boolean isDarkTheme() {
         if (isPatchedTheme()) {
             // An app without a light theme has no light color that was patched in.
             return patchedThemeColorLight().isEmpty() || Utils.isDarkModeEnabled();
