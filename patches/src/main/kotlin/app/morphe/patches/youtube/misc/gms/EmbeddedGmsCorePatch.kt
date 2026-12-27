@@ -1233,7 +1233,7 @@ private fun addMicroGResourcesToHostPackageTable(vendor: EmbeddedVendor) {
     val appPackage = setOrGetFallbackPackageName(MORPHE_YOUTUBE_PACKAGE_NAME)
     val gmsPrefix = vendor.gmsPrefix
     val microgBasePackageName = vendor.vendor
-    val resourceArchive = openBundledResource("embedded", "microg-resources-ytube.bin")
+    val resourceArchive = openBundledResource("embedded", "microg-resources-play.bin")
 
     val tempRoot = fileWorkspace.resolve("embedded-microg-resource-merge")
     tempRoot.deleteRecursively()
