@@ -13,6 +13,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
+import android.webkit.WebView;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -34,6 +35,17 @@ public final class MicroGSettingsBridge {
     private static final String PROVIDER_META_SOURCE = "org.microg.gms.settings:source-package";
 
     private MicroGSettingsBridge() {}
+
+    /**
+     * Create the embedded account WebView with the host application's base context. The activity
+     * may use a configuration-wrapped context for Morphe theme variants; passing that redirected
+     * Resources context into Android 17's WebView provider can cause provider initialization to
+     * register its process actions more than once.
+     */
+    public static WebView createAccountSettingsWebView(Context activityContext) {
+        Context applicationContext = activityContext == null ? null : activityContext.getApplicationContext();
+        return new WebView(applicationContext != null ? applicationContext : activityContext);
+    }
 
     private static String[] target(String key) {
         if ("pref_checkin_enabled".equals(key)) return new String[]{CHECK_IN, "checkin_enable_service"};

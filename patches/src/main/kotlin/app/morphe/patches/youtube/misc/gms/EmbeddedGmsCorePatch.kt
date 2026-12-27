@@ -2755,6 +2755,41 @@ val embeddedGmsCorePatch = bytecodePatch(
         } ?: throw PatchException("MicroG account settings MainActivity.onCreate was not found")
         val accountSettingsOnCreateImpl = accountSettingsOnCreate.implementation
             ?: throw PatchException("MicroG account settings MainActivity.onCreate has no implementation")
+        val webViewConstructorIndex = accountSettingsOnCreateImpl.instructions.indexOfFirst { instruction ->
+            val reference = (instruction as? com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction)
+                ?.reference as? com.android.tools.smali.dexlib2.iface.reference.MethodReference
+            reference?.definingClass == "Landroid/webkit/WebView;" &&
+                reference.name == "<init>" &&
+                reference.parameterTypes == listOf("Landroid/content/Context;")
+        }
+        if (webViewConstructorIndex < 0) {
+            throw PatchException("MicroG account settings WebView constructor was not found")
+        }
+        val webViewConstructor = accountSettingsOnCreateImpl.instructions[webViewConstructorIndex]
+        val (webViewRegister, webViewContextRegister) = when (webViewConstructor) {
+            is com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction ->
+                webViewConstructor.registerC to webViewConstructor.registerD
+            is com.android.tools.smali.dexlib2.iface.instruction.RegisterRangeInstruction ->
+                webViewConstructor.startRegister to webViewConstructor.startRegister + 1
+            else -> throw PatchException("Unsupported MicroG account WebView constructor format")
+        }
+        val webViewAllocationIndex = (webViewConstructorIndex - 1 downTo 0).firstOrNull { index ->
+            val instruction = accountSettingsOnCreateImpl.instructions[index]
+            instruction.opcode.name == "new-instance" &&
+                instruction is com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction &&
+                instruction.registerA == webViewRegister &&
+                instruction is com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction &&
+                (instruction.reference as? com.android.tools.smali.dexlib2.iface.reference.TypeReference)?.type ==
+                    "Landroid/webkit/WebView;"
+        } ?: throw PatchException("MicroG account WebView allocation was not found")
+        accountSettingsOnCreate.replaceInstruction(webViewAllocationIndex, "nop")
+        accountSettingsOnCreate.replaceInstruction(
+            webViewConstructorIndex,
+            """
+                invoke-static { v$webViewContextRegister }, Lapp/morphe/extension/shared/settings/preference/MicroGSettingsBridge;->createAccountSettingsWebView(Landroid/content/Context;)Landroid/webkit/WebView;
+                move-result-object v$webViewRegister
+            """.trimIndent(),
+        )
         val toolbarHides = mutableListOf<Pair<Int, Int>>()
         accountSettingsOnCreateImpl.instructions.forEachIndexed { i, insn ->
             if (insn is com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction &&
