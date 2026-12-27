@@ -2743,10 +2743,11 @@ val embeddedGmsCorePatch = bytecodePatch(
         loginCreateWebView.replaceInstruction(loginWebViewAllocationIndex, "nop")
         loginCreateWebView.replaceInstruction(
             loginWebViewConstructorIndex,
-            """
-                invoke-static { v$loginWebViewContextRegister }, Lapp/morphe/extension/shared/settings/preference/MicroGSettingsBridge;->createEmbeddedMicroGWebView(Landroid/content/Context;)Landroid/webkit/WebView;
-                move-result-object v$loginWebViewRegister
-            """.trimIndent(),
+            "invoke-static { v$loginWebViewContextRegister }, Lapp/morphe/extension/shared/settings/preference/MicroGSettingsBridge;->createEmbeddedMicroGWebView(Landroid/content/Context;)Landroid/webkit/WebView;",
+        )
+        loginCreateWebView.addInstruction(
+            loginWebViewConstructorIndex + 1,
+            "move-result-object v$loginWebViewRegister",
         )
 
         // Remove toolbar and apply insets for the embedded account settings web activity.
@@ -2786,10 +2787,11 @@ val embeddedGmsCorePatch = bytecodePatch(
         accountSettingsOnCreate.replaceInstruction(webViewAllocationIndex, "nop")
         accountSettingsOnCreate.replaceInstruction(
             webViewConstructorIndex,
-            """
-                invoke-static { v$webViewContextRegister }, Lapp/morphe/extension/shared/settings/preference/MicroGSettingsBridge;->createEmbeddedMicroGWebView(Landroid/content/Context;)Landroid/webkit/WebView;
-                move-result-object v$webViewRegister
-            """.trimIndent(),
+            "invoke-static { v$webViewContextRegister }, Lapp/morphe/extension/shared/settings/preference/MicroGSettingsBridge;->createEmbeddedMicroGWebView(Landroid/content/Context;)Landroid/webkit/WebView;",
+        )
+        accountSettingsOnCreate.addInstruction(
+            webViewConstructorIndex + 1,
+            "move-result-object v$webViewRegister",
         )
         val toolbarHides = mutableListOf<Pair<Int, Int>>()
         accountSettingsOnCreateImpl.instructions.forEachIndexed { i, insn ->
