@@ -1317,9 +1317,9 @@ private fun addMicroGResourcesToHostPackageTable(vendor: EmbeddedVendor) {
                 }
             }
         }
-        // Harden AppCompat window attrs in the source table before it is serialized/decoded so both
-        // the in-memory merge path and staged workspace rebuild path see the same styles.
-        ensureEmbeddedAppCompatThemeAttrs(microGPackage)
+        // Validate the theme parent chain before it is serialized/decoded so both the in-memory
+        // merge path and staged workspace rebuild path keep required inherited attributes.
+        validateEmbeddedThemeInheritance(microGPackage)
         // Resource paths are length-prefixed strings in the table's global string pool.
         // Updating them changes chunk offsets, so rebuild the table before serializing it.
         invokeArsclib(tableBlock, "refresh")
@@ -1416,7 +1416,7 @@ private fun addMicroGResourcesToHostPackageTable(vendor: EmbeddedVendor) {
         invokeArsclib(inputTableBlock, "merge", microGTableBlock, false)
         invokeArsclib(inputTableBlock, "refresh")
         val mergedMicroGPackage = findEmbeddedArsclibPackage(inputTableBlock, vendor)
-        ensureEmbeddedAppCompatThemeAttrs(mergedMicroGPackage)
+        validateEmbeddedThemeInheritance(mergedMicroGPackage)
         if (invokeArsclib(mergedMicroGPackage, "getResource", "xml", "preferences_accounts") == null) {
             throw PatchException("Embedded MicroG resource xml/preferences_accounts was not merged into $gmsPrefix")
         }
@@ -1573,94 +1573,51 @@ private fun renameEmbeddedLibraryPackage(
     }
 }
 
-private fun ensureEmbeddedAppCompatThemeAttrs(microGPackage: Any) {
-    try {
-        val windowActionBar = arsclibResourceId(microGPackage, "attr", "windowActionBar") ?: return
-        val windowNoTitle = arsclibResourceId(microGPackage, "attr", "windowNoTitle") ?: return
+private fun validateEmbeddedThemeInheritance(microGPackage: Any) {
+    val settingsColorsId = arsclibResourceId(microGPackage, "style", "Theme.Base.SettingsColors")
+        ?: throw PatchException("Embedded MicroG style Theme.Base.SettingsColors is missing")
+    val baseResource = invokeArsclib(microGPackage, "getResource", "style", "Theme.Base")
+        ?: throw PatchException("Embedded MicroG style Theme.Base is missing")
+    val baseEntries = invokeArsclib(baseResource, "iterator") as? Iterator<*>
+        ?: throw PatchException("Embedded MicroG style Theme.Base cannot be iterated")
 
-        val dataTypeClass = Class.forName("com.reandroid.arsc.value.DataType")
-        val boolType = dataTypeClass.getField("BOOLEAN").get(null)!!
-        val itemClass = runCatching { Class.forName("com.reandroid.arsc.value.style.StyleBagItem") }
-            .getOrElse { Class.forName("com.reandroid.arsc.value.StyleBagItem") }
-        val createItem = itemClass.getMethod("create", dataTypeClass, Int::class.javaPrimitiveType)
+    var checkedEntries = 0
+    while (baseEntries.hasNext()) {
+        val entry = baseEntries.next() ?: continue
+        val mapEntry = invokeArsclib(entry, "getResTableMapEntry")
+            ?: throw PatchException("Embedded MicroG style Theme.Base has a non-style entry")
+        val parentId = (invokeArsclib(mapEntry, "getParentId") as? Number)?.toInt()
+            ?: throw PatchException("Embedded MicroG style Theme.Base has no parent")
+        if (parentId != settingsColorsId) {
+            throw PatchException(
+                "Embedded MicroG style Theme.Base must inherit from Theme.Base.SettingsColors " +
+                    "(expected 0x${settingsColorsId.toString(16)}, found 0x${parentId.toString(16)})",
+            )
+        }
+        checkedEntries++
+    }
+    if (checkedEntries == 0) {
+        throw PatchException("Embedded MicroG style Theme.Base has no entries")
+    }
+
+    fun requireAttr(styleName: String, attrName: String) {
+        val styleResource = invokeArsclib(microGPackage, "getResource", "style", styleName)
+            ?: throw PatchException("Embedded MicroG style $styleName is missing")
+        val styleEntry = invokeArsclib(styleResource, "get")
+            ?: throw PatchException("Embedded MicroG style $styleName has no default entry")
+        val attrId = arsclibResourceId(microGPackage, "attr", attrName)
+            ?: throw PatchException("Embedded MicroG attr $attrName is missing")
         val styleBagClass = Class.forName("com.reandroid.arsc.value.style.StyleBag")
         val createBag = styleBagClass.getMethod("create", Class.forName("com.reandroid.arsc.value.Entry"))
-        val mapBagClass = Class.forName("com.reandroid.arsc.value.bag.MapBag")
-        val put = mapBagClass.getMethod("put", Any::class.java, Any::class.java)
-
-        fun ensure(styleName: String, forceNoTitle: Boolean = true) {
-            val resource = invokeArsclib(microGPackage, "getResource", "style", styleName) ?: return
-            val entries = invokeArsclib(resource, "iterator") as? Iterator<*> ?: return
-            while (entries.hasNext()) {
-                val entry = entries.next() ?: continue
-                val bag = createBag.invoke(null, entry) ?: continue
-                val existing = bag as java.util.Map<*, *>
-                if (!existing.containsKey(windowActionBar)) {
-                    put.invoke(bag, windowActionBar, createItem.invoke(null, boolType, 0))
-                }
-                if (forceNoTitle && !existing.containsKey(windowNoTitle)) {
-                    put.invoke(bag, windowNoTitle, createItem.invoke(null, boolType, -1))
-                }
-            }
+        val bag = createBag.invoke(null, styleEntry) as? Map<*, *>
+            ?: throw PatchException("Embedded MicroG style $styleName has no style map")
+        if (!bag.containsKey(attrId)) {
+            throw PatchException("Embedded MicroG style $styleName is missing required attribute $attrName")
         }
-
-        // Activity themes used by embedded MicroG components. AppCompat throws if windowActionBar is
-        // missing from the applied theme; adding it directly makes the check robust even when a merged
-        // multi-package resource table makes parent traversal ambiguous at runtime.
-        ensure("Theme.App")
-        ensure("Theme.App.Login")
-        ensure("Theme.App.Translucent")
-        ensure("Theme.App.DayNight.Dialog.Alert.NoActionBar")
-        ensure("Theme.AppCompat.DayNight.Dialog", forceNoTitle = false)
-        ensure("Theme.AppCompat.DayNight.Dialog.Alert", forceNoTitle = false)
-
-        // AppCompat's base themes do not define Material3 attributes such as
-        // colorSurfaceContainerHighest, which Material widgets like MaterialDivider resolve while
-        // inflating layouts. Copy the embedded Material attributes from Theme.Base into every
-        // activity/dialog theme that does not inherit it.
-        val materialItems = HashMap<Int, Pair<Any?, Int>>()
-        // Theme.Base.SettingsColors is separate from Theme.Base, but embedded layouts such as
-        // login_assistant refer to colorSettingsPage while running under Theme.App.Login.
-        for (sourceStyleName in listOf("Theme.Base", "Theme.Base.SettingsColors")) {
-            val sourceResource = invokeArsclib(microGPackage, "getResource", "style", sourceStyleName) ?: continue
-            val sourceEntry = invokeArsclib(sourceResource, "get") ?: continue
-            val sourceBag = createBag.invoke(null, sourceEntry) as? java.util.Map<*, *> ?: continue
-            for (item in sourceBag.entrySet()) {
-                val attrId = item.key as? Int ?: continue
-                if ((attrId ushr 24) != 0x80) continue
-                val dataType = invokeArsclib(item.value, "getValueType") ?: continue
-                val data = (invokeArsclib(item.value, "getValue") as? Number)?.toInt() ?: continue
-                materialItems[attrId] = dataType to data
-            }
-        }
-
-        fun copyMaterialAttrs(styleName: String) {
-            val resource = invokeArsclib(microGPackage, "getResource", "style", styleName) ?: return
-            val entries = invokeArsclib(resource, "iterator") as? Iterator<*> ?: return
-            while (entries.hasNext()) {
-                val entry = entries.next() ?: continue
-                val bag = runCatching { createBag.invoke(null, entry) }.getOrNull() ?: continue
-                val existing = bag as java.util.Map<*, *>
-                for ((attrId, value) in materialItems) {
-                    if (existing.containsKey(attrId)) continue
-                    // StyleBagItem.create returns null for string-pool backed values such as
-                    // viewInflaterClass; those are not needed for attribute resolution.
-                    val item = runCatching { createItem.invoke(null, value.first, value.second) }.getOrNull() ?: continue
-                    runCatching { put.invoke(bag, attrId, item) }
-                }
-            }
-        }
-
-        copyMaterialAttrs("Theme.App")
-        copyMaterialAttrs("Theme.App.Login")
-        copyMaterialAttrs("Theme.AppCompat.DayNight.NoActionBar")
-        copyMaterialAttrs("Theme.AppCompat.DayNight.Dialog")
-        copyMaterialAttrs("Theme.AppCompat.DayNight.Dialog.Alert")
-        copyMaterialAttrs("Theme.App.DayNight.Dialog.Alert.NoActionBar")
-        copyMaterialAttrs("Theme.App.Translucent")
-    } catch (_: Throwable) {
-        // Best-effort hardening only; the package-name fix above is the primary mitigation.
     }
+
+    requireAttr("Theme.Base.SettingsColors", "colorSettingsPage")
+    requireAttr("Theme.Base.SettingsColors", "colorSettingsCard")
 }
 
 private fun arsclibResourceId(packageBlock: Any, type: String, name: String): Int? {
