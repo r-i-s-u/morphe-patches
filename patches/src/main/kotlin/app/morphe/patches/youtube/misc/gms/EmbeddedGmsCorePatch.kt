@@ -385,8 +385,28 @@ private fun relocateEmbeddedClassName(className: String, resolvedVendor: String)
     val normalized = className.removePrefix("L").removeSuffix(";").replace('/', '.')
     // Keep Android drawable/layout tags such as vector, selector, and shape unchanged.
     if (!normalized.contains('.')) return className
+    // Resource XML also contains ordinary text with dots (such as profile names with versions).
+    // Only relocate values that are syntactically valid Java class names.
+    if (!Regex("""[A-Za-z_$][A-Za-z0-9_$]*(?:\.[A-Za-z_$][A-Za-z0-9_$]*)+""").matches(normalized)) {
+        return className
+    }
     if (!shouldRelocateEmbeddedClass(normalized, resolvedVendor)) return className
     return EMBEDDED_SHADED_PREFIX + normalized
+}
+
+/** Use a bullet between a device-profile mode and its selected profile name. */
+private fun updateEmbeddedDeviceProfileLabels(packageBlock: Any) {
+    listOf("profile_name_auto", "profile_name_user", "profile_name_system").forEach { name ->
+        val resource = invokeArsclib(packageBlock, "getResource", "string", name) ?: return@forEach
+        val entries = invokeArsclib(resource, "iterator") as? Iterator<*> ?: return@forEach
+        while (entries.hasNext()) {
+            val entry = entries.next() ?: continue
+            val value = invokeArsclib(entry, "getResValue") ?: continue
+            val text = invokeArsclib(value, "getDataAsString") as? String ?: continue
+            val updated = text.replace(Regex("""\s*[:：]\s*(?=%(?:\d+\$)?s)"""), " • ")
+            if (updated != text) invokeArsclib(entry, "setDataAsString", updated)
+        }
+    }
 }
 
 
@@ -1304,6 +1324,7 @@ private fun addMicroGResourcesToHostPackageTable(vendor: EmbeddedVendor) {
         // Relocate it with the DEX classes or the unshaded Material behavior is not a subclass
         // of MicroG's shaded CoordinatorLayout.Behavior and settings inflation crashes.
         rewriteEmbeddedClassNameString(microGPackage, "appbar_scrolling_view_behavior", vendor.vendor)
+        updateEmbeddedDeviceProfileLabels(microGPackage)
         val accountLabelRewrite = configureEmbeddedAccountLabel(microGPackage, EMBEDDED_ACCOUNT_LABEL)
         val specTypePairs = invokeArsclib(microGPackage, "listSpecTypePairs") as Iterable<*>
         for (specTypePair in specTypePairs) {
