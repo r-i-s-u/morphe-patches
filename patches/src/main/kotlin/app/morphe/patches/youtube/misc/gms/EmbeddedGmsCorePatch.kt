@@ -2729,6 +2729,52 @@ val embeddedGmsCorePatch = bytecodePatch(
             "invoke-static { p0 }, Lapp/morphe/extension/shared/settings/preference/MicroGSettingsBridge;->prepareLoginLoadingUi(Ljava/lang/Object;)V",
         )
 
+        // Android 17's WebView provider rejects the themed MicroG Activity context here.
+        // Create the login WebView with the host application context, as for account settings.
+        val loginWebViewClass = mutableClassDefBy("Lorg/microg/gms/auth/login/LoginActivity;")
+        val loginCreateWebView = loginWebViewClass.methods.firstOrNull { method ->
+            method.name == "createWebView" &&
+                method.parameterTypes == listOf("Landroid/content/Context;") &&
+                method.returnType == "Landroid/webkit/WebView;"
+        } ?: throw PatchException("MicroG LoginActivity.createWebView was not found")
+        val loginCreateWebViewImpl = loginCreateWebView.implementation
+            ?: throw PatchException("MicroG LoginActivity.createWebView has no implementation")
+        val loginWebViewConstructorIndex = loginCreateWebViewImpl.instructions.indexOfFirst { instruction ->
+            val reference = (instruction as? com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction)
+                ?.reference as? com.android.tools.smali.dexlib2.iface.reference.MethodReference
+            reference?.definingClass == "Landroid/webkit/WebView;" &&
+                reference.name == "<init>" &&
+                reference.parameterTypes == listOf("Landroid/content/Context;")
+        }
+        if (loginWebViewConstructorIndex < 0) {
+            throw PatchException("MicroG login WebView constructor was not found")
+        }
+        val loginWebViewConstructor = loginCreateWebViewImpl.instructions[loginWebViewConstructorIndex]
+        val (loginWebViewRegister, loginWebViewContextRegister) = when (loginWebViewConstructor) {
+            is com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction ->
+                loginWebViewConstructor.registerC to loginWebViewConstructor.registerD
+            is com.android.tools.smali.dexlib2.iface.instruction.RegisterRangeInstruction ->
+                loginWebViewConstructor.startRegister to loginWebViewConstructor.startRegister + 1
+            else -> throw PatchException("Unsupported MicroG login WebView constructor format")
+        }
+        val loginWebViewAllocationIndex = (loginWebViewConstructorIndex - 1 downTo 0).firstOrNull { index ->
+            val instruction = loginCreateWebViewImpl.instructions[index]
+            instruction.opcode.name == "new-instance" &&
+                instruction is com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction &&
+                instruction.registerA == loginWebViewRegister &&
+                instruction is com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction &&
+                (instruction.reference as? com.android.tools.smali.dexlib2.iface.reference.TypeReference)?.type ==
+                    "Landroid/webkit/WebView;"
+        } ?: throw PatchException("MicroG login WebView allocation was not found")
+        loginCreateWebView.replaceInstruction(loginWebViewAllocationIndex, "nop")
+        loginCreateWebView.replaceInstruction(
+            loginWebViewConstructorIndex,
+            """
+                invoke-static { v$loginWebViewContextRegister }, Lapp/morphe/extension/shared/settings/preference/MicroGSettingsBridge;->createEmbeddedMicroGWebView(Landroid/content/Context;)Landroid/webkit/WebView;
+                move-result-object v$loginWebViewRegister
+            """.trimIndent(),
+        )
+
         // Remove toolbar and apply insets for the embedded account settings web activity.
         val accountSettingsMain = mutableClassDefBy("Lorg/microg/gms/accountsettings/ui/MainActivity;")
         val accountSettingsOnCreate = accountSettingsMain.methods.firstOrNull { method ->
@@ -2767,7 +2813,7 @@ val embeddedGmsCorePatch = bytecodePatch(
         accountSettingsOnCreate.replaceInstruction(
             webViewConstructorIndex,
             """
-                invoke-static { v$webViewContextRegister }, Lapp/morphe/extension/shared/settings/preference/MicroGSettingsBridge;->createAccountSettingsWebView(Landroid/content/Context;)Landroid/webkit/WebView;
+                invoke-static { v$webViewContextRegister }, Lapp/morphe/extension/shared/settings/preference/MicroGSettingsBridge;->createEmbeddedMicroGWebView(Landroid/content/Context;)Landroid/webkit/WebView;
                 move-result-object v$webViewRegister
             """.trimIndent(),
         )

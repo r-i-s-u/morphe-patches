@@ -42,7 +42,7 @@ public final class MicroGSettingsBridge {
      * Resources context into Android 17's WebView provider can cause provider initialization to
      * register its process actions more than once.
      */
-    public static WebView createAccountSettingsWebView(Context activityContext) {
+    public static WebView createEmbeddedMicroGWebView(Context activityContext) {
         Context applicationContext = activityContext == null ? null : activityContext.getApplicationContext();
         return new WebView(applicationContext != null ? applicationContext : activityContext);
     }
