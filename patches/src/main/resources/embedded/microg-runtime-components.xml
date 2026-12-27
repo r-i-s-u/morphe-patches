@@ -38,54 +38,6 @@
     </activity>
     <activity android:name="org.microg.gms.auth.consent.ConsentSignInActivity" android:exported="false" android:excludeFromRecents="true" android:configChanges="keyboardHidden|keyboard|orientation|screenSize" android:theme="@style/Theme.AppCompat.DayNight.Dialog" />
     <activity android:name="org.microg.gms.accountaction.AccountActionActivity" android:exported="true" android:theme="@style/Theme.App" tools:targetApi="21" />
-    <activity android:theme="@style/Theme.App" android:name="org.microg.gms.ui.AboutActivity" android:exported="false" android:process=":ui" />
-    <activity android:name="org.microg.gms.ui.MainSettingsActivity" android:exported="true" android:process=":ui" android:taskAffinity="org.microg.gms.settings">
-        <intent-filter>
-            <action android:name="android.intent.action.VIEW" />
-            <data android:scheme="x-gms-settings" />
-            <category android:name="android.intent.category.DEFAULT" />
-        </intent-filter>
-        <intent-filter>
-            <action android:name="android.intent.action.MAIN" />
-            <category android:name="android.intent.category.DEFAULT" />
-        </intent-filter>
-        <intent-filter>
-            <action android:name="android.intent.action.APPLICATION_PREFERENCES" />
-            <action android:name="${basePackageName}.android.gms.settings.EXPOSURE_NOTIFICATION_SETTINGS" />
-            <action android:name="${basePackageName}.gms.settings.CHECKIN_SETTINGS" />
-            <action android:name="${basePackageName}.gms.settings.GCM_SETTINGS" />
-            <action android:name="${basePackageName}.gms.settings.MICROG_APP_GCM_SETTINGS" />
-            <category android:name="android.intent.category.DEFAULT" />
-        </intent-filter>
-        <intent-filter>
-            <action android:name="${basePackageName}.android.gms.settings.ADM_SETTINGS" />
-            <action android:name="android.intent.action.MAIN" />
-            <category android:name="android.intent.category.DEFAULT" />
-        </intent-filter>
-    </activity>
-    <activity-alias android:name="com.google.android.gms.app.settings.GoogleSettingsLink" android:exported="true" android:targetActivity="org.microg.gms.ui.MainSettingsActivity" />
-    <activity-alias android:name="org.microg.gms.ui.SettingsActivityLink" android:exported="true" android:targetActivity="org.microg.gms.ui.MainSettingsActivity">
-        <intent-filter>
-            <action android:name="com.android.settings.action.EXTRA_SETTINGS" />
-        </intent-filter>
-        <meta-data android:name="com.android.settings.category" android:value="com.android.settings.category.device" />
-        <meta-data android:name="com.android.settings.summary" android:resource="@string/gms_settings_summary" />
-    </activity-alias>
-    <activity-alias android:name="org.microg.gms.ui.SettingsActivityInfo" android:enabled="false" android:exported="true" android:targetActivity="org.microg.gms.ui.MainSettingsActivity">
-        <intent-filter>
-            <action android:name="android.intent.action.MAIN" />
-            <category android:name="android.intent.category.INFO" />
-            <category android:name="android.intent.category.DEFAULT" />
-        </intent-filter>
-    </activity-alias>
-    <activity-alias android:name="org.microg.gms.ui.SettingsActivity" android:exported="true" android:targetActivity="org.microg.gms.ui.MainSettingsActivity">
-        <intent-filter>
-            <action android:name="android.intent.action.MAIN" />
-            <action android:name="android.intent.action.APPLICATION_PREFERENCES" />
-            <category android:name="android.intent.category.DEFAULT" />
-        </intent-filter>
-    </activity-alias>
-    <activity android:name="org.microg.gms.ui.SettingsDashboardActivity" />
     <activity android:name="org.microg.gms.ui.AskPushPermission" android:configChanges="orientation|screenSize|keyboard|keyboardHidden" android:excludeFromRecents="true" android:noHistory="true" android:theme="@style/Theme.App" />
     <activity android:name="org.microg.gms.ui.GoogleMoreFragment$AsActivity" />
     <activity android:name="org.microg.gms.accountsettings.ui.MainActivity" android:exported="false" android:theme="@style/Theme.App" android:configChanges="orientation|screenSize|keyboard|keyboardHidden">

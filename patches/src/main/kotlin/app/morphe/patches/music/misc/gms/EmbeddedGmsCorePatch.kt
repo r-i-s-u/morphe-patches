@@ -1054,7 +1054,6 @@ private fun addEmbeddedRuntimeManifest(
         addActivity("org.microg.gms.accountaction.AccountActionActivity", theme = "@style/Theme.App")
         addActivity("org.microg.gms.ui.AskPushPermission", exported = false, theme = "@style/Theme.App", excludeFromRecents = true, configChanges = "keyboardHidden|keyboard|orientation|screenSize")
         addActivity("org.microg.gms.ui.GoogleMoreFragment\$AsActivity", exported = false)
-        addActivity("org.microg.gms.ui.SettingsDashboardActivity", exported = false, theme = "@style/Theme.App")
         if (application.elements("provider").none { it.attribute("android:name") == "org.microg.gms.auth.AccountContentProvider" }) {
             application.appendChild("provider") {
                 setAttribute("android:name", "org.microg.gms.auth.AccountContentProvider")
@@ -2626,9 +2625,6 @@ val embeddedGmsCorePatch = bytecodePatch(
             "org.microg.gms.auth.login.AssistantActivity",
             "org.microg.gms.accountsettings.ui.MainActivity",
             "org.microg.gms.accountsettings.ui.LoaderActivity",
-            "org.microg.gms.ui.MainSettingsActivity",
-            "org.microg.gms.ui.SettingsDashboardActivity",
-            "org.microg.gms.ui.AboutActivity",
             "org.microg.gms.ui.AskPushPermission",
             "org.microg.gms.ui.GoogleMoreFragment\$AsActivity",
             "org.microg.gms.auth.AskPermissionActivity",
