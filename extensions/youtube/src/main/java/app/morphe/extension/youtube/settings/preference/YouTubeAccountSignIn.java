@@ -161,8 +161,10 @@ public final class YouTubeAccountSignIn {
         try {
             Class<?> crashLogPatch = Class.forName("app.morphe.extension.shared.patches.CrashLogPatch");
             crashLogPatch.getMethod("setUncaughtExceptionHandler", Activity.class).invoke(null, activity);
-        } catch (Exception | LinkageError ex) {
+        } catch (Exception ex) {
             Logger.printInfo(() -> "Could not install Morphe crash log handler", ex);
+        } catch (LinkageError error) {
+            Logger.printInfo(() -> "Morphe crash log handler is unavailable");
         }
     }
 
