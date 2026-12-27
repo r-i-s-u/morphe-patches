@@ -1585,11 +1585,15 @@ private fun validateEmbeddedThemeInheritance(microGPackage: Any) {
             ?: throw PatchException("Embedded MicroG style $styleName has no default entry")
         val attrId = arsclibResourceId(microGPackage, "attr", attrName)
             ?: throw PatchException("Embedded MicroG attr $attrName is missing")
-        val styleBagClass = Class.forName("com.reandroid.arsc.value.style.StyleBag")
-        val createBag = styleBagClass.getMethod("create", Class.forName("com.reandroid.arsc.value.Entry"))
-        val bag = createBag.invoke(null, styleEntry) as? Map<*, *>
+        val mapArray = invokeArsclib(styleEntry, "getResValueMapArray")
             ?: throw PatchException("Embedded MicroG style $styleName has no style map")
-        if (!bag.containsKey(attrId)) {
+        val mapSize = (invokeArsclib(mapArray, "size") as? Number)?.toInt()
+            ?: throw PatchException("Could not inspect embedded MicroG style $styleName")
+        val containsAttribute = (0 until mapSize).any { index ->
+            val item = invokeArsclib(mapArray, "get", index) ?: return@any false
+            (invokeArsclib(item, "getNameId") as? Number)?.toInt() == attrId
+        }
+        if (!containsAttribute) {
             throw PatchException("Embedded MicroG style $styleName is missing required attribute $attrName")
         }
     }
