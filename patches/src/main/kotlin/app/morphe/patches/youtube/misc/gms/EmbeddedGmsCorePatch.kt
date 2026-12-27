@@ -1323,6 +1323,7 @@ private fun addMicroGResourcesToHostPackageTable(vendor: EmbeddedVendor) {
         // Validate the theme parent chain before it is serialized/decoded so both the in-memory
         // merge path and staged workspace rebuild path keep required inherited attributes.
         applyEmbeddedMicroGThemeColors(microGPackage, appPackage)
+        ensureEmbeddedThemeColorAttributes(microGPackage)
         validateEmbeddedThemeInheritance(microGPackage)
         // Resource paths are length-prefixed strings in the table's global string pool.
         // Updating them changes chunk offsets, so rebuild the table before serializing it.
@@ -1626,6 +1627,8 @@ private fun validateEmbeddedThemeInheritance(microGPackage: Any) {
 
     requireAttr("Theme.Base.SettingsColors", "colorSettingsPage")
     requireAttr("Theme.Base.SettingsColors", "colorSettingsCard")
+    requireAttr("Theme.App.Login", "colorSettingsPage")
+    requireAttr("Theme.App.Login", "colorSettingsCard")
 }
 
 /**
@@ -1634,6 +1637,35 @@ private fun validateEmbeddedThemeInheritance(microGPackage: Any) {
  * the host Theme patch selects the matching light/dark background and opposite-theme text color
  * through its existing MCC/MNC variants.
  */
+private fun ensureEmbeddedThemeColorAttributes(microGPackage: Any) {
+    fun putColor(styleName: String, attrName: String, colorName: String) {
+        val attrId = arsclibResourceId(microGPackage, "attr", attrName)
+            ?: throw PatchException("Embedded MicroG attr $attrName is missing")
+        val colorId = arsclibResourceId(microGPackage, "color", colorName)
+            ?: throw PatchException("Embedded MicroG color $colorName is missing")
+        val style = invokeArsclib(microGPackage, "getResource", "style", styleName)
+            ?: throw PatchException("Embedded MicroG style $styleName is missing")
+        val entries = invokeArsclib(style, "iterator") as? Iterator<*>
+            ?: throw PatchException("Embedded MicroG style $styleName cannot be iterated")
+        while (entries.hasNext()) {
+            val entry = entries.next() ?: continue
+            val map = invokeArsclib(entry, "getResValueMapArray")
+                ?: throw PatchException("Embedded MicroG style $styleName has no style map")
+            val item = invokeArsclib(map, "getByName", attrId)
+                ?: invokeArsclib(map, "createNext")
+                ?: throw PatchException("Could not add $attrName to embedded MicroG style $styleName")
+            invokeArsclib(item, "setNameId", attrId)
+            invokeArsclib(item, "setDataType", 1) // TYPE_REFERENCE
+            invokeArsclib(item, "setData", colorId)
+        }
+    }
+
+    listOf("Theme.App", "Theme.App.Login").forEach { styleName ->
+        putColor(styleName, "colorSettingsPage", "md_theme_surfaceContainerHigh")
+        putColor(styleName, "colorSettingsCard", "md_theme_surfaceContainerLowest")
+    }
+}
+
 private fun applyEmbeddedMicroGThemeColors(microGPackage: Any, appPackage: String) {
     val lightThemeAvailable = appPackage != "com.google.android.apps.youtube.music"
     fun hostColorId(vararg names: String): Int = names.firstNotNullOfOrNull { name ->
