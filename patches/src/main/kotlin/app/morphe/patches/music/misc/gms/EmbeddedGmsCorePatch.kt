@@ -1606,6 +1606,24 @@ private fun validateEmbeddedThemeInheritance(microGPackage: Any) {
  */
 private fun applyEmbeddedMicroGThemeColors(microGPackage: Any, appPackage: String) {
     val lightThemeAvailable = appPackage != "com.google.android.apps.youtube.music"
+    fun hostColorId(vararg names: String): Int = names.firstNotNullOfOrNull { name ->
+        resourceIds.getOrNull(ResourceType.COLOR, name)?.toInt()
+    } ?: throw PatchException("Host Theme color resource is unavailable: ${names.joinToString()}")
+
+    val darkBackground = hostColorId(
+        "yt_sys_color_baseline_mobile_dark_default_base_background",
+        "yt_black3",
+        "yt_ref_color_constants_default_baseline_black_black3",
+        "yt_ref_color_constants_default_grey5",
+    )
+    val lightBackground = if (lightThemeAvailable) hostColorId(
+        "yt_sys_color_baseline_mobile_light_default_base_background",
+        "yt_white1",
+        "yt_ref_color_constants_default_baseline_white_white3",
+        "yt_ref_color_constants_default_grey95",
+    ) else darkBackground
+    val musicForeground = if (!lightThemeAvailable) hostColorId("ytm_color_white") else null
+
     val specTypePairs = invokeArsclib(microGPackage, "listSpecTypePairs") as? Iterable<*>
         ?: throw PatchException("Could not enumerate embedded MicroG resource types")
     for (specTypePair in specTypePairs) {
@@ -1631,21 +1649,13 @@ private fun applyEmbeddedMicroGThemeColors(microGPackage: Any, appPackage: Strin
                 val entry = entries.next() ?: continue
                 val configuration = invokeArsclib(entry, "getResConfig")?.toString().orEmpty()
                 val night = configuration.contains("night", ignoreCase = true)
-                val alias = when {
-                    isForeground && lightThemeAvailable ->
-                        if (night) "morphe_theme_color_light" else "morphe_theme_color_dark"
-                    isForeground -> null
-                    night -> "morphe_theme_color_dark"
-                    lightThemeAvailable -> "morphe_theme_color_light"
-                    else -> "morphe_theme_color_dark"
-                }
-
-                val resourceId = alias?.let { resourceIds.getOrNull(ResourceType.COLOR, it)?.toInt() }
-                    ?: if (alias == null) {
-                        if (night) 0x0106000B else 0x0106000C // android.R.color.white / black
-                    } else null
-                if (resourceId == null) {
-                    throw PatchException("Morphe Theme color resource $alias is unavailable")
+                // These host resources already exist before resource encoding. The Theme patch
+                // rewrites them to its dynamically selected background/text aliases.
+                val resourceId = when {
+                    isForeground && lightThemeAvailable -> if (night) lightBackground else darkBackground
+                    isForeground -> musicForeground!!
+                    night -> darkBackground
+                    else -> lightBackground
                 }
                 val value = invokeArsclib(entry, "getResValue")
                     ?: throw PatchException("Embedded MicroG color $name has no resource value")
