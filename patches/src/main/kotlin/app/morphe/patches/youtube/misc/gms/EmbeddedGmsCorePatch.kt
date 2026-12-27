@@ -1632,11 +1632,12 @@ private fun validateEmbeddedThemeInheritance(microGPackage: Any) {
  */
 private fun applyEmbeddedMicroGThemeColors(microGPackage: Any, appPackage: String) {
     val lightThemeAvailable = appPackage != "com.google.android.apps.youtube.music"
-    val resources = invokeArsclib(microGPackage, "getResources", "color") as? Iterator<*>
+    val resources = invokeArsclib(microGPackage, "getResources") as? Iterator<*>
         ?: throw PatchException("Could not enumerate embedded MicroG color resources")
 
     while (resources.hasNext()) {
         val resource = resources.next() ?: continue
+        if (invokeArsclib(resource, "getType") != "color") continue
         val name = invokeArsclib(resource, "getName") as? String ?: continue
         if (!name.startsWith("md_theme_")) continue
 
