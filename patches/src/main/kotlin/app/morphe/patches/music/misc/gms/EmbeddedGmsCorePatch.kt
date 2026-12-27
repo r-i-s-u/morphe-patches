@@ -1625,8 +1625,13 @@ private fun ensureEmbeddedThemeColorAttributes(microGPackage: Any) {
             val entry = entries.next() ?: continue
             val map = invokeArsclib(entry, "getResValueMapArray")
                 ?: throw PatchException("Embedded MicroG style $styleName has no style map")
-            val item = invokeArsclib(map, "getByName", attrId)
-                ?: invokeArsclib(map, "createNext")
+            val mapSize = (invokeArsclib(map, "size") as? Number)?.toInt()
+                ?: throw PatchException("Could not inspect embedded MicroG style $styleName")
+            val existingItem = (0 until mapSize).firstNotNullOfOrNull { index ->
+                val candidate = invokeArsclib(map, "get", index) ?: return@firstNotNullOfOrNull null
+                candidate.takeIf { (invokeArsclib(it, "getNameId") as? Number)?.toInt() == attrId }
+            }
+            val item = existingItem ?: invokeArsclib(map, "createNext")
                 ?: throw PatchException("Could not add $attrName to embedded MicroG style $styleName")
             invokeArsclib(item, "setNameId", attrId)
             invokeArsclib(item, "setDataType", 1) // TYPE_REFERENCE
