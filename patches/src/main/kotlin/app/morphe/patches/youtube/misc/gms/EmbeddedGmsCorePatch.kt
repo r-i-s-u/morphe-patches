@@ -2686,8 +2686,28 @@ val embeddedGmsCorePatch = bytecodePatch(
             "invoke-static { p0 }, Lapp/morphe/extension/shared/patches/CrashLogPatch;->setUncaughtExceptionHandler(Landroid/app/Activity;)V",
         )
 
-        // Show the login webview immediately and keep only a transparent loading spinner before it.
+        // Apply Morphe's window/WebView colors on every LoginActivity path. Account creation
+        // started with an OAuth token bypasses init(), so only styling from init() misses this
+        // path and leaves the base login screen black.
         val loginActivityClass = mutableClassDefBy("Lorg/microg/gms/auth/login/LoginActivity;")
+        val loginOnCreate = loginActivityClass.methods.firstOrNull { method ->
+            method.name == "onCreate" && method.parameterTypes == listOf("Landroid/os/Bundle;")
+        } ?: throw PatchException("MicroG LoginActivity.onCreate was not found")
+        val loginOnCreateImpl = loginOnCreate.implementation
+            ?: throw PatchException("MicroG LoginActivity.onCreate has no implementation")
+        val loginOnCreateReturns = loginOnCreateImpl.instructions.mapIndexedNotNull { index, instruction ->
+            index.takeIf { instruction.opcode.name == "return-void" }
+        }.asReversed()
+        if (loginOnCreateReturns.isEmpty()) {
+            throw PatchException("MicroG LoginActivity.onCreate return was not found")
+        }
+        loginOnCreateReturns.forEach { index ->
+            loginOnCreate.addInstruction(
+                index,
+                "invoke-static { p0 }, Lapp/morphe/extension/shared/settings/preference/MicroGSettingsBridge;->prepareLoginLoadingUi(Ljava/lang/Object;)V",
+            )
+        }
+
         val loginInit = loginActivityClass.methods.firstOrNull { method ->
             method.name == "init" && method.parameters.isEmpty()
         } ?: throw PatchException("MicroG LoginActivity.init was not found")

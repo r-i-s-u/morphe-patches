@@ -710,7 +710,9 @@ public final class MicroGSettingsBridge {
         for (int i = 0; i < group.getChildCount(); i++) {
             android.view.View child = group.getChildAt(i);
             if (child instanceof android.webkit.WebView) {
-                child.setVisibility(android.view.View.VISIBLE);
+                // Preserve the WebView's current visibility. LoginActivity creates it hidden
+                // while its token/account work is in progress; showing it here covers the
+                // loading indicator with an uninitialized black WebView.
                 child.setBackgroundColor(backgroundColor);
                 keep = true;
             } else if (child instanceof android.widget.ProgressBar) {
