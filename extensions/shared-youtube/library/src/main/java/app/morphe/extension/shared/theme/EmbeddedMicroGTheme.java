@@ -9,6 +9,7 @@ package app.morphe.extension.shared.theme;
 
 import android.content.Context;
 import android.content.res.Configuration;
+import android.content.res.Resources;
 
 /**
  * Gives the embedded MicroG activities the active Morphe theme resource configuration.
@@ -31,6 +32,30 @@ public final class EmbeddedMicroGTheme {
             Context themed = base.createConfigurationContext(configuration);
             Context wrapped = ThemeColorPatch.wrapContext(themed);
             return wrapped == null ? themed : wrapped;
+        } catch (Throwable ignored) {
+            return base;
+        }
+    }
+
+    /**
+     * Creates a WebView context without Morphe's host-only resource variants/loaders.
+     *
+     * Android's WebView provider initializes in a non-host resource environment. Passing the
+     * host's theme resource overlay through that boundary can make Chromium register its process
+     * actions twice and fail provider startup. Keep the app identity and other configuration, but
+     * restore the device MCC/MNC and remove Morphe's custom-color loader from this child context.
+     */
+    public static Context wrapWebViewContext(Context base) {
+        if (base == null) return null;
+        try {
+            Configuration configuration =
+                    new Configuration(base.getResources().getConfiguration());
+            Configuration deviceConfiguration = Resources.getSystem().getConfiguration();
+            configuration.mcc = deviceConfiguration.mcc;
+            configuration.mnc = deviceConfiguration.mnc;
+            Context webViewContext = base.createConfigurationContext(configuration);
+            ThemeColorOverlay.removeFrom(webViewContext);
+            return webViewContext;
         } catch (Throwable ignored) {
             return base;
         }

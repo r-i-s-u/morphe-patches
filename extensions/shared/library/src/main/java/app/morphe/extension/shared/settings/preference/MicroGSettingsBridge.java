@@ -27,6 +27,7 @@ import app.morphe.extension.shared.theme.ThemeUtils;
 
 /** Bridge Morphe preference widgets to embedded MicroG's SettingsContract. */
 public final class MicroGSettingsBridge {
+    private static final Object WEBVIEW_CREATION_LOCK = new Object();
     private static final String LOGIN_LOADING_OVERLAY_TAG =
             "app.morphe.extension.shared.settings.preference.LOGIN_LOADING_OVERLAY";
     private static final String TAG = "MicroGSettingsBridge";
@@ -46,7 +47,19 @@ public final class MicroGSettingsBridge {
      */
     public static WebView createEmbeddedMicroGWebView(Context activityContext) {
         Context applicationContext = activityContext == null ? null : activityContext.getApplicationContext();
-        return new WebView(applicationContext != null ? applicationContext : activityContext);
+        Context base = applicationContext != null ? applicationContext : activityContext;
+        Context webViewContext = base;
+        try {
+            // Keep this shared bridge independent of the YouTube theme extension at compile time.
+            // When present, it strips host-only theme resource overlays from WebView's context.
+            Class<?> theme = Class.forName(
+                    "app.morphe.extension.shared.theme.EmbeddedMicroGTheme");
+            webViewContext = (Context) theme.getMethod("wrapWebViewContext", Context.class)
+                    .invoke(null, base);
+        } catch (Throwable ignored) { }
+        synchronized (WEBVIEW_CREATION_LOCK) {
+            return new WebView(webViewContext != null ? webViewContext : base);
+        }
     }
 
     private static String[] target(String key) {
