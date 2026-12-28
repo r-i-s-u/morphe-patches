@@ -302,6 +302,9 @@ public final class YouTubeAccountSignIn {
         if (window == null) return;
 
         window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
+        // Keep a full-screen dialog window behind the status bar as well as laying out its
+        // content edge-to-edge. Some Android builds otherwise leave the host's blue bar visible.
+        window.addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN);
         window.clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS
                 | WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION);
         window.setBackgroundDrawable(new ColorDrawable(backgroundColor));
@@ -311,8 +314,9 @@ public final class YouTubeAccountSignIn {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             window.setDecorFitsSystemWindows(false);
         }
-        window.setStatusBarColor(Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
-                ? Color.TRANSPARENT : backgroundColor);
+        // Prefer an explicit matching color where the platform still honors it. The decor is
+        // also painted with the same color for Android versions that enforce edge-to-edge.
+        window.setStatusBarColor(backgroundColor);
         window.setNavigationBarColor(backgroundColor);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             window.setStatusBarContrastEnforced(false);

@@ -652,16 +652,18 @@ public final class MicroGSettingsBridge {
         overlay.setFocusable(true);
         overlay.setImportantForAccessibility(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO);
 
-        android.widget.ProgressBar spinner = new android.widget.ProgressBar(
-                activity, null, android.R.attr.progressBarStyleLarge);
+        // Match YouTube's native share-sheet loader: default ProgressBar style, 36dp bounds,
+        // and Morphe's foreground tint (not the oversized system "large" style).
+        android.widget.ProgressBar spinner = new android.widget.ProgressBar(activity);
         spinner.setIndeterminate(true);
         try {
             spinner.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(
                     ThemeUtils.getAppForegroundColor()));
         } catch (Throwable ignored) { }
+        int spinnerSize = (int) (36 * activity.getResources().getDisplayMetrics().density + 0.5f);
         overlay.addView(spinner, new android.widget.FrameLayout.LayoutParams(
-                android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
-                android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                spinnerSize,
+                spinnerSize,
                 android.view.Gravity.CENTER));
         content.addView(overlay, new android.view.ViewGroup.LayoutParams(
                 android.view.ViewGroup.LayoutParams.MATCH_PARENT,
