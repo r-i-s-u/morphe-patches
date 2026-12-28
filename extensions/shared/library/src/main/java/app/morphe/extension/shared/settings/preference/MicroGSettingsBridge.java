@@ -27,6 +27,8 @@ import app.morphe.extension.shared.theme.ThemeUtils;
 
 /** Bridge Morphe preference widgets to embedded MicroG's SettingsContract. */
 public final class MicroGSettingsBridge {
+    private static final String LOGIN_LOADING_OVERLAY_TAG =
+            "app.morphe.extension.shared.settings.preference.LOGIN_LOADING_OVERLAY";
     private static final String TAG = "MicroGSettingsBridge";
     private static final String CHECK_IN = "check-in";
     private static final String GCM = "gcm";
@@ -578,6 +580,12 @@ public final class MicroGSettingsBridge {
     public static void showLoginWebView(Object activity) {
         try {
             prepareLoginLoadingUi(activity);
+            if (activity instanceof android.app.Activity) {
+                android.view.View root = ((android.app.Activity) activity)
+                        .findViewById(android.R.id.content);
+                removeLoginLoadingOverlay(root);
+                hideLoginProgressBars(root);
+            }
             java.lang.reflect.Method m = activity.getClass().getDeclaredMethod("setWebViewVisible", boolean.class);
             m.setAccessible(true);
             m.invoke(activity, true);
@@ -619,8 +627,72 @@ public final class MicroGSettingsBridge {
                     simplifyLoginLoading((android.view.ViewGroup) root, backgroundColor);
                 }
             }
+            showLoginLoadingOverlay(activity, root, backgroundColor);
             applyLoginWebViewTheme(root, backgroundColor);
         } catch (Throwable ignored) { }
+    }
+
+    private static void showLoginLoadingOverlay(android.app.Activity activity,
+                                                android.view.View root,
+                                                int backgroundColor) {
+        if (!(root instanceof android.view.ViewGroup)) return;
+        android.view.ViewGroup content = (android.view.ViewGroup) root;
+        for (int i = 0; i < content.getChildCount(); i++) {
+            android.view.View child = content.getChildAt(i);
+            if (LOGIN_LOADING_OVERLAY_TAG.equals(child.getTag())) {
+                child.setVisibility(android.view.View.VISIBLE);
+                return;
+            }
+        }
+
+        android.widget.FrameLayout overlay = new android.widget.FrameLayout(activity);
+        overlay.setTag(LOGIN_LOADING_OVERLAY_TAG);
+        overlay.setBackgroundColor(backgroundColor);
+        overlay.setClickable(true);
+        overlay.setFocusable(true);
+        overlay.setImportantForAccessibility(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+
+        android.widget.ProgressBar spinner = new android.widget.ProgressBar(
+                activity, null, android.R.attr.progressBarStyleLarge);
+        spinner.setIndeterminate(true);
+        try {
+            spinner.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(
+                    ThemeUtils.getAppForegroundColor()));
+        } catch (Throwable ignored) { }
+        overlay.addView(spinner, new android.widget.FrameLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                android.view.Gravity.CENTER));
+        content.addView(overlay, new android.view.ViewGroup.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT));
+        overlay.bringToFront();
+    }
+
+    private static void removeLoginLoadingOverlay(android.view.View root) {
+        if (!(root instanceof android.view.ViewGroup)) return;
+        android.view.ViewGroup group = (android.view.ViewGroup) root;
+        for (int i = group.getChildCount() - 1; i >= 0; i--) {
+            android.view.View child = group.getChildAt(i);
+            if (LOGIN_LOADING_OVERLAY_TAG.equals(child.getTag())) {
+                group.removeViewAt(i);
+            } else if (child instanceof android.view.ViewGroup) {
+                removeLoginLoadingOverlay(child);
+            }
+        }
+    }
+
+    private static void hideLoginProgressBars(android.view.View root) {
+        if (!(root instanceof android.view.ViewGroup)) return;
+        android.view.ViewGroup group = (android.view.ViewGroup) root;
+        for (int i = 0; i < group.getChildCount(); i++) {
+            android.view.View child = group.getChildAt(i);
+            if (child instanceof android.widget.ProgressBar) {
+                child.setVisibility(android.view.View.GONE);
+            } else if (child instanceof android.view.ViewGroup) {
+                hideLoginProgressBars(child);
+            }
+        }
     }
 
     /** Uses the active Morphe theme colors instead of the device light/dark setting. */
