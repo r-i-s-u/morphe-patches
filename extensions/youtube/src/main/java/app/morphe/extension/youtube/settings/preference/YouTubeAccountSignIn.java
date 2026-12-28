@@ -305,7 +305,14 @@ public final class YouTubeAccountSignIn {
         window.clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS
                 | WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION);
         window.setBackgroundDrawable(new ColorDrawable(backgroundColor));
-        window.setStatusBarColor(backgroundColor);
+        // Android 15+ ignores an opaque status-bar color for edge-to-edge windows. Draw the
+        // dialog behind the status bar instead, so its own background (not the host wallpaper)
+        // fills the inset area.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            window.setDecorFitsSystemWindows(false);
+        }
+        window.setStatusBarColor(Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+                ? Color.TRANSPARENT : backgroundColor);
         window.setNavigationBarColor(backgroundColor);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             window.setStatusBarContrastEnforced(false);
@@ -320,6 +327,9 @@ public final class YouTubeAccountSignIn {
         final int lightBars = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
                 | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
         int flags = decor.getSystemUiVisibility();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            flags |= View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_STABLE;
+        }
         decor.setSystemUiVisibility(darkIcons ? (flags | lightBars) : (flags & ~lightBars));
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             WindowInsetsController controller = window.getInsetsController();
