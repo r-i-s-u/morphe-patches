@@ -674,10 +674,10 @@ public final class MicroGSettingsBridge {
         overlay.setFocusable(true);
         overlay.setImportantForAccessibility(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO);
 
-        android.view.View spinner = createNativeYouTubeLoadingView(activity);
+        android.widget.ProgressBar spinner = createAppCompatLoginProgressBar(activity);
         overlay.addView(spinner, new android.widget.FrameLayout.LayoutParams(
-                android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
-                android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                spinner.getLayoutParams().width,
+                spinner.getLayoutParams().height,
                 android.view.Gravity.CENTER));
         content.addView(overlay, new android.view.ViewGroup.LayoutParams(
                 android.view.ViewGroup.LayoutParams.MATCH_PARENT,
@@ -685,58 +685,49 @@ public final class MicroGSettingsBridge {
         overlay.bringToFront();
     }
 
-    /**
-     * YouTube's native processing/share sheet uses a Material CircularProgressIndicator from
-     * processing_indicator_dialog. Inflate that resource instead of approximating it with the
-     * platform ProgressBar, so its dimensions, track, animation and theme color stay native.
-     */
-    private static android.view.View createNativeYouTubeLoadingView(android.app.Activity activity) {
+    /** Creates AppCompat's indeterminate progress bar and applies its active-control accent. */
+    private static android.widget.ProgressBar createAppCompatLoginProgressBar(
+            android.app.Activity activity) {
+        android.widget.ProgressBar spinner = new android.widget.ProgressBar(
+                activity, null, android.R.attr.progressBarStyle);
+        spinner.setIndeterminate(true);
         try {
-            String packageName = activity.getPackageName();
-            android.content.res.Resources resources = activity.getResources();
-            int layoutId = resources.getIdentifier(
-                    "processing_indicator_dialog", "layout", packageName);
-            int spinnerId = resources.getIdentifier(
-                    "processing_indicator_spinner", "id", packageName);
-            if (layoutId != 0 && spinnerId != 0) {
-                android.view.View nativeLayout = android.view.LayoutInflater.from(activity)
-                        .inflate(layoutId, null, false);
-                android.view.View nativeSpinner = nativeLayout.findViewById(spinnerId);
-                if (nativeSpinner instanceof android.widget.ProgressBar) {
-                    android.view.ViewGroup parent = (android.view.ViewGroup) nativeSpinner.getParent();
-                    if (parent != null) parent.removeView(nativeSpinner);
-                    return nativeSpinner;
-                }
-            }
-        } catch (Throwable ignored) { }
-
-        try {
-            // Some YouTube builds keep the dialog layout in a split resource package. The same
-            // native Material widget is still available from the app class loader in those builds.
-            Class<?> indicatorClass = Class.forName(
-                    "com.google.android.material.progressindicator.CircularProgressIndicator");
-            Object indicator = indicatorClass
-                    .getConstructor(Context.class)
-                    .newInstance(activity);
-            if (indicator instanceof android.view.View) {
-                android.view.View nativeSpinner = (android.view.View) indicator;
-                if (nativeSpinner instanceof android.widget.ProgressBar) {
-                    ((android.widget.ProgressBar) nativeSpinner).setIndeterminate(true);
-                }
-                return nativeSpinner;
-            }
-        } catch (Throwable ignored) { }
-
-        // Resource layouts can be absent in stripped or split APK variants.
-        android.widget.ProgressBar fallback = new android.widget.ProgressBar(activity);
-        fallback.setIndeterminate(true);
-        try {
-            fallback.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(
-                    ThemeUtils.getAppForegroundColor()));
+            int accent = resolveAppCompatProgressColor(activity);
+            spinner.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(accent));
         } catch (Throwable ignored) { }
         int size = (int) (36 * activity.getResources().getDisplayMetrics().density + 0.5f);
-        fallback.setLayoutParams(new android.view.ViewGroup.LayoutParams(size, size));
-        return fallback;
+        spinner.setLayoutParams(new android.view.ViewGroup.LayoutParams(size, size));
+        return spinner;
+    }
+
+    /**
+     * AppCompat's indeterminate progress tint follows colorControlActivated (the theme's accent),
+     * not the foreground/text color. Resolve that support attribute, then fall back to the
+     * platform colorAccent for builds where the support attribute isn't exposed.
+     */
+    private static int resolveAppCompatProgressColor(Context context) {
+        try {
+            Class<?> attrs = Class.forName("androidx.appcompat.R$attr");
+            int controlActivated = attrs.getField("colorControlActivated").getInt(null);
+            android.util.TypedValue value = new android.util.TypedValue();
+            if (context.getTheme().resolveAttribute(controlActivated, value, true)) {
+                return resolvedColor(context, value);
+            }
+        } catch (Throwable ignored) { }
+
+        android.util.TypedValue accent = new android.util.TypedValue();
+        if (context.getTheme().resolveAttribute(android.R.attr.colorAccent, accent, true)) {
+            return resolvedColor(context, accent);
+        }
+        return ThemeUtils.getAppForegroundColor();
+    }
+
+    private static int resolvedColor(Context context, android.util.TypedValue value) {
+        if (value.resourceId != 0) {
+            return context.getResources().getColorStateList(
+                    value.resourceId, context.getTheme()).getDefaultColor();
+        }
+        return value.data;
     }
 
     private static void removeLoginLoadingOverlay(android.view.View root) {
