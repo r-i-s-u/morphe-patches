@@ -232,7 +232,13 @@ public final class YouTubeAccountSignIn {
 
         Dialog dialog = new Dialog(activity, android.R.style.Theme_DeviceDefault_NoActionBar);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
-        dialog.setContentView(webView, new ViewGroup.LayoutParams(MATCH_PARENT, MATCH_PARENT));
+        webView.setFitsSystemWindows(false);
+        android.widget.FrameLayout dialogRoot = new android.widget.FrameLayout(activity);
+        dialogRoot.setBackgroundColor(backgroundColor);
+        dialogRoot.setFitsSystemWindows(false);
+        dialogRoot.addView(webView, new android.widget.FrameLayout.LayoutParams(
+                MATCH_PARENT, MATCH_PARENT));
+        dialog.setContentView(dialogRoot, new ViewGroup.LayoutParams(MATCH_PARENT, MATCH_PARENT));
         // Paint the status bar and the rest of the window with the page background so the
         // device theme color does not show as a strip above the sign-in page.
         applySignInWindowTheme(dialog, backgroundColor, darkTheme);
@@ -302,17 +308,29 @@ public final class YouTubeAccountSignIn {
         if (window == null) return;
 
         window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
-        // Keep a full-screen dialog window behind the status bar as well as laying out its
-        // content edge-to-edge. Some Android builds otherwise leave the host's blue bar visible.
-        window.addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN);
+        // Extend the dialog window behind the status bar and display cutout. Without NO_LIMITS,
+        // some Android versions keep a floating dialog clipped below the status bar, leaving the
+        // host activity's colored status bar visible as a strip above the page.
+        window.addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS);
         window.clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS
-                | WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION);
+                | WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION
+                | WindowManager.LayoutParams.FLAG_DIM_BEHIND);
         window.setBackgroundDrawable(new ColorDrawable(backgroundColor));
         // Android 15+ ignores an opaque status-bar color for edge-to-edge windows. Draw the
         // dialog behind the status bar instead, so its own background (not the host wallpaper)
         // fills the inset area.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             window.setDecorFitsSystemWindows(false);
+            WindowManager.LayoutParams params = window.getAttributes();
+            params.layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
+            window.setAttributes(params);
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            WindowManager.LayoutParams params = window.getAttributes();
+            params.layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            window.setAttributes(params);
         }
         // Prefer an explicit matching color where the platform still honors it. The decor is
         // also painted with the same color for Android versions that enforce edge-to-edge.
@@ -325,6 +343,7 @@ public final class YouTubeAccountSignIn {
 
         View decor = window.getDecorView();
         if (decor == null) return;
+        decor.setFitsSystemWindows(false);
         decor.setBackgroundColor(backgroundColor);
 
         final boolean darkIcons = !darkTheme;
