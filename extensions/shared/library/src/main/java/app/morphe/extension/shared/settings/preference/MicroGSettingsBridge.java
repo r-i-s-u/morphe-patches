@@ -71,6 +71,21 @@ public final class MicroGSettingsBridge {
         }
     }
 
+    /**
+     * Ensures the WebView provider is initialized through the sanitized embedded theme context
+     * before account changes trigger background CookieManager use.
+     */
+    public static void prewarmEmbeddedMicroGWebViewProvider(Context context) {
+        if (context == null) return;
+        try {
+            Class<?> theme = Class.forName(
+                    "app.morphe.extension.shared.theme.EmbeddedMicroGTheme");
+            theme.getMethod("prewarmWebViewProvider", Context.class).invoke(null, context);
+        } catch (Throwable ignored) {
+            // Best effort warming only; sign-in still has its own WebView creation path.
+        }
+    }
+
     private static String[] target(String key) {
         if ("pref_checkin_enabled".equals(key)) return new String[]{CHECK_IN, "checkin_enable_service"};
         if ("brandSpoof".equals(key)) return new String[]{CHECK_IN, "brandSpoof"};

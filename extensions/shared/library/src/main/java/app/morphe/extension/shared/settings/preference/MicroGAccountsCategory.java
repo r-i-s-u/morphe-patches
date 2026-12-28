@@ -173,6 +173,9 @@ public class MicroGAccountsCategory extends TitledPreferenceCategory {
         }
 
         private void performRemoval(Context context) {
+            // Initialize WebView on the main thread with the sanitized theme context before the
+            // account change wakes YouTube's background CookieManager cleanup.
+            MicroGSettingsBridge.prewarmEmbeddedMicroGWebViewProvider(context);
             try {
                 AccountManager manager = AccountManager.get(context);
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP_MR1) {

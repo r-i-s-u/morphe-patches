@@ -10,6 +10,7 @@ package app.morphe.extension.shared.theme;
 import android.content.Context;
 import android.content.res.Configuration;
 import android.content.res.Resources;
+import android.webkit.CookieManager;
 import android.webkit.WebView;
 
 /**
@@ -37,6 +38,28 @@ public final class EmbeddedMicroGTheme {
             return wrapped == null ? themed : wrapped;
         } catch (Throwable ignored) {
             return base;
+        }
+    }
+
+    /**
+     * Initializes and caches the WebView provider on the main thread while the host theme
+     * resource loaders are detached. Must be called before account removal so YouTube's
+     * background cookie cleanup (which calls CookieManager.getInstance() directly) cannot be
+     * the first provider initialization and leave Chromium's SafeMode state half-registered.
+     */
+    public static void prewarmWebViewProvider(Context base) {
+        if (base == null) return;
+        Context app = base.getApplicationContext();
+        if (app == null) app = base;
+
+        synchronized (WEBVIEW_INIT_LOCK) {
+            boolean dark = ThemeColorPatch.isDarkTheme();
+            ThemeColorOverlay.removeFrom(app);
+            try {
+                CookieManager.getInstance();
+            } finally {
+                ThemeColorOverlay.applyTo(app, dark);
+            }
         }
     }
 
