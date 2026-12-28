@@ -21,12 +21,15 @@ import android.content.ContextWrapper;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
 import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
+import android.view.WindowInsetsController;
+import android.view.WindowManager;
 import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.RenderProcessGoneDetail;
@@ -212,7 +215,8 @@ public final class YouTubeAccountSignIn {
 
         WebSettings settings = webView.getSettings();
         boolean darkTheme = ThemeColorPatch.isDarkTheme();
-        webView.setBackgroundColor(darkTheme ? Color.BLACK : Color.WHITE);
+        final int backgroundColor = darkTheme ? Color.BLACK : Color.WHITE;
+        webView.setBackgroundColor(backgroundColor);
         updateWebViewTheme(settings, darkTheme);
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
@@ -229,6 +233,9 @@ public final class YouTubeAccountSignIn {
         Dialog dialog = new Dialog(activity, android.R.style.Theme_DeviceDefault_NoActionBar);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         dialog.setContentView(webView, new ViewGroup.LayoutParams(MATCH_PARENT, MATCH_PARENT));
+        // Paint the status bar and the rest of the window with the page background so the
+        // device theme color does not show as a strip above the sign-in page.
+        applySignInWindowTheme(dialog, backgroundColor, darkTheme);
         dialog.setOnDismissListener(d -> {
             webView.stopLoading();
             webView.destroy();
@@ -280,10 +287,48 @@ public final class YouTubeAccountSignIn {
                     }
                 }), "mm");
 
-        dialog.setOnShowListener(d -> dialog.getWindow().setLayout(MATCH_PARENT, MATCH_PARENT));
+        dialog.setOnShowListener(d -> {
+            dialog.getWindow().setLayout(MATCH_PARENT, MATCH_PARENT);
+            applySignInWindowTheme(dialog, backgroundColor, darkTheme);
+        });
         dialog.show();
         webView.loadUrl(buildSignInUrl());
         Logger.printDebug(() -> "Opened the account web sign-in");
+    }
+
+    @SuppressWarnings("deprecation")
+    private static void applySignInWindowTheme(Dialog dialog, int backgroundColor, boolean darkTheme) {
+        Window window = dialog.getWindow();
+        if (window == null) return;
+
+        window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
+        window.clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS
+                | WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION);
+        window.setBackgroundDrawable(new ColorDrawable(backgroundColor));
+        window.setStatusBarColor(backgroundColor);
+        window.setNavigationBarColor(backgroundColor);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.setStatusBarContrastEnforced(false);
+            window.setNavigationBarContrastEnforced(false);
+        }
+
+        View decor = window.getDecorView();
+        if (decor == null) return;
+        decor.setBackgroundColor(backgroundColor);
+
+        final boolean darkIcons = !darkTheme;
+        final int lightBars = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+                | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+        int flags = decor.getSystemUiVisibility();
+        decor.setSystemUiVisibility(darkIcons ? (flags | lightBars) : (flags & ~lightBars));
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            WindowInsetsController controller = window.getInsetsController();
+            if (controller != null) {
+                int appearanceMask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                        | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                controller.setSystemBarsAppearance(darkIcons ? appearanceMask : 0, appearanceMask);
+            }
+        }
     }
 
     private static String buildUserAgent(Activity activity, String webViewUserAgent) {
