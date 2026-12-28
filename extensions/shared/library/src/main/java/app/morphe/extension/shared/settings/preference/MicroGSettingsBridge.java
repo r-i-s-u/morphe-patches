@@ -674,23 +674,69 @@ public final class MicroGSettingsBridge {
         overlay.setFocusable(true);
         overlay.setImportantForAccessibility(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO);
 
-        // Match YouTube's native share-sheet loader: default ProgressBar style, 36dp bounds,
-        // and Morphe's foreground tint (not the oversized system "large" style).
-        android.widget.ProgressBar spinner = new android.widget.ProgressBar(activity);
-        spinner.setIndeterminate(true);
-        try {
-            spinner.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(
-                    ThemeUtils.getAppForegroundColor()));
-        } catch (Throwable ignored) { }
-        int spinnerSize = (int) (36 * activity.getResources().getDisplayMetrics().density + 0.5f);
+        android.view.View spinner = createNativeYouTubeLoadingView(activity);
         overlay.addView(spinner, new android.widget.FrameLayout.LayoutParams(
-                spinnerSize,
-                spinnerSize,
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
                 android.view.Gravity.CENTER));
         content.addView(overlay, new android.view.ViewGroup.LayoutParams(
                 android.view.ViewGroup.LayoutParams.MATCH_PARENT,
                 android.view.ViewGroup.LayoutParams.MATCH_PARENT));
         overlay.bringToFront();
+    }
+
+    /**
+     * YouTube's native processing/share sheet uses a Material CircularProgressIndicator from
+     * processing_indicator_dialog. Inflate that resource instead of approximating it with the
+     * platform ProgressBar, so its dimensions, track, animation and theme color stay native.
+     */
+    private static android.view.View createNativeYouTubeLoadingView(android.app.Activity activity) {
+        try {
+            String packageName = activity.getPackageName();
+            android.content.res.Resources resources = activity.getResources();
+            int layoutId = resources.getIdentifier(
+                    "processing_indicator_dialog", "layout", packageName);
+            int spinnerId = resources.getIdentifier(
+                    "processing_indicator_spinner", "id", packageName);
+            if (layoutId != 0 && spinnerId != 0) {
+                android.view.View nativeLayout = android.view.LayoutInflater.from(activity)
+                        .inflate(layoutId, null, false);
+                android.view.View nativeSpinner = nativeLayout.findViewById(spinnerId);
+                if (nativeSpinner instanceof android.widget.ProgressBar) {
+                    android.view.ViewGroup parent = (android.view.ViewGroup) nativeSpinner.getParent();
+                    if (parent != null) parent.removeView(nativeSpinner);
+                    return nativeSpinner;
+                }
+            }
+        } catch (Throwable ignored) { }
+
+        try {
+            // Some YouTube builds keep the dialog layout in a split resource package. The same
+            // native Material widget is still available from the app class loader in those builds.
+            Class<?> indicatorClass = Class.forName(
+                    "com.google.android.material.progressindicator.CircularProgressIndicator");
+            Object indicator = indicatorClass
+                    .getConstructor(Context.class)
+                    .newInstance(activity);
+            if (indicator instanceof android.view.View) {
+                android.view.View nativeSpinner = (android.view.View) indicator;
+                if (nativeSpinner instanceof android.widget.ProgressBar) {
+                    ((android.widget.ProgressBar) nativeSpinner).setIndeterminate(true);
+                }
+                return nativeSpinner;
+            }
+        } catch (Throwable ignored) { }
+
+        // Resource layouts can be absent in stripped or split APK variants.
+        android.widget.ProgressBar fallback = new android.widget.ProgressBar(activity);
+        fallback.setIndeterminate(true);
+        try {
+            fallback.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(
+                    ThemeUtils.getAppForegroundColor()));
+        } catch (Throwable ignored) { }
+        int size = (int) (36 * activity.getResources().getDisplayMetrics().density + 0.5f);
+        fallback.setLayoutParams(new android.view.ViewGroup.LayoutParams(size, size));
+        return fallback;
     }
 
     private static void removeLoginLoadingOverlay(android.view.View root) {
