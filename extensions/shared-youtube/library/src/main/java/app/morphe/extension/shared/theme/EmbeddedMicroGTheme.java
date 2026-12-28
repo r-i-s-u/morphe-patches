@@ -10,11 +10,14 @@ package app.morphe.extension.shared.theme;
 import android.content.Context;
 import android.content.res.Configuration;
 import android.content.res.Resources;
+import android.webkit.WebView;
 
 /**
  * Gives the embedded MicroG activities the active Morphe theme resource configuration.
  */
 public final class EmbeddedMicroGTheme {
+    private static final Object WEBVIEW_INIT_LOCK = new Object();
+
     private EmbeddedMicroGTheme() {}
 
     public static Context wrapContext(Context base) {
@@ -45,19 +48,29 @@ public final class EmbeddedMicroGTheme {
      * actions twice and fail provider startup. Keep the app identity and other configuration, but
      * restore the device MCC/MNC and remove Morphe's custom-color loader from this child context.
      */
-    public static Context wrapWebViewContext(Context base) {
-        if (base == null) return null;
-        try {
-            Configuration configuration =
-                    new Configuration(base.getResources().getConfiguration());
-            Configuration deviceConfiguration = Resources.getSystem().getConfiguration();
-            configuration.mcc = deviceConfiguration.mcc;
-            configuration.mnc = deviceConfiguration.mnc;
-            Context webViewContext = base.createConfigurationContext(configuration);
-            ThemeColorOverlay.removeFrom(webViewContext);
-            return webViewContext;
-        } catch (Throwable ignored) {
-            return base;
+    public static WebView createWebView(Context base) {
+        if (base == null) throw new IllegalArgumentException("WebView context is null");
+        Context app = base.getApplicationContext();
+        if (app == null) app = base;
+
+        synchronized (WEBVIEW_INIT_LOCK) {
+            boolean dark = ThemeColorPatch.isDarkTheme();
+            // WebView's provider initializes against ActivityThread's Application context, not
+            // merely the context passed to its constructor. Temporarily remove the app's custom
+            // ResourcesLoader while Chromium initializes, then immediately restore the active
+            // Morphe theme before the UI can draw.
+            ThemeColorOverlay.removeFrom(app);
+            try {
+                Configuration configuration = new Configuration(app.getResources().getConfiguration());
+                Configuration deviceConfiguration = Resources.getSystem().getConfiguration();
+                configuration.mcc = deviceConfiguration.mcc;
+                configuration.mnc = deviceConfiguration.mnc;
+                Context webViewContext = app.createConfigurationContext(configuration);
+                ThemeColorOverlay.removeFrom(webViewContext);
+                return new WebView(webViewContext);
+            } finally {
+                ThemeColorOverlay.applyTo(app, dark);
+            }
         }
     }
 }

@@ -51,12 +51,21 @@ public final class MicroGSettingsBridge {
         Context webViewContext = base;
         try {
             // Keep this shared bridge independent of the YouTube theme extension at compile time.
-            // When present, it strips host-only theme resource overlays from WebView's context.
+            // When present, it removes host theme resource loaders during Chromium provider init.
             Class<?> theme = Class.forName(
                     "app.morphe.extension.shared.theme.EmbeddedMicroGTheme");
-            webViewContext = (Context) theme.getMethod("wrapWebViewContext", Context.class)
-                    .invoke(null, base);
-        } catch (Throwable ignored) { }
+            Object created = theme.getMethod("createWebView", Context.class).invoke(null, base);
+            if (created instanceof WebView) return (WebView) created;
+        } catch (ClassNotFoundException | NoSuchMethodException ignored) {
+            // Music or an app without the embedded theme helper can use the clean base context.
+        } catch (java.lang.reflect.InvocationTargetException exception) {
+            Throwable cause = exception.getCause();
+            if (cause instanceof RuntimeException) throw (RuntimeException) cause;
+            if (cause instanceof Error) throw (Error) cause;
+            throw new RuntimeException(cause == null ? exception : cause);
+        } catch (ReflectiveOperationException exception) {
+            throw new RuntimeException(exception);
+        }
         synchronized (WEBVIEW_CREATION_LOCK) {
             return new WebView(webViewContext != null ? webViewContext : base);
         }
