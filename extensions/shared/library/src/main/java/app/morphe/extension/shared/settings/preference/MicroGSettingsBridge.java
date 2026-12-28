@@ -689,13 +689,13 @@ public final class MicroGSettingsBridge {
     private static android.widget.ProgressBar createAppCompatLoginProgressBar(
             android.app.Activity activity) {
         android.widget.ProgressBar spinner = new android.widget.ProgressBar(
-                activity, null, android.R.attr.progressBarStyleSmall);
+                activity, null, android.R.attr.progressBarStyle);
         spinner.setIndeterminate(true);
         try {
             int ytBlue = resolveYouTubeChipBlue(activity);
             spinner.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(ytBlue));
         } catch (Throwable ignored) { }
-        int size = (int) (36 * activity.getResources().getDisplayMetrics().density + 0.5f);
+        int size = (int) (40 * activity.getResources().getDisplayMetrics().density + 0.5f);
         spinner.setLayoutParams(new android.view.ViewGroup.LayoutParams(size, size));
         return spinner;
     }
