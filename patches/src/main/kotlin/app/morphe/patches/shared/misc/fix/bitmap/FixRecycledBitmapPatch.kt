@@ -43,7 +43,8 @@ internal fun fixRecycledBitmapPatch(
             custom = { _, classDef ->
                 !classDef.type.startsWith("Lapp/morphe/extension")
             }
-        ).matchAllMethodIndicesForEach { index ->
+            // The theme patch replaces the calls with a route that already uses the extension class.
+        ).matchAllMethodIndicesForEach(requireMatches = false) { index ->
             val registers = fiveRegisters(index)
 
             replaceInstruction(

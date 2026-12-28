@@ -16,6 +16,7 @@ import app.morphe.patcher.patch.patch
 import app.morphe.patcher.patch.resourceFile
 import app.morphe.patcher.patch.resourceXmlOrNull
 import app.morphe.patches.music.misc.extension.sharedExtensionPatch
+import app.morphe.patches.music.misc.fix.bitmap.fixRecycledBitmapPatch
 import app.morphe.patches.music.misc.playservice.is_9_30_or_greater
 import app.morphe.patches.music.misc.playservice.versionCheckPatch
 import app.morphe.patches.music.misc.settings.PreferenceScreen
@@ -141,6 +142,7 @@ val themePatch = baseThemePatch(
             sharedExtensionPatch,
             settingsPatch,
             versionCheckPatch,
+            fixRecycledBitmapPatch,
             baseThemeResourcePatch(
                 colorNamesDark = musicColorNamesDark,
                 // The red of the app is its brand, such as the logo, and not an accent.
