@@ -692,17 +692,8 @@ public final class MicroGSettingsBridge {
                 activity, null, android.R.attr.progressBarStyleSmall);
         spinner.setIndeterminate(true);
         try {
-            int ytBlueAttribute = activity.getResources().getIdentifier(
-                    "ytColorChipBlueBackground", "attr", activity.getPackageName());
-            android.util.TypedValue ytBlue = new android.util.TypedValue();
-            if (ytBlueAttribute != 0
-                    && activity.getTheme().resolveAttribute(ytBlueAttribute, ytBlue, true)) {
-                spinner.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(
-                        resolvedColor(activity, ytBlue)));
-            } else {
-                spinner.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(
-                        resolveAppCompatProgressColor(activity)));
-            }
+            int ytBlue = resolveYouTubeChipBlue(activity);
+            spinner.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(ytBlue));
         } catch (Throwable ignored) { }
         int size = (int) (36 * activity.getResources().getDisplayMetrics().density + 0.5f);
         spinner.setLayoutParams(new android.view.ViewGroup.LayoutParams(size, size));
@@ -729,6 +720,43 @@ public final class MicroGSettingsBridge {
             return resolvedColor(context, accent);
         }
         return ThemeUtils.getAppForegroundColor();
+    }
+
+    /**
+     * Resolves YouTube's ytColorChipBlueBackground theme attribute. MicroG's settings activity
+     * uses MicroG's own theme and does not define YouTube's attribute, so resolve it through the
+     * matching YouTube light/dark app theme (and finally the direct royal-blue resource).
+     */
+    private static int resolveYouTubeChipBlue(android.app.Activity activity) {
+        android.content.res.Resources resources = activity.getResources();
+        String packageName = activity.getPackageName();
+        int ytBlueAttribute = resources.getIdentifier(
+                "ytColorChipBlueBackground", "attr", packageName);
+        android.util.TypedValue ytBlue = new android.util.TypedValue();
+        if (ytBlueAttribute != 0
+                && activity.getTheme().resolveAttribute(ytBlueAttribute, ytBlue, true)) {
+            return resolvedColor(activity, ytBlue);
+        }
+
+        boolean dark = (resources.getConfiguration().uiMode
+                & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+        int youtubeTheme = resources.getIdentifier(
+                dark ? "Themed.YouTube.Dark.AppCompat" : "Themed.YouTube.Light.AppCompat",
+                "style", packageName);
+        if (ytBlueAttribute != 0 && youtubeTheme != 0) {
+            Context themed = new android.view.ContextThemeWrapper(activity, youtubeTheme);
+            if (themed.getTheme().resolveAttribute(ytBlueAttribute, ytBlue, true)) {
+                return resolvedColor(themed, ytBlue);
+            }
+        }
+
+        int blueColor = resources.getIdentifier(
+                dark ? "yt_royal_blue40" : "yt_royal_blue60", "color", packageName);
+        if (blueColor != 0) {
+            return resources.getColorStateList(blueColor, activity.getTheme()).getDefaultColor();
+        }
+        return resolveAppCompatProgressColor(activity);
     }
 
     private static int resolvedColor(Context context, android.util.TypedValue value) {
