@@ -343,6 +343,9 @@ internal object NodeViewOnLayoutFingerprint : Fingerprint(
 internal const val NODE_TREE_PROCESSOR_CLASS =
     "Lcom/google/android/libraries/multiplatform/elements/runtime/NodeTreeProcessorImpl;"
 
+internal const val ELEMENTS_RUNTIME_CLASS =
+    "Lcom/google/android/libraries/multiplatform/elements/runtime/ElementsRuntimeImpl;"
+
 private const val ELEMENTS_RETAINED_STATE_CLASS =
     "Lcom/google/android/libraries/multiplatform/elements/ElementsRetainedState;"
 
@@ -354,6 +357,26 @@ internal object NodeTreeProcessorSetElementFingerprint : Fingerprint(
     accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
     returnType = "V",
     parameters = listOf("[B", ELEMENTS_RETAINED_STATE_CLASS)
+)
+
+/**
+ * The presenter that is the only caller of [NodeTreeProcessorSetElementFingerprint] in some builds,
+ * such as 21.32, 21.40 and 21.41, which inline the method here and don't have it.
+ * Matches the call that passes the element with the width of the list, and the cast of the processor
+ * that the inlined code of the other branch starts with.
+ */
+internal object NodeTreeProcessorInlinedSetElementFingerprint : Fingerprint(
+    returnType = "V",
+    parameters = listOf("L", "Ljava/lang/Object;"),
+    filters = listOf(
+        string("RenderNextPresenter.ELEMENTS_SERVICES_KEY"),
+        methodCall(
+            opcode = Opcode.INVOKE_INTERFACE,
+            definingClass = NODE_TREE_PROCESSOR_INTERFACE,
+            parameters = listOf("[B", "I", "I", ELEMENTS_RETAINED_STATE_CLASS)
+        ),
+        checkCast(NODE_TREE_PROCESSOR_CLASS, location = MatchAfterWithin(5))
+    )
 )
 
 /**
@@ -395,8 +418,11 @@ internal object NodeTreeProcessorAttachFingerprint : Fingerprint(
     returnType = "V",
     parameters = listOf("L"),
     filters = listOf(
+        // Runtime of the processor, and the native handle of the processor.
+        fieldAccess(opcode = Opcode.IGET_OBJECT, definingClass = "this", type = ELEMENTS_RUNTIME_CLASS),
+        fieldAccess(opcode = Opcode.IGET_WIDE, definingClass = "this", type = "J"),
         methodCall(
-            definingClass = "Lcom/google/android/libraries/multiplatform/elements/runtime/ElementsRuntimeImpl;",
+            definingClass = ELEMENTS_RUNTIME_CLASS,
             name = "jniAttachNodeTreeProcessor"
         )
     )
@@ -685,4 +711,23 @@ internal object ProviderPresenterFactoryFingerprint : Fingerprint(
                     ?.getReference<FieldReference>()?.type ==
                 CreatePresenterFingerprint.instructionMatches[2].instruction.getReference<TypeReference>()!!.type
     }
+)
+
+/**
+ * Calls the item touch listeners of a list in a loop. Matches two methods: the one that finds
+ * the listener that intercepts a touch, and the one that cancels the touch of the other listeners.
+ */
+internal object RecyclerViewItemTouchListenersFingerprint : Fingerprint(
+    definingClass = "Landroid/support/v7/widget/RecyclerView;",
+    returnType = "Z",
+    parameters = listOf("Landroid/view/MotionEvent;"),
+    filters = listOf(
+        methodCall(smali = "Ljava/util/ArrayList;->size()I"),
+        opcode(Opcode.MOVE_RESULT, location = MatchAfterImmediately()),
+        opcode(Opcode.IF_GE, location = MatchAfterWithin(4)),
+        methodCall(
+            smali = "Ljava/util/ArrayList;->get(I)Ljava/lang/Object;",
+            location = MatchAfterImmediately()
+        )
+    )
 )

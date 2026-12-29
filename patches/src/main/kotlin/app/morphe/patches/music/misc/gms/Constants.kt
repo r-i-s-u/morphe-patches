@@ -1,5 +1,7 @@
 package app.morphe.patches.music.misc.gms
 
+internal const val GMS_CORE_VENDOR_GROUP_ID = "app.music"
+
 object Constants {
     internal const val MUSIC_MAIN_ACTIVITY_NAME = "com.google.android.apps.youtube.music.activities.MusicActivity"
 

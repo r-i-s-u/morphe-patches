@@ -22,6 +22,8 @@ import android.graphics.RectF;
 import android.graphics.RenderEffect;
 import android.graphics.RenderNode;
 import android.graphics.Shader;
+import android.graphics.drawable.BitmapDrawable;
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.DrawableWrapper;
 import android.graphics.drawable.GradientDrawable;
@@ -29,6 +31,7 @@ import android.graphics.drawable.LayerDrawable;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.Process;
 import android.os.SystemClock;
 import android.view.PixelCopy;
 import android.view.SurfaceView;
@@ -36,6 +39,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewParent;
 import android.view.ViewTreeObserver;
+import android.widget.ImageView;
 
 import androidx.annotation.ChecksSdkIntAtLeast;
 import androidx.annotation.NonNull;
@@ -54,11 +58,13 @@ import app.morphe.extension.shared.Logger;
 import app.morphe.extension.shared.Utils;
 import app.morphe.extension.shared.patches.LithoHostsPatch;
 import app.morphe.extension.shared.patches.glassmenus.BlurRegion;
+import app.morphe.extension.shared.settings.BooleanSetting;
 import app.morphe.extension.shared.settings.preference.ColorListPreference;
 import app.morphe.extension.shared.ui.WindowListeners;
 import app.morphe.extension.shared.ui.glass.GlassBackdrop;
 import app.morphe.extension.youtube.patches.liquidglass.LiquidGlassBadges;
 import app.morphe.extension.youtube.patches.liquidglass.LiquidGlassEngine;
+import app.morphe.extension.youtube.patches.liquidglass.LiquidGlassHeatmap;
 import app.morphe.extension.youtube.patches.liquidglass.LiquidGlassSettings;
 import app.morphe.extension.youtube.patches.utils.BackgroundHandler;
 import app.morphe.extension.youtube.settings.Settings;
@@ -68,7 +74,8 @@ import app.morphe.extension.youtube.shared.VideoSurfaces;
 
 /**
  * Draws the dark backgrounds of the player control buttons, of the video time, of the quick actions of the
- * fullscreen player, of the SponsorBlock skip buttons and of the swipe controls overlay as frosted glass.
+ * fullscreen player, of the SponsorBlock skip buttons and of the swipe controls overlay, and the heatmap shown
+ * while seeking, as frosted glass.
  * <p>
  * The video is a surface below the window, so it is blurred within each background by the window blur
  * ({@link BlurRegion}). As the other glass of the app, the glass does not depend on the window blur: while the system
@@ -80,20 +87,54 @@ import app.morphe.extension.youtube.shared.VideoSurfaces;
  * ({@link #WINDOW_BLUR_LOST_AFTER_FADE}). If the video cannot be copied either, such as a video with DRM, only the background of the app is
  * drawn.
  * <p>
- * If the liquid glass of the buttons is on, it replaces the blur, whether the blur is on or off. It bends the copy of
- * the video, and is also drawn for the buttons of the miniplayer.
+ * If the liquid glass of the buttons is on, it replaces the blur. It bends the copy of the video, and is also drawn
+ * for the buttons of the miniplayer.
  */
 @SuppressWarnings("unused")
 public final class GlassPlayerControlsPatch {
 
     @ChecksSdkIntAtLeast(api = Build.VERSION_CODES.S)
-    public static final boolean ENABLED = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-            && (isPatchIncluded() && Settings.GLASS_PLAYER_CONTROL_BUTTONS.get()
-            || LiquidGlassSettings.isPatchIncluded())
+    private static final boolean ENABLED = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+            && isPatchIncluded() && Settings.GLASS_PLAYER_CONTROL_BUTTONS.get()
             && !Settings.HIDE_PLAYER_CONTROL_BUTTONS_BACKGROUND.get();
 
-    /** If the backgrounds are blurred while they are not drawn as liquid glass. */
-    private static final boolean BLUR = isPatchIncluded() && Settings.GLASS_PLAYER_CONTROL_BUTTONS.get();
+    /**
+     * Where the glass is drawn. Each place has a setting for the glass and one for the liquid glass.
+     */
+    public enum Surface {
+        /** The control buttons, the video time and the other pills of the player. */
+        PLAYER_BUTTONS(Settings.GLASS_PLAYER_CONTROLS_PLAYER_BUTTONS, Settings.LIQUID_GLASS_PLAYER_BUTTONS),
+        MINIPLAYER_BUTTONS(Settings.GLASS_PLAYER_CONTROLS_MINIPLAYER_BUTTONS, Settings.LIQUID_GLASS_MINIPLAYER_BUTTONS),
+        QUICK_ACTIONS(Settings.GLASS_PLAYER_CONTROLS_QUICK_ACTIONS, Settings.LIQUID_GLASS_QUICK_ACTIONS),
+        SKIP_BUTTONS(Settings.GLASS_PLAYER_CONTROLS_SKIP_BUTTONS, Settings.LIQUID_GLASS_SKIP_BUTTONS),
+        SWIPE_OVERLAY(Settings.GLASS_PLAYER_CONTROLS_SWIPE_OVERLAY, Settings.LIQUID_GLASS_SWIPE_OVERLAY),
+        HEATMAP(Settings.GLASS_PLAYER_CONTROLS_HEATMAP, Settings.LIQUID_GLASS_HEATMAP);
+
+        private static final Surface[] SURFACES = values();
+
+        private final BooleanSetting glass;
+        private final BooleanSetting liquidGlass;
+
+        Surface(BooleanSetting glass, BooleanSetting liquidGlass) {
+            this.glass = glass;
+            this.liquidGlass = liquidGlass;
+        }
+
+        /**
+         * @return If the glass is drawn here, blurred or as liquid glass.
+         */
+        @ChecksSdkIntAtLeast(api = Build.VERSION_CODES.S)
+        public boolean isGlass() {
+            return ENABLED && glass.get();
+        }
+
+        /**
+         * @return If the glass drawn here is liquid glass.
+         */
+        private boolean isLiquidGlass() {
+            return LiquidGlassSettings.isActive(liquidGlass);
+        }
+    }
 
     /** The tint of the glass that is the custom color. */
     public static final String TINT_CUSTOM = ColorListPreference.CUSTOM_COLOR;
@@ -123,27 +164,37 @@ public final class GlassPlayerControlsPatch {
      * @return The background drawn as glass, or the background itself if the glass is off, or if it already
      *         is glass.
      */
-    public static Drawable toGlass(Drawable background) {
-        if (!ENABLED || background instanceof GlassBackground) {
+    public static Drawable toGlass(Drawable background, Surface surface) {
+        if (!surface.isGlass() || background instanceof GlassBackground) {
             return background;
         }
-        return new GlassBackground(background, BLUR, false);
+        return new GlassBackground(background, surface, true, false);
     }
 
     /**
      * Draws the background of a button of the miniplayer as liquid glass, also if the app sets it later.
-     * The background is drawn as before while the liquid glass of the buttons is off.
+     * The background is drawn as before while the liquid glass of the buttons is off, or if their glass
+     * is turned off.
      *
      * @param replaced If the liquid glass is drawn without the background, except while the button is pressed.
      */
     public static void setLiquidGlass(View button, boolean replaced) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || !LiquidGlassSettings.isPatchIncluded()) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || !LiquidGlassSettings.isPatchIncluded()
+                || !isPatchIncluded() || !Settings.GLASS_PLAYER_CONTROL_BUTTONS.get()
+                || !Surface.MINIPLAYER_BUTTONS.glass.get()) {
             return;
         }
         ViewTreeObserver.OnPreDrawListener listener = () -> {
             Drawable background = button.getBackground();
-            if (background != null && !(background instanceof GlassBackground)) {
-                button.setBackground(new GlassBackground(background, false, replaced));
+            if (background != null && !(background instanceof GlassBackground)
+                    && Surface.MINIPLAYER_BUTTONS.isLiquidGlass()) {
+                // The padding of the background replaces the one of the button, which sets the size of its icon.
+                final int left = button.getPaddingLeft();
+                final int top = button.getPaddingTop();
+                final int right = button.getPaddingRight();
+                final int bottom = button.getPaddingBottom();
+                button.setBackground(new GlassBackground(background, Surface.MINIPLAYER_BUTTONS, false, replaced));
+                button.setPadding(left, top, right, bottom);
             }
             return true;
         };
@@ -152,8 +203,18 @@ public final class GlassPlayerControlsPatch {
                 observer -> observer.removeOnPreDrawListener(listener));
     }
 
+    /**
+     * @return If the copy of the video, which every glass over the player shares, can be drawn as liquid glass.
+     */
     private static boolean isLiquidGlassDrawnWithCopy() {
-        return LiquidGlassEngine.SUPPORTED && LiquidGlassSettings.isPlayerButtonsActive();
+        if (LiquidGlassEngine.SUPPORTED) {
+            for (Surface surface : Surface.SURFACES) {
+                if (surface.isLiquidGlass()) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /**
@@ -164,6 +225,32 @@ public final class GlassPlayerControlsPatch {
     }
 
     /**
+     * @return The shape a background of the app is drawn in, such as the circle inside its ripple.
+     */
+    @Nullable
+    public static GradientDrawable findShape(@Nullable Drawable drawable) {
+        if (drawable instanceof GradientDrawable gradient) {
+            return gradient;
+        }
+        if (drawable instanceof LayerDrawable layers) {
+            for (int i = 0, count = layers.getNumberOfLayers(); i < count; i++) {
+                // The mask of a ripple is not drawn.
+                if (layers.getId(i) == android.R.id.mask) {
+                    continue;
+                }
+                GradientDrawable gradient = findShape(layers.getDrawable(i));
+                if (gradient != null) {
+                    return gradient;
+                }
+            }
+        } else if (drawable instanceof DrawableWrapper wrapper) {
+            // The bottom buttons have the circle in an inset.
+            return findShape(wrapper.getDrawable());
+        }
+        return null;
+    }
+
+    /**
      * Injection point.
      *
      * @param container The container of the quick actions of the fullscreen player, such as the like and the
@@ -171,12 +258,125 @@ public final class GlassPlayerControlsPatch {
      */
     public static void onQuickActionsContainer(ViewGroup container) {
         try {
-            if (!ENABLED || container.getBackground() instanceof QuickActionsGlass) {
+            if (!Surface.QUICK_ACTIONS.isGlass() || container.getBackground() instanceof QuickActionsGlass) {
                 return;
             }
             container.setBackground(new QuickActionsGlass(container.getBackground()));
         } catch (Exception ex) {
             Logger.printException(() -> "onQuickActionsContainer failure", ex);
+        }
+    }
+
+    /**
+     * The views that show the thumbnail over the video, one for each player.
+     */
+    private static final Set<ImageView> videoCovers = Collections.newSetFromMap(new WeakHashMap<>());
+
+    /**
+     * Injection point.
+     *
+     * @param cover The view the player shows the thumbnail with, over the video while the video has no frame,
+     *              such as after the app returns from the background with the video paused.
+     */
+    public static void onVideoCoverCreated(ImageView cover) {
+        if (Settings.GLASS_PLAYER_CONTROL_BUTTONS.get()) {
+            videoCovers.add(cover);
+        }
+    }
+
+    /**
+     * @return What is shown behind the host: the thumbnail that covers the video, or the video itself.
+     */
+    @RequiresApi(Build.VERSION_CODES.S)
+    private static View findCoverOrVideo(View host, View video) {
+        for (ImageView cover : videoCovers) {
+            if (!cover.isShown() || cover.getWidth() == 0 || cover.getHeight() == 0
+                    || getShownAlpha(255, cover, null) == 0
+                    // Without the thumbnail, the video can be seen through the view.
+                    || (cover.getDrawable() == null
+                    && !(cover.getBackground() instanceof ColorDrawable color && color.getAlpha() == 255))) {
+                continue;
+            }
+            // The closest layout that holds the host and the video is of the player, as another player has its own cover.
+            ViewParent player = host.getParent();
+            while (player != null && !isInside(video, player)) {
+                player = player.getParent();
+            }
+            if (player != null && isInside(cover, player)) {
+                return cover;
+            }
+        }
+        return video;
+    }
+
+    private static boolean isInside(View view, ViewParent layout) {
+        for (ViewParent parent = view.getParent(); parent != null; parent = parent.getParent()) {
+            if (parent == layout) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * The glass of the heatmap that is being drawn, or null. Used only on the main thread.
+     */
+    @Nullable
+    private static HeatmapGlass drawnHeatmap;
+
+    /**
+     * Injection point.
+     * <p>
+     * Called before the heatmap draws its shapes.
+     */
+    public static void onDrawHeatmap(View heatmap) {
+        if (!Surface.HEATMAP.isGlass()) {
+            return;
+        }
+        try {
+            drawnHeatmap = heatmap.getBackground() instanceof HeatmapGlass glass ? glass : null;
+            if (drawnHeatmap != null) {
+                drawnHeatmap.startDrawing();
+            } else {
+                // The background cannot be changed while the view is drawn.
+                heatmap.post(() -> {
+                    if (!(heatmap.getBackground() instanceof HeatmapGlass)) {
+                        heatmap.setBackground(new HeatmapGlass(heatmap.getBackground()));
+                    }
+                });
+            }
+        } catch (Exception ex) {
+            Logger.printException(() -> "onDrawHeatmap failure", ex);
+        }
+    }
+
+    /**
+     * Injection point.
+     * <p>
+     * Called in place of {@link Canvas#drawPath} for each shape of the heatmap.
+     */
+    public static void drawHeatmapShape(Canvas canvas, Path path, Paint paint) {
+        if (Surface.HEATMAP.isGlass() && drawnHeatmap != null) {
+            try {
+                if (drawnHeatmap.drawShape(canvas, path, paint)) {
+                    return;
+                }
+            } catch (Exception ex) {
+                Logger.printException(() -> "drawHeatmapShape failure", ex);
+            }
+        }
+        canvas.drawPath(path, paint);
+    }
+
+    /**
+     * Injection point.
+     * <p>
+     * Called in place of {@link Canvas#drawRect} for the room between the heatmap and the seekbar, which the glass
+     * of the heatmap covers as well.
+     */
+    public static void drawHeatmapBase(Canvas canvas, float left, float top, float right, float bottom, Paint paint) {
+        if (!Surface.HEATMAP.isGlass() || drawnHeatmap == null || !drawnHeatmap.isDrawn()) {
+            canvas.drawRect(left, top, right, bottom, paint);
         }
     }
 
@@ -188,7 +388,7 @@ public final class GlassPlayerControlsPatch {
      */
     @RequiresApi(Build.VERSION_CODES.S)
     private static int getTint(@Nullable WatchedGlass drawn, @Nullable View surface) {
-        if (!BLUR) {
+        if (!ENABLED) {
             // The tint cannot be changed in the settings.
             return Color.TRANSPARENT;
         }
@@ -274,6 +474,16 @@ public final class GlassPlayerControlsPatch {
             current = blended == current ? target : blended;
         }
 
+        /**
+         * Goes toward the colors of the thumbnail that covers the video.
+         */
+        static void setCover(Bitmap cover) {
+            target = colorOf(Bitmap.createScaledBitmap(cover, SAMPLE_WIDTH, SAMPLE_HEIGHT, true));
+            if (current == Color.TRANSPARENT) {
+                current = target;
+            }
+        }
+
         private static void sample() {
             SurfaceView video = videoRef.get();
             // Stops once the glass is not drawn, as when the controls are hidden.
@@ -293,7 +503,7 @@ public final class GlassPlayerControlsPatch {
             VideoCopy.worker.get().post(() -> {
                 try {
                     if (video.getHolder().getSurface().isValid()) {
-                        PixelCopy.request(video, target, VideoTint::onSampled, handler);
+                        VideoSurfaces.requestCopy(video.getHolder().getSurface(), target, VideoTint::onSampled, handler);
                         return;
                     }
                 } catch (IllegalArgumentException ex) {
@@ -357,7 +567,24 @@ public final class GlassPlayerControlsPatch {
      * ambient light copies the video.
      */
     @RequiresApi(Build.VERSION_CODES.S)
-    private static final class VideoCopy {
+    static final class VideoCopy {
+        /**
+         * What is drawn with the copy.
+         */
+        interface User {
+            /**
+             * Called when the video was copied again.
+             */
+            void onVideoCopied();
+        }
+
+        /** The copy of the video of the player, for the player controls. */
+        static final VideoCopy PLAYER = new VideoCopy(false);
+        /** The copy of the video that plays in the feed, for the badges over it. */
+        static final VideoCopy FEED = new VideoCopy(true);
+        /** The copy of the video behind a snackbar, which can be shown over any player and over the feed. */
+        static final VideoCopy SNACKBAR = new VideoCopy(true);
+
         private static final long COPY_INTERVAL_MS = 66;
         /** After failed copies, such as of a video with DRM, the video is copied less often. */
         private static final long FAILED_COPY_INTERVAL_MS = 1_000;
@@ -367,29 +594,64 @@ public final class GlassPlayerControlsPatch {
         /** Liquid glass is not blurred, so its copy is sharper and follows the video more closely. */
         private static final int LIQUID_GLASS_COPY_WIDTH = 720;
         private static final long LIQUID_GLASS_COPY_INTERVAL_MS = 33;
+        /** Most of the video in the feed is not behind the badges. */
+        private static final int FEED_COPY_WIDTH = 480;
+        /** After this time without glass over the video of the feed, the same view can show another video. */
+        private static final long FEED_COPY_OUTDATED_MS = 500;
 
         private static final Handler handler = new Handler(Looper.getMainLooper());
-        private static final Runnable copyAgain = VideoCopy::copy;
+        /** The copy is waited for, so the thread has the priority of drawing. */
+        private static final BackgroundHandler worker = new BackgroundHandler("GlassPlayerControls",
+                Process.THREAD_PRIORITY_DISPLAY);
+        private static final Matrix paintMatrix = new Matrix();
+        private static final Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG);
+
+        private final boolean feed;
+        private final Runnable copyAgain = this::copy;
         /** The glass drawn since the last new copy, drawn again with the next one. */
-        private static final Set<WatchedGlass> drawnGlass = Collections.newSetFromMap(new WeakHashMap<>());
-        private static WeakReference<View> videoRef = new WeakReference<>(null);
-        private static final BackgroundHandler worker = new BackgroundHandler("GlassPlayerControls");
+        private final Set<User> drawnGlass = Collections.newSetFromMap(new WeakHashMap<>());
+        private WeakReference<View> videoRef = new WeakReference<>(null);
         /** The copy the glass is drawn with. */
         @Nullable
-        private static Bitmap shown;
+        private Bitmap shown;
         /** The copy the video is copied to next, which the glass does not draw. */
         @Nullable
-        private static Bitmap next;
-        private static boolean copying;
-        private static int failedCopies;
-        private static long lastCopy;
-        private static long lastShown;
+        private Bitmap next;
+        /** What was copied from the thumbnail that covers the video, or null if the shown copy is of the video. */
+        @Nullable
+        private Cover shownCover;
+        /** The thumbnail as last read from the graphics memory, which is slow, or null if it was not needed. */
+        @Nullable
+        private ReadableCover readableCover;
+        private boolean copying;
+        private int failedCopies;
+        private long copyStarted;
+        /** When the video can be copied again. */
+        private long nextCopyTime;
+        private long lastShown;
+
+        /**
+         * What the view of a thumbnail showed when it was copied. It is the same at any size of the view, such as
+         * while the player is minimized, as long as the same part of the thumbnail is seen.
+         *
+         * @param area   Where the thumbnail is on the copy.
+         * @param height The height of the copy.
+         */
+        private record Cover(@Nullable Drawable drawable, Rect area, int height) {
+        }
+
+        private record ReadableCover(Bitmap hardware, @Nullable Bitmap readable) {
+        }
+
+        private VideoCopy(boolean feed) {
+            this.feed = feed;
+        }
 
         /**
          * @return The last copy of the video, or null until the video is copied.
          */
         @Nullable
-        static Bitmap get(WatchedGlass glass, View video) {
+        Bitmap get(User glass, View video) {
             keepCopying(glass, video);
             return shown;
         }
@@ -397,29 +659,108 @@ public final class GlassPlayerControlsPatch {
         /**
          * Copies the video again at times, while the glass is shown with the copy.
          */
-        static void keepCopying(WatchedGlass glass, View video) {
+        void keepCopying(User glass, View video) {
             drawnGlass.add(glass);
-            if (videoRef.get() != video) {
+            final long now = SystemClock.uptimeMillis();
+            if (videoRef.get() != video || (feed && now - lastShown > FEED_COPY_OUTDATED_MS)) {
                 videoRef = new WeakReference<>(video);
-                // Not a copy of another video.
-                shown = null;
+                if (shownCover == null) {
+                    // Not a copy of another video.
+                    shown = null;
+                }
+                // Otherwise the thumbnail is shown until the video it covered is copied.
+                failedCopies = 0;
+                nextCopyTime = 0;
             }
-            lastShown = SystemClock.uptimeMillis();
-            if (!copying && lastShown - lastCopy >= interval()) {
+            lastShown = now;
+            if (video instanceof ImageView cover) {
+                copyCover(cover);
+                return;
+            }
+            if (!copying && lastShown >= nextCopyTime) {
                 handler.removeCallbacks(copyAgain);
                 copy();
             }
         }
 
-        private static long interval() {
+        private long interval() {
             return failedCopies >= FAILED_COPIES_BEFORE_BACKOFF ? FAILED_COPY_INTERVAL_MS
-                    : isLiquidGlassDrawnWithCopy() ? LIQUID_GLASS_COPY_INTERVAL_MS : COPY_INTERVAL_MS;
+                    : !feed && isLiquidGlassDrawnWithCopy() ? LIQUID_GLASS_COPY_INTERVAL_MS : COPY_INTERVAL_MS;
         }
 
-        private static void copy() {
+        private int copyWidth(int width) {
+            return feed ? Math.min(FEED_COPY_WIDTH, width)
+                    : isLiquidGlassDrawnWithCopy() ? Math.min(LIQUID_GLASS_COPY_WIDTH, width) : COPY_WIDTH;
+        }
+
+        /**
+         * Copies the thumbnail that covers the video, if it is not the copy already shown.
+         */
+        private void copyCover(ImageView view) {
+            final int width = view.getWidth();
+            final int height = view.getHeight();
+            if (width <= 0 || height <= 0) {
+                return;
+            }
+            Drawable drawable = view.getDrawable();
+            // Not smaller with the view, or the thumbnail is copied again in each frame while the player is minimized.
+            final int copyWidth = copyWidth(Integer.MAX_VALUE);
+            final int copyHeight = Math.max(1, Math.round(copyWidth * (float) height / width));
+            RectF area = new RectF();
+            if (drawable != null) {
+                area.set(drawable.getBounds());
+                view.getImageMatrix().mapRect(area);
+                area.offset(view.getPaddingLeft(), view.getPaddingTop());
+                final float scaleX = copyWidth / (float) width;
+                final float scaleY = copyHeight / (float) height;
+                area.set(area.left * scaleX, area.top * scaleY, area.right * scaleX, area.bottom * scaleY);
+            }
+            Rect copyArea = new Rect();
+            area.round(copyArea);
+            Cover cover = new Cover(drawable, copyArea, copyHeight);
+            if (cover.equals(shownCover)) {
+                return;
+            }
+            // Not the bitmap the video can still be copied to.
+            Bitmap copy = Bitmap.createBitmap(copyWidth, copyHeight, Bitmap.Config.ARGB_8888);
+            Canvas canvas = new Canvas(copy);
+            // The app shows the thumbnail on black.
+            canvas.drawColor(Color.BLACK);
+            if (drawable instanceof BitmapDrawable image && image.getBitmap() != null
+                    && image.getBitmap().getConfig() == Bitmap.Config.HARDWARE) {
+                // Cannot be drawn on a bitmap.
+                Bitmap hardware = image.getBitmap();
+                if (readableCover == null || readableCover.hardware != hardware) {
+                    readableCover = new ReadableCover(hardware, hardware.copy(Bitmap.Config.ARGB_8888, false));
+                }
+                if (readableCover.readable != null) {
+                    canvas.drawBitmap(readableCover.readable, null, copyArea, new Paint(Paint.FILTER_BITMAP_FLAG));
+                }
+            } else if (drawable != null && !drawable.getBounds().isEmpty()) {
+                Rect bounds = drawable.getBounds();
+                canvas.translate(copyArea.left, copyArea.top);
+                canvas.scale(copyArea.width() / (float) bounds.width(), copyArea.height() / (float) bounds.height());
+                canvas.translate(-bounds.left, -bounds.top);
+                drawable.draw(canvas);
+            }
+            shown = copy;
+            shownCover = cover;
+            VideoTint.setCover(copy);
+            Logger.printDebug(() -> "Player controls glass shows the thumbnail over the video");
+            updateDrawnGlass();
+        }
+
+        private void updateDrawnGlass() {
+            for (User glass : drawnGlass) {
+                glass.onVideoCopied();
+            }
+            drawnGlass.clear();
+        }
+
+        private void copy() {
             View video = videoRef.get();
             // Stops once the glass is not shown with the copy, such as when the controls are hidden.
-            if (copying || video == null || !video.isAttachedToWindow()
+            if (copying || video == null || video instanceof ImageView || !video.isAttachedToWindow()
                     || SystemClock.uptimeMillis() - lastShown > 2 * interval()) {
                 return;
             }
@@ -428,7 +769,7 @@ public final class GlassPlayerControlsPatch {
             if (width <= 0 || height <= 0) {
                 return;
             }
-            final int copyWidth = isLiquidGlassDrawnWithCopy() ? Math.min(LIQUID_GLASS_COPY_WIDTH, width) : COPY_WIDTH;
+            final int copyWidth = copyWidth(width);
             final int copyHeight = Math.max(1, Math.round(copyWidth * (float) height / width));
             Bitmap bitmap = next;
             if (bitmap == null || bitmap.getWidth() != copyWidth || bitmap.getHeight() != copyHeight) {
@@ -436,30 +777,78 @@ public final class GlassPlayerControlsPatch {
                 next = bitmap;
             }
             copying = true;
+            copyStarted = SystemClock.uptimeMillis();
             Bitmap target = bitmap;
             // Not called while the glass is drawn.
-            VideoSurfaces.copy(video, target, worker.get(), copied -> onCopied(copied, target));
+            VideoSurfaces.copy(video, target, shownCover == null ? shown : null, worker.get(),
+                    (copied, same) -> onCopied(video, copied, same, target));
         }
 
-        private static void onCopied(boolean copied, Bitmap bitmap) {
+        /**
+         * @param same If the copy is the same as the copy of the video shown when it was started.
+         */
+        private void onCopied(View video, boolean copied, boolean same, Bitmap bitmap) {
             copying = false;
-            lastCopy = SystemClock.uptimeMillis();
+            final long now = SystemClock.uptimeMillis();
+            final long copyTime = now - copyStarted;
+            if (video != videoRef.get()) {
+                // The thumbnail or another video is shown since the copy was started.
+                nextCopyTime = now;
+                return;
+            }
             if (copied) {
                 failedCopies = 0;
                 // The glass over a still video is not drawn again.
-                if (shown == null || !bitmap.sameAs(shown)) {
-                    next = shown;
+                if (shown == null || shownCover != null || !same) {
+                    next = shownCover == null ? shown : null;
                     shown = bitmap;
-                    for (WatchedGlass glass : drawnGlass) {
-                        glass.invalidateSelf();
-                    }
-                    drawnGlass.clear();
+                    shownCover = null;
+                    readableCover = null;
+                    updateDrawnGlass();
                 }
             } else {
                 failedCopies++;
+                if (shownCover != null) {
+                    // The thumbnail is no longer shown.
+                    shown = null;
+                    shownCover = null;
+                    readableCover = null;
+                    updateDrawnGlass();
+                }
             }
             handler.removeCallbacks(copyAgain);
-            handler.postDelayed(copyAgain, interval());
+            // The time the copy took is part of the interval, or the glass falls behind the video. A slow device
+            // still gets a pause between the copies, as it is busy with the video.
+            long delay = Math.max(interval() - copyTime, copyTime / 2);
+            nextCopyTime = now + delay;
+            handler.postDelayed(copyAgain, delay);
+        }
+
+        /**
+         * Fills the canvas with the copy of the video. Beside the video it goes on with the colors of the edge of
+         * the video, as the ambient light does, or a glass over the edge of the video is black there.
+         *
+         * @param videoRect Where the video is, relative to the canvas.
+         */
+        static void paint(Canvas canvas, Bitmap copy, RectF videoRect) {
+            paintMatrix.setScale(videoRect.width() / copy.getWidth(), videoRect.height() / copy.getHeight());
+            paintMatrix.postTranslate(videoRect.left, videoRect.top);
+            BitmapShader shader = new BitmapShader(copy, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
+            shader.setLocalMatrix(paintMatrix);
+            paint.setShader(shader);
+            canvas.drawPaint(paint);
+        }
+
+        /**
+         * Sets the rect to where the video is, relative to the host.
+         */
+        static void getVideoRect(View host, View video, Matrix matrix, RectF rect) {
+            // Zooming the video scales a parent of the surface, and the surface keeps its size.
+            matrix.reset();
+            video.transformMatrixToGlobal(matrix);
+            host.transformMatrixToLocal(matrix);
+            rect.set(0, 0, video.getWidth(), video.getHeight());
+            matrix.mapRect(rect);
         }
     }
 
@@ -595,16 +984,16 @@ public final class GlassPlayerControlsPatch {
      * copy of the video.
      */
     @RequiresApi(Build.VERSION_CODES.S)
-    private abstract static class WatchedGlass extends DrawableWrapper {
+    private abstract static class WatchedGlass extends DrawableWrapper implements VideoCopy.User {
         private final ViewTreeObserver.OnPreDrawListener watcher = () -> {
             onPreDraw();
             return true;
         };
-        private final Paint copyPaint = new Paint(Paint.FILTER_BITMAP_FLAG);
-        private final Matrix copyMatrix = new Matrix();
         @Nullable
         private ViewTreeObserver watchedObserver;
         private WeakReference<View> surfaceRef = new WeakReference<>(null);
+        /** The video or the thumbnail over it, when the glass was last drawn. */
+        private WeakReference<View> drawnVideoRef = new WeakReference<>(null);
         /** Where the video is, relative to the host. Updated while the glass is drawn with the copy of the video. */
         final RectF videoRect = new RectF();
         private final RectF newVideoRect = new RectF();
@@ -628,6 +1017,11 @@ public final class GlassPlayerControlsPatch {
          */
         abstract boolean hasChanged(View host);
 
+        @Override
+        public final void onVideoCopied() {
+            invalidateSelf();
+        }
+
         final void watch(View host) {
             ViewTreeObserver observer = watchedObserver;
             if (observer != null && observer.isAlive()) {
@@ -650,22 +1044,28 @@ public final class GlassPlayerControlsPatch {
                     return;
                 }
                 VideoTint.step();
-                View video = surfaceRef.get();
-                final int tint = getTint(null, video);
+                View surface = surfaceRef.get();
+                View video = surface == null ? null : findCoverOrVideo(host, surface);
+                final boolean videoChanged = video != null && video != drawnVideoRef.get();
+                if (videoChanged) {
+                    // Once, even if the glass is then not drawn.
+                    drawnVideoRef = new WeakReference<>(video);
+                }
+                final int tint = getTint(null, surface);
                 final boolean tintChanged = tint != drawnTint;
                 // Once, even if the glass is then not drawn.
                 drawnTint = tint;
                 final boolean windowBlurChanged = BlurRegion.isWindowBlurEnabled(host) != drawnWindowBlurEnabled;
                 boolean videoMoved = false;
-                if (drawnWithCopy && video != null && getShownAlpha(255, host, null) > 0) {
+                if (drawnWithCopy && video != null && host.isShown() && getShownAlpha(255, host, null) > 0) {
                     // The video changes while the controls are shown, but they are not drawn again.
-                    VideoCopy.keepCopying(this, video);
+                    VideoCopy.PLAYER.keepCopying(this, video);
                     videoMoved = updateVideoRect(host, video);
                 } else if (drawnBesideVideo && video != null) {
                     // The video can move below the glass, such as when it is zoomed.
                     videoMoved = updateVideoRect(host, video);
                 }
-                if (hasChanged(host) || tintChanged || windowBlurChanged || videoMoved) {
+                if (hasChanged(host) || tintChanged || windowBlurChanged || videoMoved || videoChanged) {
                     invalidateSelf();
                 }
             } catch (Exception ex) {
@@ -674,7 +1074,7 @@ public final class GlassPlayerControlsPatch {
         }
 
         /**
-         * @return The view the video below the glass is drawn on, or null if not found.
+         * @return The view the video below the glass is drawn on, or the thumbnail shown over it, or null if not found.
          */
         @Nullable
         final View findVideo(View host) {
@@ -685,8 +1085,13 @@ public final class GlassPlayerControlsPatch {
             }
             if (surface == null) {
                 logGlassMode("no video found");
+                return null;
             }
-            return surface;
+            View video = findCoverOrVideo(host, surface);
+            if (video != drawnVideoRef.get()) {
+                drawnVideoRef = new WeakReference<>(video);
+            }
+            return video;
         }
 
         /**
@@ -722,6 +1127,7 @@ public final class GlassPlayerControlsPatch {
             drawnWithCopy = !windowBlur;
             logGlassMode(windowBlur ? "window blur"
                     : !drawnWindowBlurEnabled ? "blurred copy of the video, the window blur is off"
+                    : video instanceof ImageView ? "blurred copy of the thumbnail over the video"
                     : video instanceof SurfaceView ? "blurred copy of the video, the window blur is not available"
                     : "blurred copy of the video, the video is drawn by the window");
         }
@@ -732,7 +1138,7 @@ public final class GlassPlayerControlsPatch {
         @Nullable
         final Bitmap videoCopy(View video) {
             drawnWithCopy = true;
-            return VideoCopy.get(this, video);
+            return VideoCopy.PLAYER.get(this, video);
         }
 
         /**
@@ -753,16 +1159,8 @@ public final class GlassPlayerControlsPatch {
             }
             Bitmap copy = videoCopy(video);
             if (copy == null || !LiquidGlassBadges.drawButton(key, canvas, shape, radii, tint(), alpha,
-                    host.getResources().getDisplayMetrics().density, backdrop -> {
-                        // Beside the video the glass goes on with the colors of the edge of the video, as the ambient
-                        // light does, or a button over the edge of the video is black there.
-                        copyMatrix.setScale(videoRect.width() / copy.getWidth(), videoRect.height() / copy.getHeight());
-                        copyMatrix.postTranslate(videoRect.left, videoRect.top);
-                        BitmapShader shader = new BitmapShader(copy, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
-                        shader.setLocalMatrix(copyMatrix);
-                        copyPaint.setShader(shader);
-                        backdrop.drawPaint(copyPaint);
-                    })) {
+                    host.getResources().getDisplayMetrics().density,
+                    backdrop -> VideoCopy.paint(backdrop, copy, videoRect))) {
                 return false;
             }
             drawnWindowBlurEnabled = BlurRegion.isWindowBlurEnabled(host);
@@ -774,12 +1172,7 @@ public final class GlassPlayerControlsPatch {
          * @return If the video is elsewhere below the host than before, such as after it was zoomed.
          */
         final boolean updateVideoRect(View host, View video) {
-            // Zooming the video scales a parent of the surface, and the surface keeps its size.
-            videoMatrix.reset();
-            video.transformMatrixToGlobal(videoMatrix);
-            host.transformMatrixToLocal(videoMatrix);
-            newVideoRect.set(0, 0, video.getWidth(), video.getHeight());
-            videoMatrix.mapRect(newVideoRect);
+            VideoCopy.getVideoRect(host, video, videoMatrix, newVideoRect);
             if (newVideoRect.equals(videoRect)) {
                 return false;
             }
@@ -807,6 +1200,8 @@ public final class GlassPlayerControlsPatch {
         private final RectF shape = new RectF();
         /** The corner radii of the shape, as of {@link Path#addRoundRect(RectF, float[], Path.Direction)}. */
         private final float[] radii = new float[8];
+        /** What the background belongs to. */
+        private final Surface surface;
         /** If the background is blurred while it is not drawn as liquid glass. */
         private final boolean blur;
         /**
@@ -828,8 +1223,9 @@ public final class GlassPlayerControlsPatch {
         /** The alpha the blur was last invalidated for, so a view that is not drawn is not invalidated again. */
         private int invalidatedAlpha = -1;
 
-        GlassBackground(Drawable background, boolean blur, boolean replaced) {
+        GlassBackground(Drawable background, Surface surface, boolean blur, boolean replaced) {
             super(background);
+            this.surface = surface;
             this.blur = blur;
             this.replaced = replaced;
         }
@@ -837,7 +1233,7 @@ public final class GlassPlayerControlsPatch {
         @Override
         public void draw(@NonNull Canvas canvas) {
             View host = getCallback() instanceof View view ? view : null;
-            final boolean liquid = LiquidGlassSettings.isPlayerButtonsActive();
+            final boolean liquid = surface.isLiquidGlass();
             final boolean shaped = (liquid || blur) && host != null && canvas.isHardwareAccelerated() && setShape();
             if (shaped && liquid) {
                 View video = findVideo(host);
@@ -978,32 +1374,6 @@ public final class GlassPlayerControlsPatch {
         }
 
         /**
-         * @return The shape the app background is drawn in, such as the circle inside its ripple.
-         */
-        @Nullable
-        private static GradientDrawable findShape(@Nullable Drawable drawable) {
-            if (drawable instanceof GradientDrawable gradient) {
-                return gradient;
-            }
-            if (drawable instanceof LayerDrawable layers) {
-                for (int i = 0, count = layers.getNumberOfLayers(); i < count; i++) {
-                    // The mask of a ripple is not drawn.
-                    if (layers.getId(i) == android.R.id.mask) {
-                        continue;
-                    }
-                    GradientDrawable gradient = findShape(layers.getDrawable(i));
-                    if (gradient != null) {
-                        return gradient;
-                    }
-                }
-            } else if (drawable instanceof DrawableWrapper wrapper) {
-                // The bottom buttons have the circle in an inset.
-                return findShape(wrapper.getDrawable());
-            }
-            return null;
-        }
-
-        /**
          * The bottom overlay buttons copy the background of the fullscreen button with its state,
          * and the opacity of the settings is applied once to each background, as its state is kept.
          */
@@ -1016,7 +1386,7 @@ public final class GlassPlayerControlsPatch {
                 return null;
             }
             if (state == null || state.background != backgroundState) {
-                state = new GlassState(backgroundState, blur, replaced);
+                state = new GlassState(backgroundState, surface, blur, replaced);
             }
             return state;
         }
@@ -1025,11 +1395,13 @@ public final class GlassPlayerControlsPatch {
     @RequiresApi(Build.VERSION_CODES.S)
     private static final class GlassState extends Drawable.ConstantState {
         private final Drawable.ConstantState background;
+        private final Surface surface;
         private final boolean blur;
         private final boolean replaced;
 
-        GlassState(Drawable.ConstantState background, boolean blur, boolean replaced) {
+        GlassState(Drawable.ConstantState background, Surface surface, boolean blur, boolean replaced) {
             this.background = background;
+            this.surface = surface;
             this.blur = blur;
             this.replaced = replaced;
         }
@@ -1037,13 +1409,13 @@ public final class GlassPlayerControlsPatch {
         @NonNull
         @Override
         public Drawable newDrawable() {
-            return new GlassBackground(background.newDrawable(), blur, replaced);
+            return new GlassBackground(background.newDrawable(), surface, blur, replaced);
         }
 
         @NonNull
         @Override
         public Drawable newDrawable(@Nullable Resources res) {
-            return new GlassBackground(background.newDrawable(res), blur, replaced);
+            return new GlassBackground(background.newDrawable(res), surface, blur, replaced);
         }
 
         @Override
@@ -1095,8 +1467,8 @@ public final class GlassPlayerControlsPatch {
             if (!(getCallback() instanceof ViewGroup container)) {
                 return;
             }
-            final boolean liquid = LiquidGlassSettings.isPlayerButtonsActive();
-            View video = (liquid || BLUR) && canvas.isHardwareAccelerated() ? findVideo(container) : null;
+            final boolean liquid = Surface.QUICK_ACTIONS.isLiquidGlass();
+            View video = canvas.isHardwareAccelerated() ? findVideo(container) : null;
             List<Pill> pills = video != null ? findPills(container) : Collections.emptyList();
             drawnPills = pills;
             invalidatedPills = pills;
@@ -1147,7 +1519,8 @@ public final class GlassPlayerControlsPatch {
         private boolean drawBlur(Canvas canvas, ViewGroup container, View video, boolean windowBlur,
                                  int index, Pill pill) {
             if (windowBlur) {
-                if (index == windowBlurs.size()) {
+                // The pills before this one can be drawn as liquid glass, which adds nothing to the lists.
+                while (index >= windowBlurs.size()) {
                     windowBlurs.add(new WindowBlur());
                 }
                 if (windowBlurs.get(index).draw(canvas, container, pill.shape, radii, pill.blurAlpha)) {
@@ -1160,7 +1533,7 @@ public final class GlassPlayerControlsPatch {
             if (copy == null) {
                 return false;
             }
-            if (index == blurredCopies.size()) {
+            while (index >= blurredCopies.size()) {
                 blurredCopies.add(new BlurredVideoCopy());
             }
             updateVideoRect(container, video);
@@ -1218,6 +1591,115 @@ public final class GlassPlayerControlsPatch {
                     return true;
                 }
             }
+            return false;
+        }
+    }
+
+    /**
+     * The background of the heatmap shown above the seekbar, which draws the glass below its shapes.
+     * <p>
+     * The heatmap has one shape, or one for each chapter. The window blur has rounded corners, so the shapes are
+     * always drawn with the copy of the video.
+     */
+    @RequiresApi(Build.VERSION_CODES.S)
+    private static final class HeatmapGlass extends WatchedGlass {
+        /** How much of the color of the app is drawn over the glass, which would hide it. */
+        private static final float COLOR_SHARE = 0.5f;
+
+        private final GlassFinish finish = new GlassFinish(Settings.GLASS_PLAYER_CONTROL_BUTTONS_EDGE.get());
+        private final RectF shape = new RectF();
+        private final Rect clip = new Rect();
+        private final Path glassPath = new Path();
+        private final Paint colorPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        /** The copies of the video blurred within the shapes, in the order of the shapes. */
+        private final List<BlurredVideoCopy> blurredCopies = new ArrayList<>();
+        /** The liquid glass of the shapes, in the order of the shapes. Empty before Android 13. */
+        private final List<LiquidGlassHeatmap> liquidGlass = new ArrayList<>();
+        private int drawnShapes;
+        /** Where the last shape ends. */
+        private float drawnRight;
+
+        HeatmapGlass(@Nullable Drawable background) {
+            super(background);
+        }
+
+        void startDrawing() {
+            drawnShapes = 0;
+            drawnRight = Float.NEGATIVE_INFINITY;
+        }
+
+        /**
+         * @return If a shape was drawn as glass since the heatmap started to draw.
+         */
+        boolean isDrawn() {
+            return drawnShapes > 0;
+        }
+
+        /**
+         * @return If the shape was drawn as glass. If not, the app draws it.
+         */
+        boolean drawShape(Canvas canvas, Path path, Paint paint) {
+            if (!(getCallback() instanceof View host) || !canvas.isHardwareAccelerated()) {
+                return false;
+            }
+            path.computeBounds(shape, true);
+            // The app can also draw the whole heatmap for each chapter, clipped to the chapter.
+            if (!canvas.getClipBounds(clip)
+                    || !shape.intersect(clip.left, clip.top, clip.right, clip.bottom)) {
+                return false;
+            }
+            // The shapes are drawn from the start to the end. A shape over the last one is not glass, such as the
+            // line at the playback position.
+            if (shape.left < drawnRight) {
+                return false;
+            }
+            View video = findVideo(host);
+            if (video == null || isBesideVideo(host, video, shape)) {
+                return false;
+            }
+            drawnRight = shape.right;
+            glassPath.reset();
+            // The shape of the whole heatmap ends above the seekbar. The shapes of the chapters go down to it, or end
+            // above it while the chapter is raised.
+            if (shape.width() >= host.getWidth() && shape.bottom < host.getHeight()) {
+                glassPath.addRect(shape.left, shape.bottom - 1, shape.right, host.getHeight(), Path.Direction.CW);
+                shape.bottom = host.getHeight();
+            }
+            // One outline, as the rim would also be drawn where the parts of the shape touch.
+            glassPath.op(path, Path.Op.UNION);
+            // Not drawn, but the glass is drawn again when the window blur is turned on or off.
+            showsWindowBlur(host, video);
+            watch(host);
+            Bitmap copy = videoCopy(video);
+            if (copy == null) {
+                return false;
+            }
+
+            final int index = drawnShapes++;
+            final float density = host.getResources().getDisplayMetrics().density;
+            colorPaint.setColor(paint.getColor());
+            colorPaint.setAlpha(Math.round(paint.getAlpha() * COLOR_SHARE));
+            if (Surface.HEATMAP.isLiquidGlass() && LiquidGlassEngine.SUPPORTED) {
+                while (index >= liquidGlass.size()) {
+                    liquidGlass.add(new LiquidGlassHeatmap());
+                }
+                if (liquidGlass.get(index).draw(canvas, glassPath, shape, tint(), density,
+                        backdrop -> VideoCopy.paint(backdrop, copy, videoRect))) {
+                    canvas.drawPath(glassPath, colorPaint);
+                    return true;
+                }
+            }
+            while (index >= blurredCopies.size()) {
+                blurredCopies.add(new BlurredVideoCopy());
+            }
+            blurredCopies.get(index).draw(canvas, copy, videoRect, shape, glassPath, 255, density);
+            canvas.drawPath(glassPath, colorPaint);
+            finish.drawClipped(canvas, glassPath, shape, 255, density, tint());
+            return true;
+        }
+
+        @Override
+        boolean hasChanged(View host) {
             return false;
         }
     }

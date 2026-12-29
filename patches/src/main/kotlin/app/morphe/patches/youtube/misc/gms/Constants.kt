@@ -1,5 +1,7 @@
 package app.morphe.patches.youtube.misc.gms
 
+internal const val GMS_CORE_VENDOR_GROUP_ID = "app.play"
+
 internal object Constants {
     internal const val YOUTUBE_MAIN_ACTIVITY_NAME = "com.google.android.apps.youtube.app.watchwhile.MainActivity"
 

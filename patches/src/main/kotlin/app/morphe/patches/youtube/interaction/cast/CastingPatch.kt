@@ -14,15 +14,19 @@ import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.patch.classDefBy
 import app.morphe.patcher.patch.patch
 import app.morphe.patcher.patch.resourceXml
+import app.morphe.patcher.util.addMethod
 import app.morphe.patcher.util.addPatchInterface
 import app.morphe.patcher.util.matchAllMethodIndicesForEach
+import app.morphe.patches.all.misc.clone.isMountedInstall
 import app.morphe.patches.shared.misc.fix.proto.fixProtoLibraryPatch
+import app.morphe.patches.shared.misc.settings.preference.EXPLAINED_LIST_PREFERENCE
 import app.morphe.patches.shared.misc.settings.preference.ListPreference
 import app.morphe.patches.shared.misc.settings.preference.PreferenceScreenPreference
 import app.morphe.patches.shared.misc.settings.preference.PreferenceScreenPreference.Sorting
 import app.morphe.patches.shared.misc.settings.preference.SwitchPreference
 import app.morphe.patches.youtube.misc.auth.authHookPatch
 import app.morphe.patches.youtube.misc.extension.sharedExtensionPatch
+import app.morphe.patches.youtube.misc.gms.Constants.YOUTUBE_PACKAGE_NAME
 import app.morphe.patches.youtube.misc.playservice.is_21_23_or_greater
 import app.morphe.patches.youtube.misc.playservice.is_21_28_or_greater
 import app.morphe.patches.youtube.misc.playservice.is_21_30_or_greater
@@ -37,10 +41,11 @@ import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.reference.FieldReference
 import java.util.logging.Logger
 
-private const val EXPLAINED_LIST_PREFERENCE =
-    "app.morphe.extension.youtube.settings.preference.ExplainedListPreference"
 private const val EXTENSION_SERVICE = "app.morphe.extension.youtube.cast.CastAdFreeService"
+private const val EXTENSION_SERVICE_CLASS = "Lapp/morphe/extension/youtube/cast/CastAdFreeService;"
+private const val EXTENSION_REMOTE_CONTROLS_SERVICE_INTERFACE = $$"Lapp/morphe/extension/youtube/cast/CastAdFreeService$RemoteControlsServiceInterface;"
 private const val LOCAL_NETWORK_PERMISSION = "android.permission.ACCESS_LOCAL_NETWORK"
+private const val MEDIA_ROUTE_PROVIDER_ACTION = "android.media.MediaRoute2ProviderService"
 
 private const val EXTENSION_CLASS = "Lapp/morphe/extension/youtube/patches/CastingPatch;"
 private const val EXTENSION_LOUNGE_CLASS = "Lapp/morphe/extension/youtube/cast/CastMenuLounge;"
@@ -174,6 +179,17 @@ val castingPatch = patch(
                 setAttribute("android:exported", "false")
                 setAttribute("android:foregroundServiceType", "mediaPlayback")
             }
+
+            // YouTube 21.35 - 21.43 offer their Cast devices to the whole system, and Android starts YouTube
+            // every time another app plays media. Newer versions declare that only YouTube itself uses
+            // the service. The service stays declared, because the app turns it on and off.
+            manifest.elements("intent-filter").filter { filter ->
+                filter.elements("action").any {
+                    it.attribute("android:name") == MEDIA_ROUTE_PROVIDER_ACTION
+                } && filter.elements("category").none {
+                    it.attribute("android:name") == "$MEDIA_ROUTE_PROVIDER_ACTION.SELF_SCAN_ONLY"
+                }
+            }.toList().forEach { it.remove() }
         }
 
         // The Cast devices are listed in the app's own Cast menu, and their sessions connect to a fake lounge
@@ -475,5 +491,46 @@ val castingPatch = patch(
         )
 
         // endregion
+    }
+
+    finalize {
+        // A mounted app keeps its original manifest, without the service added above, so the cast runs in the
+        // remote controls service of the app. The app only binds to it, and never sends it start commands.
+        if (!is_21_23_or_greater || !isMountedInstall(YOUTUBE_PACKAGE_NAME)) return@finalize
+
+        RemoteControlsServiceCreateFingerprint.let {
+            val controllerField = it.instructionMatches.first().fieldReference
+            val setServiceMethod = it.instructionMatches.last().methodReference
+
+            it.classDef.addPatchInterface(
+                EXTENSION_REMOTE_CONTROLS_SERVICE_INTERFACE,
+                "patch_setNotificationService",
+                """
+                    iget-object v0, p0, $controllerField
+                    invoke-virtual { v0, p1 }, $setServiceMethod
+                    return-void
+                """
+            )
+
+            it.classDef.addMethod(
+                name = "onStartCommand",
+                parameters = listOf("Landroid/content/Intent;", "I", "I"),
+                returnType = "I",
+                smali = """
+                    invoke-static { p0, p1, p3 }, $EXTENSION_SERVICE_CLASS->onRemoteStartCommand(Landroid/app/Service;Landroid/content/Intent;I)I
+                    move-result v0
+                    if-gez v0, :handled
+                    invoke-super { p0, p1, p2, p3 }, Landroid/app/Service;->onStartCommand(Landroid/content/Intent;II)I
+                    move-result v0
+                    :handled
+                    return v0
+                """
+            )
+        }
+
+        RemoteControlsServiceDestroyFingerprint.method.addInstruction(
+            0,
+            "invoke-static { p0 }, $EXTENSION_SERVICE_CLASS->onServiceDestroyed(Landroid/app/Service;)V"
+        )
     }
 }

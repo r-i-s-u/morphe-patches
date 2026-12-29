@@ -167,6 +167,9 @@ Second \"item\" text"</string>
   <!-- layout.feedscroll.keepFeedPositionPatch -->
   <string name="morphe_keep_feed_position_title">ফিডৰ স্থান বজাই ৰাখক</string>
   <string name="morphe_keep_feed_position_summary">এটা পোষ্ট, ছবি বা ভিডিঅ\' বন্ধ কৰাৰ পিছত, খোলা পোষ্টটো ওপৰলৈ লৈ যোৱাৰ পৰিৱৰ্তে ফিডটো একেই স্থানত ৰাখে</string>
+  <!-- layout.feedscroll.feedFollowSwipePatch -->
+  <string name="morphe_feed_follows_swipe_title">ফীডত সোৱাইপ কৰা প’ষ্টবোৰ অনুকৰণ কৰে</string>
+  <string name="morphe_feed_follows_swipe_summary">প’ষ্টবোৰৰ মাজত সোৱাইপ কৰাৰ পিছত, ফীডটো প্ৰথমে খোলা প’ষ্টটোৰ পৰিৱৰ্তে শেষত দেখা প’ষ্টটোত থাকে</string>
   <!-- layout.flair.flairFiltersPatch -->
   <string name="morphe_flair_filters_title">ফ্লেয়াৰ ফিল্টাৰসমূহ</string>
   <string name="morphe_flair_filters_ai_hint">এটাৰ সহায়ত কোনো subreddit-ত নিৰ্দিষ্ট topic tag থকা post-বোৰ block বা mute কৰক</string>
@@ -712,6 +715,7 @@ Second \"item\" text"</string>
   <string name="morphe_app_icon_choose_title">এপ আইকন বাছনি কৰক</string>
   <string name="morphe_app_icon_default">ডিফল্ট</string>
   <string name="morphe_app_icon_unknown">অজ্ঞাত</string>
+  <!-- misc.autocaptions.autoCaptionsPatch -->
   <!-- misc.autorefresh.disableHomeFeedAutoRefreshPatch -->
   <string name="morphe_disable_home_feed_auto_refresh_title">হোম ফিড অ’টো-ৰিফ্ৰেচ নিষ্ক্ৰিয় কৰক</string>
   <string name="morphe_disable_home_feed_auto_refresh_summary">কিছু সময়ৰ পিছত এপটিলৈ উভতি আহিলে হোম ফিডটো আৰু ৰিলোড নহয় আৰু ইয়াক ওপৰলৈ লৈ নাযায়। টানি ৰিফ্ৰেচ কৰাটো এতিয়াও কাম কৰিব</string>

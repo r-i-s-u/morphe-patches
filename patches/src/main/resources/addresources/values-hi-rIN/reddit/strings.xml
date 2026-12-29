@@ -167,6 +167,9 @@ Second \"item\" text"</string>
   <!-- layout.feedscroll.keepFeedPositionPatch -->
   <string name="morphe_keep_feed_position_title">फ़ीड की स्थिति बनाए रखें</string>
   <string name="morphe_keep_feed_position_summary">पोस्ट, छवि या वीडियो बंद करने के बाद फ़ीड को उसी स्थिति में रखता है, खोले गए पोस्ट को ऊपर ले जाने के बजाय</string>
+  <!-- layout.feedscroll.feedFollowSwipePatch -->
+  <string name="morphe_feed_follows_swipe_title">फ़ीड स्वाइप की गई पोस्ट का अनुसरण करती है</string>
+  <string name="morphe_feed_follows_swipe_summary">पोस्ट के बीच स्वाइप करने के बाद, फ़ीड उस पोस्ट पर होती है जिसे सबसे पहले खोला गया था, उसके बजाय आखिरी देखी गई पोस्ट पर होती है</string>
   <!-- layout.flair.flairFiltersPatch -->
   <string name="morphe_flair_filters_title">फ़्लेयर फ़िल्टर</string>
   <string name="morphe_flair_filters_ai_hint">किसी सबरेडिट में विशिष्ट विषय टैग वाले पोस्ट को ब्लॉक या म्यूट करें</string>
@@ -712,6 +715,20 @@ Second \"item\" text"</string>
   <string name="morphe_app_icon_choose_title">ऐप आइकन चुनें</string>
   <string name="morphe_app_icon_default">डिफ़ॉल्ट</string>
   <string name="morphe_app_icon_unknown">अज्ञात</string>
+  <!-- misc.autocaptions.autoCaptionsPatch -->
+  <string name="morphe_auto_captions_title">स्वचालित कैप्शन</string>
+  <string name="morphe_auto_captions_summary">उन वीडियो पर कैप्शन दिखाता है जिनमें कोई कैप्शन नहीं है। कैप्शन आपका फ़ोन बनाता है, इसलिए आवाज़ कहीं नहीं भेजी जाती। इसके लिए Android 13 या उसके बाद का संस्करण चाहिए। Reddit माइक्रोफ़ोन की अनुमति माँगता है, लेकिन केवल वीडियो की आवाज़ का उपयोग होता है</string>
+  <string name="morphe_auto_captions_ai_hint">वीडियो के लिए सबटाइटल, भाषण से टेक्स्ट, बिना आवाज़ के देखें, कम सुनने वाले</string>
+  <string name="morphe_auto_captions_engine_title">कैप्शन इंजन</string>
+  <string name="morphe_auto_captions_engine_entry_android">Android</string>
+  <string name="morphe_auto_captions_engine_entry_gemini_nano">Gemini Nano</string>
+  <string name="morphe_auto_captions_button_title">वीडियो पर CC बटन</string>
+  <string name="morphe_auto_captions_button_summary">कैप्शन छिपाने या दिखाने के लिए किसी वीडियो पर CC पर टैप करें</string>
+  <string name="morphe_auto_captions_button_show">कैप्शन दिखाएं</string>
+  <string name="morphe_auto_captions_button_hide">कैप्शन छिपाएं</string>
+  <string name="morphe_auto_captions_downloading">कैप्शन मॉडल डाउनलोड हो रहा है…</string>
+  <string name="morphe_auto_captions_nano_unavailable">इस फ़ोन पर Gemini Nano उपलब्ध नहीं है। Android का उपयोग किया जा रहा है</string>
+  <string name="morphe_auto_captions_unavailable">इस फ़ोन पर कैप्शन उपलब्ध नहीं हैं</string>
   <!-- misc.autorefresh.disableHomeFeedAutoRefreshPatch -->
   <string name="morphe_disable_home_feed_auto_refresh_title">होम फ़ीड का अपने आप रीफ़्रेश होना बंद करें</string>
   <string name="morphe_disable_home_feed_auto_refresh_summary">कुछ समय बाद ऐप पर वापस आने से अब होम फ़ीड दोबारा लोड नहीं होता और न ही वह ऊपर चला जाता है। \'Pull to refresh\' अभी भी काम करता है</string>

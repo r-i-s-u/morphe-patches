@@ -86,10 +86,11 @@ public class SkipSponsorButton extends FrameLayout {
         background.setColor(ResourceUtils.getColor("skip_ad_button_background_color"));
         background.setStyle(Paint.Style.FILL);
 
-        if (GlassPlayerControlsPatch.ENABLED) {
+        if (GlassPlayerControlsPatch.Surface.SKIP_BUTTONS.isGlass()) {
             glassBackground = new GradientDrawable();
             glassBackground.setColor(background.getColor());
-            skipSponsorBtnContainer.setBackground(GlassPlayerControlsPatch.toGlass(glassBackground));
+            skipSponsorBtnContainer.setBackground(GlassPlayerControlsPatch.toGlass(
+                    glassBackground, GlassPlayerControlsPatch.Surface.SKIP_BUTTONS));
         } else {
             glassBackground = null;
         }
@@ -105,8 +106,10 @@ public class SkipSponsorButton extends FrameLayout {
     }
 
     public void skipButtonClicked() {
-        // The view controller handles hiding this button, but hide it here as well just in case something goofs.
-        setVisibility(View.GONE);
+        // The view controller fades this button out.
+        if (!isEnabled()) {
+            return;
+        }
         SegmentPlaybackController.onSkipSegmentClicked(segment);
     }
 

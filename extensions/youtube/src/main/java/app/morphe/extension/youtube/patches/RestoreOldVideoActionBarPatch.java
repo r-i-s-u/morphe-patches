@@ -197,6 +197,12 @@ public class RestoreOldVideoActionBarPatch {
      */
     private static final int DESCRIPTION_TITLE_CONTEXT_FIELD = 3;
     /**
+     * Template of the title of the player in fullscreen, with the same structure as the title of the description panel.
+     */
+    private static final String FULLSCREEN_TITLE_TEMPLATE = "player_overlay_video_heading.e";
+    private static final int[] FULLSCREEN_TITLE_MODEL_PATH = {1, 168777401, 5, 370844319};
+    private static final int FULLSCREEN_TITLE_CONTEXT_FIELD = 2;
+    /**
      * Theme in the context of an element, which has the fonts of the text styles.
      */
     private static final int CONTEXT_THEME_FIELD = 470784583;
@@ -368,16 +374,23 @@ public class RestoreOldVideoActionBarPatch {
      * <p>
      * Also shows the full title if {@link Settings#SHOW_FULL_VIDEO_TITLE} is enabled,
      * and keeps the font of the title with the layouts that override the config,
-     * also of the title of the description panel.
+     * also of the titles of the description panel and of the player in fullscreen.
      */
     public static byte[] setVideoMetadata(byte[] bytes) {
         String elementText = FeedVideoCardsPatch.getElementText(bytes);
         if (!elementText.contains(VIDEO_METADATA_TEMPLATE)) {
             if (!FIX_VIDEO_ACTION_BAR) {
+                if (Logger.isDebugEnabled() && elementText.contains(FULLSCREEN_TITLE_TEMPLATE)) {
+                    Logger.printDebug(() -> "Theme of " + FULLSCREEN_TITLE_TEMPLATE + " is not changed with layout: " + LAYOUT
+                            + " new font: " + elementText.contains(THEME_FONT_EXPERIMENT_BYTES));
+                }
                 return bytes;
             }
             if (elementText.contains(DESCRIPTION_TITLE_TEMPLATE)) {
-                return setDescriptionTitleTheme(bytes);
+                return setTitleTheme(bytes, DESCRIPTION_TITLE_TEMPLATE, DESCRIPTION_TITLE_MODEL_PATH, DESCRIPTION_TITLE_CONTEXT_FIELD);
+            }
+            if (elementText.contains(FULLSCREEN_TITLE_TEMPLATE)) {
+                return setTitleTheme(bytes, FULLSCREEN_TITLE_TEMPLATE, FULLSCREEN_TITLE_MODEL_PATH, FULLSCREEN_TITLE_CONTEXT_FIELD);
             }
             findAppTheme(bytes, elementText);
             return bytes;
@@ -391,12 +404,12 @@ public class RestoreOldVideoActionBarPatch {
 
             List<ProtoNode> metadataModel = ProtoNode.message(element, VIDEO_METADATA_MODEL_PATH);
             List<ProtoNode> viewModel = ProtoNode.message(metadataModel, VIDEO_METADATA_VIEW_MODEL_PATH);
-            removeFields(ProtoNode.message(viewModel, SUBTITLE_CHANNEL_NAME_PATH), TEXT_COMMAND_RUNS_FIELD);
+            ProtoNode.removeFields(ProtoNode.message(viewModel, SUBTITLE_CHANNEL_NAME_PATH), TEXT_COMMAND_RUNS_FIELD);
             if (Settings.SHOW_FULL_VIDEO_TITLE.get()) {
                 showFullTitle(metadataModel, viewModel);
             }
             if (FIX_VIDEO_ACTION_BAR && !Settings.RESTORE_OLD_YOUTUBE_FONT.get()) {
-                setAppTheme(element, ProtoNode.field(metadataModel, ELEMENT_CONTEXT_FIELD));
+                setAppTheme(element, VIDEO_METADATA_TEMPLATE, ProtoNode.field(metadataModel, ELEMENT_CONTEXT_FIELD));
             }
 
             return ProtoNode.isModified(element) ? ProtoNode.write(element) : bytes;
@@ -406,21 +419,20 @@ public class RestoreOldVideoActionBarPatch {
         }
     }
 
-    private static byte[] setDescriptionTitleTheme(byte[] bytes) {
+    private static byte[] setTitleTheme(byte[] bytes, String template, int[] modelPath, int contextField) {
         if (Settings.RESTORE_OLD_YOUTUBE_FONT.get()) {
             return bytes;
         }
         try {
             List<ProtoNode> element = ProtoNode.parse(bytes);
             if (element != null) {
-                setAppTheme(element, ProtoNode.field(ProtoNode.message(element, DESCRIPTION_TITLE_MODEL_PATH),
-                        DESCRIPTION_TITLE_CONTEXT_FIELD));
+                setAppTheme(element, template, ProtoNode.field(ProtoNode.message(element, modelPath), contextField));
                 if (ProtoNode.isModified(element)) {
                     return ProtoNode.write(element);
                 }
             }
         } catch (Exception ex) {
-            Logger.printException(() -> "setDescriptionTitleTheme failure", ex);
+            Logger.printException(() -> "setTitleTheme failure", ex);
         }
         return bytes;
     }
@@ -463,9 +475,12 @@ public class RestoreOldVideoActionBarPatch {
      * With the overridden config the server sends the title without the experiment of the new YouTube font,
      * and with an older theme whose title style has the old font.
      */
-    private static void setAppTheme(List<ProtoNode> element, @Nullable ProtoNode context) throws IOException {
+    private static void setAppTheme(List<ProtoNode> element, String template, @Nullable ProtoNode context) throws IOException {
         String themeKey = appThemeKey;
         ProtoNode subscribedTheme = ProtoNode.field(ProtoNode.message(element, THEME_SUBSCRIPTION_PATH), THEME_KEY_FIELD);
+        Logger.printDebug(() -> "Theme of " + template + ": "
+                + (subscribedTheme != null && subscribedTheme.isText() ? subscribedTheme.getText() : null)
+                + " theme of the app: " + themeKey + " has context: " + (context != null));
         if (themeKey == null || context == null || context.children == null
                 || subscribedTheme == null || !subscribedTheme.isText()) {
             return;
@@ -488,7 +503,7 @@ public class RestoreOldVideoActionBarPatch {
             child = ProtoNode.field(message.children, CONTEXT_EXPERIMENTS_PATH[depth]);
             if (child == null || child.children == null) {
                 // An empty message is replaced.
-                removeFields(message.children, CONTEXT_EXPERIMENTS_PATH[depth]);
+                ProtoNode.removeFields(message.children, CONTEXT_EXPERIMENTS_PATH[depth]);
                 break;
             }
         }
@@ -500,9 +515,9 @@ public class RestoreOldVideoActionBarPatch {
     }
 
     private static void showFullTitle(List<ProtoNode> metadataModel, List<ProtoNode> viewModel) {
-        removeFields(ProtoNode.message(metadataModel, COMPACT_TITLE_EXPERIMENTS_PATH),
+        ProtoNode.removeFields(ProtoNode.message(metadataModel, COMPACT_TITLE_EXPERIMENTS_PATH),
                 COMPACT_TITLE_EXPERIMENT_FIELDS);
-        removeFields(ProtoNode.message(metadataModel, COMPACT_TITLE_FLAGS_PATH),
+        ProtoNode.removeFields(ProtoNode.message(metadataModel, COMPACT_TITLE_FLAGS_PATH),
                 COMPACT_TITLE_FLAG_FIELDS);
 
         ProtoNode titleStyle = ProtoNode.field(viewModel, TITLE_STYLE_FIELD);
@@ -556,18 +571,6 @@ public class RestoreOldVideoActionBarPatch {
                 && spanned.getSpans(0, spanned.length(), VideoMetadataTextMarker.class).length > 0
                 ? Integer.MAX_VALUE
                 : maxLines;
-    }
-
-    /**
-     * Removes all fields with the field numbers from a message that is not the root message.
-     */
-    private static void removeFields(List<ProtoNode> message, int... fieldNumbers) {
-        for (int fieldNumber : fieldNumbers) {
-            ProtoNode field;
-            while ((field = ProtoNode.field(message, fieldNumber)) != null) {
-                field.remove();
-            }
-        }
     }
 
     /**

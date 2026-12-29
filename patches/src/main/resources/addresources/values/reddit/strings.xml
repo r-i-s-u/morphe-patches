@@ -195,6 +195,10 @@ Second \"item\" text"</string>
     <string name="morphe_keep_feed_position_title">Keep feed position</string>
     <string name="morphe_keep_feed_position_summary">Keeps the feed at the same position after closing a post, image or video, instead of moving the opened post to the top</string>
 
+    <!-- layout.feedscroll.feedFollowSwipePatch -->
+    <string name="morphe_feed_follows_swipe_title">Feed follows swiped posts</string>
+    <string name="morphe_feed_follows_swipe_summary">After swiping between posts, the feed is at the last viewed post instead of the post that was opened first</string>
+
     <!-- layout.flair.flairFiltersPatch -->
     <string name="morphe_flair_filters_title">Flair filters</string>
     <string name="morphe_flair_filters_ai_hint">Block or mute posts with specific topic tags in a subreddit</string>
@@ -795,6 +799,21 @@ This cannot be turned off in the app. Only clearing the app data undoes it."</st
     <string name="morphe_app_icon_choose_title">Choose app icon</string>
     <string name="morphe_app_icon_default">Default</string>
     <string name="morphe_app_icon_unknown">Unknown</string>
+
+    <!-- misc.autocaptions.autoCaptionsPatch -->
+    <string name="morphe_auto_captions_title">Auto captions</string>
+    <string name="morphe_auto_captions_summary">Shows captions over videos that have none. Your phone makes them, so the sound is not sent anywhere. Needs Android 13 or newer. Reddit asks for the microphone permission, but only the sound of the video is used</string>
+    <string name="morphe_auto_captions_ai_hint">Subtitles for videos, speech to text, watch without sound, hard of hearing</string>
+    <string name="morphe_auto_captions_engine_title">Caption engine</string>
+    <string name="morphe_auto_captions_engine_entry_android">Android</string>
+    <string name="morphe_auto_captions_engine_entry_gemini_nano">Gemini Nano</string>
+    <string name="morphe_auto_captions_button_title">CC button on videos</string>
+    <string name="morphe_auto_captions_button_summary">Tap CC on a video to hide or show captions</string>
+    <string name="morphe_auto_captions_button_show">Show captions</string>
+    <string name="morphe_auto_captions_button_hide">Hide captions</string>
+    <string name="morphe_auto_captions_downloading">Downloading the caption model…</string>
+    <string name="morphe_auto_captions_nano_unavailable">Gemini Nano is not available on this phone. Using Android</string>
+    <string name="morphe_auto_captions_unavailable">Captions are not available on this phone</string>
 
     <!-- misc.autorefresh.disableHomeFeedAutoRefreshPatch -->
     <string name="morphe_disable_home_feed_auto_refresh_title">Disable home feed auto-refresh</string>

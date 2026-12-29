@@ -14,12 +14,10 @@ import app.morphe.patcher.patch.patch
 import app.morphe.patcher.util.addInstructionsAtControlFlowLabel
 import app.morphe.patcher.util.addPatchInterface
 import app.morphe.patcher.util.getReference
-import app.morphe.patches.shared.misc.settings.preference.SwitchPreference
 import app.morphe.patches.youtube.misc.extension.sharedExtensionPatch
 import app.morphe.patches.youtube.misc.litho.filter.renderNextFilterPatch
 import app.morphe.patches.youtube.misc.playservice.is_21_50_or_greater
 import app.morphe.patches.youtube.misc.playservice.versionCheckPatch
-import app.morphe.patches.youtube.misc.settings.PreferenceScreen
 import app.morphe.patches.youtube.misc.settings.settingsPatch
 import app.morphe.patches.youtube.shared.Constants.COMPATIBILITY_YOUTUBE
 import app.morphe.util.indexOfFirstInstructionReversed
@@ -66,10 +64,6 @@ val forceRenderNextPatch = patch(
         }
 
         setExtensionIsPatchIncluded(EXTENSION_CLASS)
-
-        PreferenceScreen.MISC.addPreferences(
-            SwitchPreference("morphe_force_rendernext", summary = true)
-        )
 
         // The elements of the lists, such as the feed.
         RenderNextEnablementCheckResultFingerprint.matchAll().forEach { match ->
@@ -240,6 +234,26 @@ val forceRenderNextPatch = patch(
                     """
                         invoke-static { v$contextRegister }, $EXTENSION_CLASS->getThemedContext(Landroid/content/Context;)Landroid/content/Context;
                         move-result-object v$contextRegister
+                    """
+                )
+            }
+        }
+
+        // A touch can remove a touch listener of a list, but the lists read the number of listeners only
+        // once before the loop that calls them, and the app crashes. Read the number again each time.
+        RecyclerViewItemTouchListenersFingerprint.matchAll().forEach { match ->
+            match.method.apply {
+                val listRegister = getInstruction<FiveRegisterInstruction>(
+                    match.instructionMatches.first().index
+                ).registerC
+                val loopIndex = match.instructionMatches[2].index
+                val sizeRegister = getInstruction<TwoRegisterInstruction>(loopIndex).registerB
+
+                addInstructionsAtControlFlowLabel(
+                    loopIndex,
+                    """
+                        invoke-virtual { v$listRegister }, Ljava/util/ArrayList;->size()I
+                        move-result v$sizeRegister
                     """
                 )
             }

@@ -46,7 +46,7 @@ import java.util.Locale;
 
 import app.morphe.extension.shared.Logger;
 import app.morphe.extension.shared.Utils;
-import app.morphe.extension.shared.patches.GmsCoreSupportPatch;
+import app.morphe.extension.shared.patches.MicroGSupportPatch;
 import app.morphe.extension.shared.settings.preference.MicroGSettingsBridge;
 import app.morphe.extension.shared.theme.ThemeColorPatch;
 
@@ -386,7 +386,7 @@ public final class YouTubeAccountSignIn {
 
     @Nullable
     private static String getInstalledMicroGPackage(Context context) {
-        for (String packageName : GmsCoreSupportPatch.getMicroGPackageNames()) {
+        for (String packageName : MicroGSupportPatch.getMicroGPackageNames()) {
             try {
                 context.getPackageManager().getPackageInfo(packageName, 0);
                 return packageName;
@@ -504,7 +504,7 @@ public final class YouTubeAccountSignIn {
 
         try {
             AccountManager accountManager = AccountManager.get(activity);
-            String accountType = GmsCoreSupportPatch.getMicroGAccountType();
+            String accountType = MicroGSupportPatch.getMicroGAccountType();
             Logger.printInfo(() -> "Starting embedded MicroG addAccount for account type " + accountType);
             accountManager.addAccount(
                     accountType,
@@ -568,7 +568,7 @@ public final class YouTubeAccountSignIn {
             JSONArray accounts = new JSONArray();
             try {
                 AccountManager accountManager = AccountManager.get(context);
-                for (Account account : accountManager.getAccountsByType(GmsCoreSupportPatch.getMicroGAccountType())) {
+                for (Account account : accountManager.getAccountsByType(MicroGSupportPatch.getMicroGAccountType())) {
                     accounts.put(account.name);
                 }
             } catch (Exception ex) {

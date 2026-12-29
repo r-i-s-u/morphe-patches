@@ -167,6 +167,9 @@ Second \"item\" text"</string>
   <!-- layout.feedscroll.keepFeedPositionPatch -->
   <string name="morphe_keep_feed_position_title">Saglabāt plūsmas pozīciju</string>
   <string name="morphe_keep_feed_position_summary">Saglabā plūsmu tajā pašā pozīcijā pēc ieraksta, attēla vai video aizvēršanas, tā vietā lai atvērtais ieraksts tiktu pārvietots uz augšu</string>
+  <!-- layout.feedscroll.feedFollowSwipePatch -->
+  <string name="morphe_feed_follows_swipe_title">Plūme seko līdz alongētajiem ierakstiem</string>
+  <string name="morphe_feed_follows_swipe_summary">Pēc ierakstu alongēšanas plūme atrodas pie pēdējā skatītā ieraksta, nevis pie tā ieraksta, kas tika atvērts pirms tam</string>
   <!-- layout.flair.flairFiltersPatch -->
   <string name="morphe_flair_filters_title">Flairu filtri</string>
   <string name="morphe_flair_filters_ai_hint">Bloķēt vai izslēgt ierakstus ar konkrētām tēmas tagiem subredditā</string>
@@ -712,6 +715,20 @@ Second \"item\" text"</string>
   <string name="morphe_app_icon_choose_title">Atlasiet lietotnes ikonu</string>
   <string name="morphe_app_icon_default">Noklusējums</string>
   <string name="morphe_app_icon_unknown">Nezināms</string>
+  <!-- misc.autocaptions.autoCaptionsPatch -->
+  <string name="morphe_auto_captions_title">Automātiskie subtitri</string>
+  <string name="morphe_auto_captions_summary">Rāda subtitrus video, kuriem tādu nav. Tālrunis tos veido, tāpēc skaņa nekur netiek sūtīta. Nepieciešama Android 13 vai jaunāka versija. Reddit pieprasa mikrofona atļauju, taču tiek izmantota tikai videoklipa skaņa</string>
+  <string name="morphe_auto_captions_ai_hint">Subtitri video, runas pārvēršana tekstā, skatīšanās bez skaņas, dzirdes traucējumi</string>
+  <string name="morphe_auto_captions_engine_title">Subtitru dzinējs</string>
+  <string name="morphe_auto_captions_engine_entry_android">Android</string>
+  <string name="morphe_auto_captions_engine_entry_gemini_nano">Gemini Nano</string>
+  <string name="morphe_auto_captions_button_title">CC poga videoklipos</string>
+  <string name="morphe_auto_captions_button_summary">Pieskarieties CC videoklipā, lai paslēptu vai rādītu subtitrus</string>
+  <string name="morphe_auto_captions_button_show">Rādīt subtitrus</string>
+  <string name="morphe_auto_captions_button_hide">Paslēpt subtitrus</string>
+  <string name="morphe_auto_captions_downloading">Subtitru modeļa lejupielāde…</string>
+  <string name="morphe_auto_captions_nano_unavailable">Gemini Nano šajā tālrunī nav pieejams. Tiek izmantots Android</string>
+  <string name="morphe_auto_captions_unavailable">Subtitri šajā tālrunī nav pieejami</string>
   <!-- misc.autorefresh.disableHomeFeedAutoRefreshPatch -->
   <string name="morphe_disable_home_feed_auto_refresh_title">Atslēgt sākuma plūmes automātisko atsvaidzināšanu</string>
   <string name="morphe_disable_home_feed_auto_refresh_summary">Atgriežoties lietotnē pēc kāda laika, sākuma plūme vairs netiek atsvaidzināta un pārvietota uz augšu. Velkot uz leju, lai atsvaidzinātu, funkcija joprojām darbojas</string>
