@@ -58,13 +58,26 @@ private object EmbeddedAangAvailabilityCheckFingerprint : Fingerprint(
     filters = listOf(string("45850855")),
 )
 
+// Newer versions renumber the AANG flag string, but keep the legacy-auth fallback log message.
+private object EmbeddedAangAvailabilityCheckFallbackFingerprint : Fingerprint(
+    returnType = "Z",
+    parameters = listOf(),
+    filters = listOf(
+        string(
+            "Failed checking Google Play Services availability",
+            StringComparisonType.CONTAINS,
+        ),
+    ),
+)
+
 internal fun repairEmbeddedAccounts(appPackage: String, accountType: String) {
     val providerLookup = runCatching { EmbeddedAccountProviderLookupFingerprint.method }.getOrNull()
     val accountList = runCatching { EmbeddedAangAccountListFingerprint.method }.getOrNull()
     val availability = runCatching { EmbeddedAangAvailabilityFingerprint.method }.getOrNull()
     val coroutine = runCatching { EmbeddedAangCoroutineFingerprint.method }.getOrNull()
     val availabilityCheck = if (coroutine == null) {
-        runCatching { EmbeddedAangAvailabilityCheckFingerprint.method }.getOrNull()
+        EmbeddedAangAvailabilityCheckFingerprint.methodOrNull
+            ?: EmbeddedAangAvailabilityCheckFallbackFingerprint.methodOrNull
     } else null
 
     val baseVendors = listOf(GMS_CORE_VENDOR_GROUP_ID, "app.play", accountType).distinct()

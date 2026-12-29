@@ -58,6 +58,18 @@ private object EmbeddedAangAvailabilityCheckFingerprint : Fingerprint(
     filters = listOf(string("45850855")),
 )
 
+// Newer versions renumber the AANG flag string, but keep the legacy-auth fallback log message.
+private object EmbeddedAangAvailabilityCheckFallbackFingerprint : Fingerprint(
+    returnType = "Z",
+    parameters = listOf(),
+    filters = listOf(
+        string(
+            "Failed checking Google Play Services availability",
+            StringComparisonType.CONTAINS,
+        ),
+    ),
+)
+
 internal fun repairEmbeddedAccounts(appPackage: String, accountType: String) {
     val providerLookup = EmbeddedAccountProviderLookupFingerprint.method
     val accountList = EmbeddedAangAccountListFingerprint.method
@@ -115,6 +127,7 @@ internal fun repairEmbeddedAccounts(appPackage: String, accountType: String) {
         )
     } else {
         val availabilityCheck = EmbeddedAangAvailabilityCheckFingerprint.methodOrNull
+            ?: EmbeddedAangAvailabilityCheckFallbackFingerprint.methodOrNull
             ?: throw PatchException("Failed to match the embedded AANG account availability check")
         availabilityCheck.addInstructions(
             0,
