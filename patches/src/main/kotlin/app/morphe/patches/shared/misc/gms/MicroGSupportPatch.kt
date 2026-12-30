@@ -37,7 +37,6 @@ import app.morphe.patches.all.misc.clone.cloneAppPatch
 import app.morphe.patches.all.misc.clone.resolveGmsCoreVendorId
 import app.morphe.patches.all.misc.clone.rewriteGmsCoreVendorOccurrences
 import app.morphe.patches.all.misc.clone.setOrGetFallbackPackageName
-import app.morphe.patches.all.misc.clone.setPackageName
 import app.morphe.patches.all.misc.gms.gmsCorePackageQueriesPatch
 import app.morphe.patches.shared.misc.settings.preference.BasePreferenceScreen
 import app.morphe.patches.shared.misc.settings.preference.IntentPreference
@@ -51,9 +50,6 @@ import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction21c
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction21t
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.immutable.reference.ImmutableStringReference
-import java.util.logging.Logger
-
-private val logger = Logger.getLogger(Patch::class.java.name)
 
 internal const val EXTENSION_CLASS =
     "Lapp/morphe/extension/shared/patches/MicroGSupportPatch;"
@@ -65,12 +61,6 @@ private const val OLD_MICROG_ACTIVITY_CLASS_NAME =
  * Package name prefix of Morphe MicroG 8.0 and later. Older versions use "app.revanced".
  */
 internal const val GMS_CORE_VENDOR_GROUP_ID = "app.play"
-
-/**
- * Package name prefix Morphe MicroG requires, unless an app has its original package name
- * or one of [ROM_PACKAGE_NAMES].
- */
-private const val MORPHE_PACKAGE_NAME_PREFIX = "app.morphe."
 
 /**
  * Package names of other apps that some ROMs turn on features for. Morphe MicroG allows them as well,
@@ -127,42 +117,6 @@ private val ROM_PACKAGE_NAMES = setOf(
 )
 
 /**
- * Adds [MORPHE_PACKAGE_NAME_PREFIX] if [packageName] does not have it, and is not [originalPackageName]
- * or one of [ROM_PACKAGE_NAMES].
- *
- * @param packageName A valid package name.
- * @param originalPackageName The package name of the app before patching.
- */
-internal fun fixMicroGPackageName(packageName: String, originalPackageName: String) =
-    if (packageName == originalPackageName
-        || packageName in ROM_PACKAGE_NAMES
-        || packageName.startsWith(MORPHE_PACKAGE_NAME_PREFIX)
-    ) {
-        packageName
-    } else {
-        MORPHE_PACKAGE_NAME_PREFIX + packageName
-    }
-
-/**
- * @return The package name of "Clone app", or [toPackageNameDefault] if none is specified. If MicroG does
- *         not support the package name, it is fixed for all patches and a message is logged.
- */
-private fun getMicroGPackageName(fromPackageName: String, toPackageNameDefault: String): String {
-    val packageName = setOrGetFallbackPackageName(toPackageNameDefault)
-    val fixedPackageName = fixMicroGPackageName(packageName, fromPackageName)
-
-    if (fixedPackageName != packageName) {
-        logger.info(
-            "Package name \"$packageName\" does not start with \"$MORPHE_PACKAGE_NAME_PREFIX\", " +
-                    "which MicroG requires. Using \"$fixedPackageName\" instead."
-        )
-        setPackageName(fixedPackageName)
-    }
-
-    return fixedPackageName
-}
-
-/**
  * A patch that allows patched Google apps to run without root and under a different package name
  * by using GmsCore instead of Google Play Services.
  *
@@ -217,7 +171,7 @@ fun microGSupportPatch(
     execute {
         GooglePlayUtilityFingerprint.method.returnEarly(0)
 
-        val toPackageName = getMicroGPackageName(fromPackageName, toPackageNameDefault)
+        val toPackageName = setOrGetFallbackPackageName(toPackageNameDefault)
         val vendorId = resolveGmsCoreVendorId(gmsCoreVendorGroupId, toPackageNameDefault, toPackageName)
 
         // Exact string replacements.
@@ -688,7 +642,7 @@ fun microGSupportResourcePatch(
     )
 
     execute {
-        val toPackageName = getMicroGPackageName(fromPackageName, toPackageNameDefault)
+        val toPackageName = setOrGetFallbackPackageName(toPackageNameDefault)
         val vendorId = resolveGmsCoreVendorId(gmsCoreVendorGroupId, toPackageNameDefault, toPackageName)
 
         /**

@@ -72,7 +72,6 @@ public class MicroGSupportPatch {
     private static final String GMS_CORE_REMOTE_AUTH_ACTIVITY_CLASS
             = "org.microg.gms.auth.AskPackageOverrideActivity";
     private static final String PUSH_TOKEN_VERSION_SEPARATOR = "|";
-    private static final String MORPHE_PACKAGE_NAME_PREFIX = "app.morphe.";
 
     /**
      * Injection point. Some GmsCore variants do not expose the rewritten Cast controller action.
@@ -238,8 +237,7 @@ public class MicroGSupportPatch {
             return true;
         }
         String packageName = Utils.getContext().getPackageName();
-        return packageName.startsWith(MORPHE_PACKAGE_NAME_PREFIX)
-                || Arrays.asList(getRomPackageNames().split(",")).contains(packageName);
+        return Arrays.asList(getRomPackageNames().split(",")).contains(packageName);
     }
 
     /**
