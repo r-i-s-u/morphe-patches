@@ -1,3 +1,9 @@
+## [1.1.1](https://github.com/r-i-s-u/morphe-patches/compare/v1.1.0...v1.1.1) (2026-12-30)
+
+### 🐛 Bug Fixes
+
+* sign fork patch bundles with fork key ([d6c0af4](https://github.com/r-i-s-u/morphe-patches/commit/d6c0af4c909c4353f7435bcfff7dea36a7c9c182))
+
 ## [1.1.0](https://github.com/r-i-s-u/morphe-patches/compare/v1.0.0...v1.1.0) (2026-12-30)
 
 ### ✨ New Features
