@@ -39,10 +39,7 @@ import app.morphe.patches.all.misc.clone.rewriteGmsCoreVendorOccurrences
 import app.morphe.patches.all.misc.clone.setOrGetFallbackPackageName
 import app.morphe.patches.all.misc.gms.gmsCorePackageQueriesPatch
 import app.morphe.patches.shared.misc.settings.preference.BasePreferenceScreen
-import app.morphe.patches.shared.misc.settings.preference.IntentPreference
 import app.morphe.patches.shared.misc.settings.preference.ListPreference
-import app.morphe.patches.shared.misc.settings.preference.PreferenceScreenPreference
-import app.morphe.patches.shared.misc.settings.preference.SwitchPreference
 import app.morphe.patches.shared.misc.spoof.microGStreamSpoofingPreferences
 import app.morphe.util.indexOfFirstStringInstructionOrThrow
 import com.android.tools.smali.dexlib2.Opcode
@@ -734,27 +731,6 @@ fun microGSupportResourcePatch(
             ListPreference(
                 key = "morphe_microg_stream_spoofing",
                 tag = "app.morphe.extension.shared.settings.preference.MicroGStreamSpoofingPreference"
-            )
-        )
-
-        screen.addPreferences(
-            PreferenceScreenPreference(
-                key = "morphe_microg_screen",
-                sorting = PreferenceScreenPreference.Sorting.UNSORTED,
-                preferences = setOf(
-                    IntentPreference(
-                        "microg_settings",
-                        intent = IntentPreference.Intent("", "org.microg.gms.ui.SettingsActivity") {
-                            "$vendorId.android.gms"
-                        }
-                    ),
-                    SwitchPreference("morphe_microg_battery_optimization_dialog"),
-                    SwitchPreference(
-                        key = "morphe_microg_remote_auth",
-                        tag = "app.morphe.extension.shared.settings.preference.GmsCoreRemoteAuthSwitchPreference",
-                        summary = true
-                    )
-                )
             )
         )
 

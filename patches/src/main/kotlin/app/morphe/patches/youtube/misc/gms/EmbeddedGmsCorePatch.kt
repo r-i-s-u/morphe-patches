@@ -38,6 +38,7 @@ import app.morphe.patches.shared.misc.gms.EXTENSION_CLASS as GMS_SUPPORT_EXTENSI
 import app.morphe.patches.shared.misc.settings.preference.BasePreference
 import app.morphe.patches.shared.misc.settings.preference.PreferenceCategory
 import app.morphe.patches.shared.misc.settings.preference.PreferenceScreenPreference
+import app.morphe.patches.shared.misc.settings.preference.SwitchPreference
 import app.morphe.patches.youtube.misc.gms.Constants.MORPHE_YOUTUBE_PACKAGE_NAME
 import app.morphe.patches.youtube.misc.extension.sharedExtensionPatch
 import app.morphe.patches.youtube.misc.settings.PreferenceScreen
@@ -2155,6 +2156,12 @@ private fun relocateEmbeddedMicroGPreferencesToMicroGCategory() {
             microGCheckinScreen(),
             microGGcmScreen(),
             microGPrivacyScreen(),
+            SwitchPreference("morphe_microg_battery_optimization_dialog"),
+            SwitchPreference(
+                key = "morphe_microg_remote_auth",
+                tag = "app.morphe.extension.shared.settings.preference.GmsCoreRemoteAuthSwitchPreference",
+                summary = true
+            ),
         ),
     )
     PreferenceScreen.MISC.addPreferences(microGSettings)
