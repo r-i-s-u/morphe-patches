@@ -18,7 +18,7 @@ const {
   escapeHtml,
 } = require('./common.js');
 
-const UNSUPPORTED_APP_COMMENT = 'We accept patch requests for YouTube, YT Music, and Reddit.';
+const UNSUPPORTED_APP_COMMENT = 'We accept patch requests for YouTube and YT Music.';
 
 const MAX_DUPLICATES = 3;
 

@@ -1,6 +1,6 @@
 # Contributing to Morphe Patches
 
-We currently accept pull requests for fixes and improvements to YouTube, YouTube Music and Reddit.
+We currently accept pull requests for fixes and improvements to YouTube and YouTube Music.
 If you have developed patches for other apps, you are encouraged to release them in a third party
 repository. See the [Patches template](https://github.com/morpheapp/morphe-patches-template) for
 how to get started.
@@ -26,7 +26,7 @@ often. Hooks check the setting first and "do nothing" if the setting is off.
 
 - If a patch cannot work on older versions, check the version in the patch's `execute`, log a
   message with `Logger.getLogger(this::class.java.name).info(...)` and return. State the
-  required version in the patch description ("This patch works with Reddit X and newer.").
+  required version in the patch description ("This patch works with YouTube X and newer.").
 
 ### Finding code to patch
 

@@ -23,7 +23,6 @@ body:
         - YouTube
         - YouTube Music
         - YouTube and YouTube Music
-        - Reddit
     validations:
       required: true
   - type: input

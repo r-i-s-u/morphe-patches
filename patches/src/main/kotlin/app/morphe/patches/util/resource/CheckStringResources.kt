@@ -102,7 +102,6 @@ internal fun main(@Suppress("unused") args: Array<String>) {
         "shared",
         "shared-youtube",
         "youtube",
-        "reddit",
         "sponsorblock"
     ).forEach { appId ->
         val englishSubPath = "values/$appId/strings.xml"

@@ -31,12 +31,12 @@ group = "app.morphe"
 patches {
     about {
         // Pull request builds pass -PpatchesName to tell test builds apart from releases.
-        name = providers.gradleProperty("patchesName").getOrElse("Morphe Patches")
-        description = "Patches for Morphe"
-        source = "git@github.com:MorpheApp/morphe-patches.git"
-        author = "MorpheApp"
-        contact = "na"
-        website = "https://morphe.software"
+        name = providers.gradleProperty("patchesName").getOrElse("Risu Patches")
+        description = "Unofficial patch bundle for YouTube and YouTube Music"
+        source = "git@github.com:r-i-s-u/morphe-patches.git"
+        author = "r-i-s-u"
+        contact = "https://github.com/r-i-s-u/morphe-patches/issues"
+        website = "https://github.com/r-i-s-u/morphe-patches"
         license = "GNU General Public License v3.0, with additional GPL section 7 requirements"
     }
 }

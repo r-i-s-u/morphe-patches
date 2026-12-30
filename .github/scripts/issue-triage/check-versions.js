@@ -17,7 +17,6 @@ const BRANCHES = ['main', 'dev'];
 const APP_CONSTANTS = {
   YouTube: 'patches/src/main/kotlin/app/morphe/patches/youtube/shared/Constants.kt',
   'YouTube Music': 'patches/src/main/kotlin/app/morphe/patches/music/shared/Constants.kt',
-  Reddit: 'patches/src/main/kotlin/app/morphe/patches/reddit/shared/Constants.kt',
 };
 
 // App dropdown value to the apps it covers.
@@ -25,7 +24,6 @@ const SELECTED_APPS = {
   YouTube: ['YouTube'],
   'YouTube Music': ['YouTube Music'],
   'YouTube and YouTube Music': ['YouTube', 'YouTube Music'],
-  Reddit: ['Reddit'],
 };
 
 /**
