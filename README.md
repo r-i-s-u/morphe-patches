@@ -35,9 +35,9 @@ All modifications made by Morphe, along with their dates, can be found in the Gi
 ## 🩹 Patches list
 
 <!-- PATCHES_START -->
-> **[v2.9.0-dev.6](https://github.com/MorpheApp/morphe-patches/releases/tag/v2.9.0-dev.6)**&nbsp;&nbsp;•&nbsp;&nbsp;`dev`&nbsp;&nbsp;•&nbsp;&nbsp;346 patches total
+> **[v2.9.0-dev.6](https://github.com/MorpheApp/morphe-patches/releases/tag/v2.9.0-dev.6)**&nbsp;&nbsp;•&nbsp;&nbsp;`dev`&nbsp;&nbsp;•&nbsp;&nbsp;349 patches total
 <details>
-<summary>📦 YouTube Music&nbsp;&nbsp;•&nbsp;&nbsp;81 patches</summary>
+<summary>📦 YouTube Music&nbsp;&nbsp;•&nbsp;&nbsp;82 patches</summary>
 <br>
 
 **🎯 Supported versions:**
@@ -70,6 +70,7 @@ All modifications made by Morphe, along with their dates, can be found in the Gi
 | [Disable swipe to change track](#disable-swipe-to-change-track) | Adds options to disable changing the track by swiping left or right on the player or the miniplayer. |  |
 | [Discord Rich Presence](#discord-rich-presence) | Adds an option to show the playing song or video on your Discord profile. |  |
 | [Downloads](#downloads) | Adds support to download songs, albums, and playlists using the in-app download button, either inside YouTube Music or with an external downloader app, and exports songs and videos saved by the app to the device. |  |
+| [Embedded GmsCore](#embedded-gmscore) | Embeds MicroG sign-in and push services in patched YouTube Music. |  |
 | [Enable audio/video switch](#enable-audio-video-switch) | Adds an option to switch between the song and the music video of a track without YouTube Music Premium, and for tracks the app has no other version for. |  |
 | [Enable debugging](#enable-debugging) | Adds options for debugging and exporting Morphe logs to the clipboard. |  |
 | [Enable exclusive audio playback](#enable-exclusive-audio-playback) | Enables the option to play audio without video. |  |
@@ -132,7 +133,7 @@ All modifications made by Morphe, along with their dates, can be found in the Gi
 </details>
 
 <details>
-<summary>📦 YouTube&nbsp;&nbsp;•&nbsp;&nbsp;152 patches</summary>
+<summary>📦 YouTube&nbsp;&nbsp;•&nbsp;&nbsp;154 patches</summary>
 <br>
 
 **🎯 Supported versions:**
@@ -188,6 +189,7 @@ All modifications made by Morphe, along with their dates, can be found in the Gi
 | [Double tap to seek](#double-tap-to-seek) | Adds additional double-tap to seek values to the YouTube settings menu. |  |
 | [Download post images](#download-post-images) | Adds a button and a menu item to download the images and GIFs of posts. |  |
 | [Downloads](#downloads) | Adds support to download videos with an external downloader app using the in-app download button or a video player action button, adds an option to download videos in-app, and exports saved videos to the device. |  |
+| [Embedded GmsCore](#embedded-gmscore) | Embeds MicroG sign-in and push services in patched YouTube. |  |
 | [Enable Shorts scrolling in incognito](#enable-shorts-scrolling-in-incognito) | Adds an option to scroll through Shorts while in incognito mode. |  |
 | [Enable debugging](#enable-debugging) | Adds options for debugging and exporting Morphe logs to the clipboard. |  |
 | [Exit fullscreen mode](#exit-fullscreen-mode) | Adds options to automatically exit fullscreen mode when a video reaches the end. |  |
@@ -294,6 +296,7 @@ All modifications made by Morphe, along with their dates, can be found in the Gi
 | [Video quality](#video-quality) | Adds options to set default video qualities and always use the advanced video quality menu. |  |
 | [Voice over translation](#voice-over-translation) | Adds additional voice over languages using text-to-speech synchronized to the video playback. |  |
 | [Wide search bar](#wide-search-bar) | Adds a wide search bar to the top of the home, subscription, notifications and You tabs. |  |
+| [YouTube web sign-in](#youtube-web-sign-in) | Opens an in-app Google web sign-in page when Add account or Sign in is selected, like the official iOS app. The signed-in account is added to Android and used by YouTube. |  |
 
 </details>
 
@@ -426,7 +429,7 @@ All modifications made by Morphe, along with their dates, can be found in the Gi
 | 💊&nbsp;Patch | 📜&nbsp;Description | ⚙️&nbsp;Options |
 |----------|----------------|-----------|
 | [Change installer source](#change-installer-source) | Spoofs the installer source so the app appears to be installed from an app store. | • Spoofed package installer name |
-| [Clone app](#clone-app) | Changes the app package name to allow installing the same app multiple times. By default ".morphe" is appended to the package name. Each cloned install must use a unique package name. Cloning does not work with all apps and using this patch may cause app crashes or other unexpected behavior. | • Package name<br>• Update permissions<br>• Update providers |
+| [Clone app](#clone-app) | Changes the app package name to allow installing the same app multiple times. By default ".morphe" is appended to the package name. Each cloned install must use a unique package name. Cloning does not work with all apps and using this patch may cause app crashes or other unexpected behavior. | • Package name<br>• GmsCore vendor id<br>• Update permissions<br>• Update providers |
 | [Disable Play Store updates](#disable-play-store-updates) | Disables Play Store updates by setting the version code to the maximum allowed. This patch may cause unexpected issues with some apps and does not work if the app is installed by root mounting |  |
 | [Override certificate pinning](#override-certificate-pinning) | Overrides certificate pinning, allowing to inspect traffic via a proxy. |  |
 | [Spoof signature](#spoof-signature) | Spoofs the package signature of the original APK. |  |
