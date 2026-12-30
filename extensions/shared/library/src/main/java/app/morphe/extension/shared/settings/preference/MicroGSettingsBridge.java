@@ -411,8 +411,9 @@ public final class MicroGSettingsBridge {
         }
         if (stored == 0) {
             String heartbeat = formatGcmHeartbeat(context, getGcmHeartbeatMs(context, key));
-            return getMicroGString(context, "push_notifications_summary_automatic",
-                    "ON / Automatic: %s", heartbeat);
+            String summary = getMicroGString(context, "push_notifications_summary_automatic",
+                    "ON / Automatic • %s", heartbeat);
+            return summary.replace(": ", " • ");
         }
         String heartbeat = formatGcmHeartbeat(context, stored * 60000);
         return getMicroGString(context, "push_notifications_summary_manual",
