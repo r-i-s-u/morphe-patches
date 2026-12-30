@@ -1,3 +1,13 @@
+## [2.0.0](https://github.com/r-i-s-u/morphe-patches/compare/v1.1.1...v2.0.0) (2026-12-30)
+
+### ⚠ BREAKING CHANGES
+
+* all Reddit patches and extensions have been removed.
+
+### ✨ New Features
+
+* remove all Reddit patches and rebrand as Risu Patches ([4949d46](https://github.com/r-i-s-u/morphe-patches/commit/4949d46020ac46d559f70a60c7878a42254ec40e))
+
 ## [1.1.1](https://github.com/r-i-s-u/morphe-patches/compare/v1.1.0...v1.1.1) (2026-12-30)
 
 ### 🐛 Bug Fixes

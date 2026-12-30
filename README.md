@@ -10,7 +10,7 @@ All modifications made by this fork, along with their dates, can be found in the
 ## 🩹 Patches list
 
 <!-- PATCHES_START -->
-> **[v1.1.1](https://github.com/r-i-s-u/morphe-patches/releases/tag/v1.1.1)**&nbsp;&nbsp;•&nbsp;&nbsp;`main`&nbsp;&nbsp;•&nbsp;&nbsp;241 patches total
+> **[v2.0.0](https://github.com/r-i-s-u/morphe-patches/releases/tag/v2.0.0)**&nbsp;&nbsp;•&nbsp;&nbsp;`main`&nbsp;&nbsp;•&nbsp;&nbsp;241 patches total
 <details>
 <summary>📦 YouTube Music&nbsp;&nbsp;•&nbsp;&nbsp;82 patches</summary>
 <br>
