@@ -76,8 +76,8 @@ private fun getFormatStyleViolations(value: String): List<String> {
 }
 
 private fun forEachString(subPath: String, action: (name: String, value: String) -> Unit) {
-    val stream = inputStreamFromBundledResource("addresources", subPath)
-        ?: throw IllegalArgumentException("Could not find resource $subPath")
+    // Translations may omit a file entirely when none of their strings are translated.
+    val stream = inputStreamFromBundledResource("addresources", subPath) ?: return
 
     stream.use {
         readXml(it).use { strings ->
@@ -101,8 +101,7 @@ internal fun main(@Suppress("unused") args: Array<String>) {
         "music",
         "shared",
         "shared-youtube",
-        "youtube",
-        "sponsorblock"
+        "youtube"
     ).forEach { appId ->
         val englishSubPath = "values/$appId/strings.xml"
         val englishParameters = mutableMapOf<String, Set<String>>()

@@ -15,7 +15,6 @@ import static app.morphe.extension.shared.StringRef.str;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.Dialog;
-import android.content.Intent;
 import android.graphics.drawable.Drawable;
 import android.os.Build;
 import android.preference.Preference;
@@ -31,12 +30,9 @@ import androidx.annotation.Nullable;
 import app.morphe.extension.shared.Logger;
 import app.morphe.extension.shared.ResourceUtils;
 import app.morphe.extension.shared.Utils;
-import app.morphe.extension.shared.patches.BaseAppRefreshRatePatch;
-import app.morphe.extension.shared.patches.CustomFontPatch;
 import app.morphe.extension.shared.patches.MicroGSupportPatch;
 import app.morphe.extension.shared.settings.BaseActivityHook;
 import app.morphe.extension.shared.settings.SharedSettings;
-import app.morphe.extension.shared.settings.SharedYouTubeSettings;
 import app.morphe.extension.shared.settings.search.BaseSearchViewController;
 import app.morphe.extension.shared.settings.search.ToolbarSearchViewController;
 import app.morphe.extension.shared.theme.ThemeUtils;
@@ -51,14 +47,6 @@ public abstract class ToolbarPreferenceFragment extends AbstractPreferenceFragme
      * The main screen, with all other screens inside it.
      */
     private PreferenceScreen mainScreen;
-
-    @Override
-    public void onActivityResult(int requestCode, int resultCode, Intent data) {
-        super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == CustomFontFilePreference.PICK_FONT_REQUEST_CODE && CustomFontPatch.isPatchIncluded()) {
-            CustomFontFilePreference.handleActivityResult(getContext(), resultCode, data);
-        }
-    }
 
     /**
      * Collects the search data after the fragment is ready.
@@ -89,18 +77,6 @@ public abstract class ToolbarPreferenceFragment extends AbstractPreferenceFragme
         mainScreen = screen;
         sortPreferenceGroups(screen);
         setPreferenceScreenToolbar(screen);
-
-        // Clunky work around until preferences are custom classes that manage themselves.
-        // A mount (root) install has its branding applied while patching and cannot change
-        // it at runtime. But the preferences must be added during patching because of
-        // difficulties detecting during patching if it's a root installation. So instead
-        // the non-functional preferences are removed during runtime.
-        if (MicroGSupportPatch.isPackageNameOriginal()) {
-            removePreferences(
-                    SharedYouTubeSettings.CUSTOM_BRANDING_ICON.key,
-                    SharedYouTubeSettings.CUSTOM_BRANDING_NOTIFICATION_ICON.key,
-                    SharedYouTubeSettings.CUSTOM_BRANDING_NAME.key);
-        }
 
         // The search bar of the main screen has an About button instead.
         if (SharedSettings.SETTINGS_SEARCH_BAR.get()) {
@@ -154,12 +130,6 @@ public abstract class ToolbarPreferenceFragment extends AbstractPreferenceFragme
 
                             // Fix the system navigation bar color for submenus.
                             setNavigationBarColor(preferenceScreenDialog.getWindow());
-
-                            // Set the refresh rate for submenus.
-                            BaseAppRefreshRatePatch.setWindowRefreshRate(
-                                    childScreen.getContext(),
-                                    preferenceScreenDialog.getWindow()
-                            );
 
                             addSystemBarsPadding(rootView);
 

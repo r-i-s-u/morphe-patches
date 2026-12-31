@@ -87,7 +87,7 @@ public final class VideoInformation extends BaseVideoInformation {
         videoIdListeners.add(listener);
     }
 
-    /** Injection point. Stored for downstream patches; SponsorBlock routes its own id hook. */
+    /** Injection point. Stores the new video id for downstream consumers. */
     public static void setVideoId(String newVideoId) {
         if (Objects.equals(newVideoId, videoId)) return;
         Logger.printDebug(() -> "VideoInformation: new video id: " + newVideoId);

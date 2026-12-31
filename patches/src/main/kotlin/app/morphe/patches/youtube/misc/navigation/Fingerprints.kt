@@ -22,7 +22,6 @@ import app.morphe.patcher.opcode
 import app.morphe.patcher.resource.ResourceType
 import app.morphe.patcher.resourceLiteral
 import app.morphe.patcher.string
-import app.morphe.patches.youtube.layout.buttons.navigation.navigationBarPatch
 import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
 
@@ -57,14 +56,6 @@ internal object InitializeButtonsFingerprint : Fingerprint(
  * Extension method, used for callback into to other patches.
  * Specifically, [navigationBarPatch].
  */
-internal object NavigationBarHookCallbackFingerprint : Fingerprint(
-    definingClass = EXTENSION_CLASS,
-    name ="navigationTabCreatedCallback",
-    accessFlags = listOf(AccessFlags.PRIVATE, AccessFlags.STATIC),
-    returnType = "V",
-    parameters = listOf(EXTENSION_NAVIGATION_BUTTON_CLASS, "Landroid/view/View;")
-)
-
 /**
  * Matches to the Enum class that looks up ordinal -> instance.
  */
@@ -239,24 +230,6 @@ internal object InitializeBottomBarContainerFingerprint : Fingerprint(
  * Every browse page is shown by this one fragment, and the endpoint it is handed names the page.
  * The browse request cannot be used instead, because a page served from cache makes no request.
  */
-internal object BrowseFragmentOnCreateViewFingerprint : Fingerprint(
-    returnType = "Landroid/view/View;",
-    parameters = listOf(
-        "Landroid/view/LayoutInflater;",
-        "Landroid/view/ViewGroup;",
-        "Landroid/os/Bundle;"
-    ),
-    filters = listOf(
-        string("Browse Fragment was given a navigation endpoint without browse data."),
-        // The endpoint of the page is read before it is checked for browse data.
-        fieldAccess(
-            opcode = Opcode.IGET_OBJECT,
-            definingClass = "this",
-            location = MatchBeforeAnywhere()
-        )
-    )
-)
-
 /**
  * The search feed is its own fragment, so it does not go through the browse fragment when
  * the user returns to it from a channel.
@@ -276,35 +249,9 @@ internal object SearchResultsFragmentOnCreateViewFingerprint : Fingerprint(
 /**
  * The search page, where the query is typed and the suggestions are shown.
  */
-internal object SearchFragmentOnCreateViewFingerprint : Fingerprint(
-    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
-    returnType = "Landroid/view/View;",
-    parameters = listOf(
-        "Landroid/view/LayoutInflater;",
-        "Landroid/view/ViewGroup;",
-        "Landroid/os/Bundle;"
-    ),
-    filters = listOf(
-        string("search-lens-button")
-    )
-)
-
 /**
  * The page of the downloads, which is not a browse page.
  */
-internal object DownloadsFragmentOnCreateViewFingerprint : Fingerprint(
-    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
-    returnType = "Landroid/view/View;",
-    parameters = listOf(
-        "Landroid/view/LayoutInflater;",
-        "Landroid/view/ViewGroup;",
-        "Landroid/os/Bundle;"
-    ),
-    filters = listOf(
-        resourceLiteral(ResourceType.LAYOUT, "downloads_page_fragment_with_constraint_layout")
-    )
-)
-
 /**
  * Controller of the tabs of a page with tabs, such as the tabs at the top of Home or the tabs of a channel.
  */
@@ -342,17 +289,3 @@ internal object TabListControllerTabSelectedFingerprint : Fingerprint(
  * Tabs of the browse response (singleColumnBrowseResultsRenderer).
  * The tab protos are converted to tab items, that are cached in a field of the class.
  */
-internal object BrowseResponseTabsFingerprint : Fingerprint(
-    interfaces = listOf("Landroid/os/Parcelable;"),
-    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL, AccessFlags.DECLARED_SYNCHRONIZED),
-    returnType = "L",
-    parameters = listOf(),
-    filters = listOf(
-        literal(58173949L),
-        methodCall(name = "stream"),
-        fieldAccess(
-            opcode = Opcode.IPUT_OBJECT,
-            definingClass = "this"
-        )
-    )
-)

@@ -39,6 +39,7 @@ public final class FixPagePaddingPatch {
      * The query text field of the search results toolbar.
      */
     private static final int SEARCH_QUERY_ID = ResourceUtils.getIdIdentifier("search_query");
+    private static final int PIVOT_BAR = ResourceUtils.getIdIdentifier("pivot_bar");
 
     /**
      * Feed list scrolls deferred until the window of the list is visible. Accessed on the main thread only.
@@ -94,25 +95,15 @@ public final class FixPagePaddingPatch {
             // The page hides the navigation bar itself, while the Hide navigation bar setting
             // hides the layout that holds it.
             Activity activity = Utils.getActivity();
-            View navigationBar = activity == null || NavigationBarPatch.PIVOT_BAR == 0
+            View navigationBar = activity == null || PIVOT_BAR == 0
                     ? null
-                    : activity.findViewById(NavigationBarPatch.PIVOT_BAR);
+                    : activity.findViewById(PIVOT_BAR);
             if (navigationBar != null && navigationBar.getVisibility() == View.GONE
                     && !isFocusInAppEngagementPanel()
                     && !isSearchShown(activity)) {
                 return original;
             }
 
-            if (playerType == PlayerType.WATCH_WHILE_MINIMIZED
-                    && !MiniplayerPatch.getCurrentMiniplayerType().isModern()
-                    && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                WindowInsets insets = activity == null
-                        ? null
-                        : activity.getWindow().getDecorView().getRootWindowInsets();
-                if (insets != null) {
-                    return Math.max(original, insets.getInsets(WindowInsets.Type.ime()).bottom);
-                }
-            }
         } catch (Exception ex) {
             Logger.printException(() -> "getKeyboardMargin failure", ex);
         }
@@ -127,8 +118,7 @@ public final class FixPagePaddingPatch {
     private static boolean isSearchShown(Activity activity) {
         // The search bar is set as closing before the exit animation, while its page is still shown.
         return NavigationBar.isSearchBarActive()
-                || isViewShown(activity, SEARCH_QUERY_ID)
-                || isViewShown(activity, NavigationBarPatch.SEARCH_EDIT_TEXT);
+                || isViewShown(activity, SEARCH_QUERY_ID);
     }
 
     private static boolean isViewShown(Activity activity, int id) {
@@ -196,9 +186,7 @@ public final class FixPagePaddingPatch {
      * @return The adjusted bottom padding with keyboard height subtracted if applicable.
      */
     public static int getAdjustedFeedListBottomPadding(View view, int bottomPadding) {
-        final int adjustedPadding = bottomPadding == 0 && pageLists.contains(view)
-                ? YouTubeGlassNavigationBar.getPageRoom()
-                : getBottomRoomWithoutKeyboard(view, bottomPadding);
+        final int adjustedPadding = getBottomRoomWithoutKeyboard(view, bottomPadding);
         if (view instanceof ViewGroup list && list.getClipToPadding()) {
             list.setClipToPadding(false);
         }
@@ -235,7 +223,6 @@ public final class FixPagePaddingPatch {
                 && (deferred != null || !view.canScrollVertically(-1));
 
         view.setPadding(left, top, right, bottom);
-        RenderNextLoggingPatch.checkEmptySpaces();
 
         if (!scrollToTop) {
             return;

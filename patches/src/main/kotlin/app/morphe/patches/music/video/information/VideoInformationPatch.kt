@@ -123,7 +123,7 @@ val musicVideoInformationPatch = patch(
         }
 
         // Feed the current playback position into the extension so getVideoTime()/seekTo() work.
-        // Inserted first so it runs before any consumer hook (e.g. SponsorBlock) added later.
+        // Inserted first so it runs before any consumer hook added later.
         musicVideoTimeHook(EXTENSION_CLASS, "setVideoTime")
 
 

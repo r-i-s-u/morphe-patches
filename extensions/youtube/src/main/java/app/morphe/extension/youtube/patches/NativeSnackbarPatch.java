@@ -134,7 +134,6 @@ public final class NativeSnackbarPatch {
                 offset = Math.max(0, paddingBottom - neededPadding);
             }
 
-            offset -= YouTubeGlassNavigationBar.getAddedRoomOnScreen();
             if (offset == 0) {
                 return;
             }

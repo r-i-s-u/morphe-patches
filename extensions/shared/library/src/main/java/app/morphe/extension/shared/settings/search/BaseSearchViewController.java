@@ -20,7 +20,6 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Color;
-import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
@@ -28,13 +27,11 @@ import android.preference.Preference;
 import android.preference.PreferenceCategory;
 import android.preference.PreferenceGroup;
 import android.preference.PreferenceScreen;
-import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.LayoutInflater;
 import android.view.Menu;
 import android.view.MenuItem;
-import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
@@ -45,7 +42,6 @@ import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ListView;
 import android.widget.SearchView;
-import android.widget.TextView;
 import android.widget.Toolbar;
 
 import androidx.annotation.Nullable;
@@ -55,7 +51,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -103,15 +98,6 @@ public abstract class BaseSearchViewController {
     protected final Map<String, BaseSearchResultItem> keyToSearchItem;
     protected final Toolbar toolbar;
     protected MenuItem searchMenuItem;
-    /**
-     * The search icon with the AI badge, created once AI search is on.
-     */
-    @Nullable
-    private AiSearchIconDrawable aiSearchIcon;
-    /**
-     * The search field background, with a border that shows when AI search is on.
-     */
-    private AiSearchBorderDrawable searchViewBorder;
     protected FrameLayout overlayContainer;
     protected final FrameLayout searchContainer;
     @Nullable
@@ -141,16 +127,6 @@ public abstract class BaseSearchViewController {
      */
     @Nullable
     protected Pattern currentQueryPattern;
-
-    @Nullable
-    protected SearchAssistant searchAssistant;
-    /**
-     * Rows of the search assistant, shown above the search results while the query is
-     * {@link #assistantRowsQuery}.
-     */
-    private List<SearchAssistant.Row> assistantRows = Collections.emptyList();
-    @Nullable
-    private String assistantRowsQuery;
 
     /**
      * Result rows read the preferences when they are bound, so any preference that updates itself
@@ -302,8 +278,7 @@ public abstract class BaseSearchViewController {
         background.setShape(GradientDrawable.RECTANGLE);
         background.setCornerRadius(Dim.dp28);
         background.setColor(getSearchFieldColor());
-        searchViewBorder = new AiSearchBorderDrawable(background);
-        searchView.setBackground(searchViewBorder);
+        searchView.setBackground(background);
         searchView.setQueryHint(getSearchHint());
 
         // Set text size.
@@ -431,41 +406,6 @@ public abstract class BaseSearchViewController {
     }
 
     /**
-     * Shows the search icon with or without the AI badge, depending on whether AI search is on.
-     *
-     * @param animate If the badge is shown, the search is closed and the user has not closed the
-     *                assistant guide, glows the icon briefly, or spins a border around the wide
-     *                search bar.
-     */
-    public void updateSearchIcon(boolean animate) {
-        final boolean aiSearchOn = isAiSearchOn();
-        Drawable icon;
-        if (aiSearchOn) {
-            if (aiSearchIcon == null) {
-                aiSearchIcon = new AiSearchIconDrawable(createSearchIcon());
-            }
-            icon = aiSearchIcon;
-        } else {
-            stopSearchIconAnimation();
-            icon = createSearchIcon();
-        }
-
-        if (wideSearchBar) {
-            setSearchFieldIcon(icon);
-        } else {
-            searchMenuItem.setIcon(icon);
-        }
-
-        if (aiSearchOn && animate && !isSearchActive && !isGuideDismissed()) {
-            if (wideSearchBar) {
-                searchViewBorder.startSpin();
-            } else {
-                aiSearchIcon.startPulse();
-            }
-        }
-    }
-
-    /**
      * Sets the icon at the start of the wide search bar.
      */
     private void setSearchFieldIcon(Drawable icon) {
@@ -480,29 +420,6 @@ public abstract class BaseSearchViewController {
         Drawable icon = getSearchIconDrawable();
         icon.setTint(getIconColor());
         return icon;
-    }
-
-    private boolean isAiSearchOn() {
-        return searchAssistant != null && searchAssistant.isEnabled();
-    }
-
-    private boolean isGuideDismissed() {
-        return searchAssistant != null && searchAssistant.isGuideDismissed();
-    }
-
-    /**
-     * @return If the search bar glows briefly when the search opens. The guide of the assistant
-     *         is then not shown, so the glow shows that the search is an AI search.
-     */
-    private boolean glowsOnOpen() {
-        return isAiSearchOn() && isGuideDismissed();
-    }
-
-    private void stopSearchIconAnimation() {
-        if (aiSearchIcon != null) {
-            aiSearchIcon.cancelPulse();
-        }
-        searchViewBorder.cancelAnimation();
     }
 
     /**
@@ -556,14 +473,6 @@ public abstract class BaseSearchViewController {
         // Not focusable, so the keyboard does not open with the settings.
         searchEditText.setFocusable(false);
         searchEditText.setOnClickListener(v -> openSearch());
-        // Glow on touch down. Opening the search the first time takes a while, and the glow
-        // would only start after that if it was started by the click.
-        searchEditText.setOnTouchListener((v, event) -> {
-            if (event.getActionMasked() == MotionEvent.ACTION_DOWN && !isSearchActive && glowsOnOpen()) {
-                searchViewBorder.startGlow();
-            }
-            return false;
-        });
         // The buttons next to the field stay visible while not searching.
         // All toolbar buttons except the hidden search button.
         setSearchViewEndMargin(Dim.dp8 + (toolbar.getMenu().size() - 1) * Dim.dp48);
@@ -622,9 +531,6 @@ public abstract class BaseSearchViewController {
                     if (!queryTrimmed.isEmpty()) {
                         searchHistoryManager.saveSearchQuery(queryTrimmed);
                     }
-                    if (searchAssistant != null && isSearchActive) {
-                        searchAssistant.onQueryChanged(queryTrimmed, true);
-                    }
                 } catch (Exception ex) {
                     Logger.printException(() -> "onQueryTextSubmit failure", ex);
                 }
@@ -642,9 +548,6 @@ public abstract class BaseSearchViewController {
                         return true;
                     }
 
-                    if (!trimmedText.equals(assistantRowsQuery)) {
-                        clearAssistantRows();
-                    }
                     if (trimmedText.isEmpty()) {
                         // If empty query: show history.
                         hideSearchResults();
@@ -653,9 +556,6 @@ public abstract class BaseSearchViewController {
                         // If it has search text: hide history and show search results.
                         hideSearchHistory();
                         filterAndShowResults(newText);
-                    }
-                    if (searchAssistant != null) {
-                        searchAssistant.onQueryChanged(trimmedText, false);
                     }
                 } catch (Exception ex) {
                     Logger.printException(() -> "onQueryTextChange failure", ex);
@@ -784,20 +684,12 @@ public abstract class BaseSearchViewController {
         String queryLower = Utils.normalizeTextToLowercase(query);
         currentQueryPattern = Pattern.compile(Pattern.quote(queryLower), Pattern.CASE_INSENSITIVE);
 
-        // Settings the assistant shows are not repeated in the results.
-        Set<BaseSearchResultItem> assistantItems = new HashSet<>();
-        for (SearchAssistant.Row row : assistantRows) {
-            if (row.item != null) {
-                assistantItems.add(row.item);
-            }
-        }
-
         List<BaseSearchResultItem> matched = new ArrayList<>();
         if (subPageKey != null) {
             // Results of the sub-page first, so the result limit does not cut them off.
-            addMatches(matched, queryLower, assistantItems, true);
+            addMatches(matched, queryLower, true);
         }
-        addMatches(matched, queryLower, assistantItems, false);
+        addMatches(matched, queryLower, false);
 
         // Build filteredSearchItems, inserting parent enablers for disabled dependents.
         Set<String> addedParentKeys = new HashSet<>(2 * matched.size());
@@ -810,7 +702,7 @@ public abstract class BaseSearchViewController {
                     for (Setting<?> parentSetting : parentSettings) {
                         BaseSearchResultItem parentItem = keyToSearchItem.get(parentSetting.key);
                         if (parentItem != null && !addedParentKeys.contains(parentSetting.key)) {
-                            if (!parentItem.matchesQuery(queryLower) && !assistantItems.contains(parentItem)) {
+                            if (!parentItem.matchesQuery(queryLower)) {
                                 filteredSearchItems.add(parentItem);
                             }
                             addedParentKeys.add(parentSetting.key);
@@ -841,7 +733,6 @@ public abstract class BaseSearchViewController {
             filteredSearchItems.clear();
             filteredSearchItems.addAll(displayItems);
         }
-        addAssistantRows(!assistantItems.isEmpty());
         // Show "No results found" if search results are empty.
         if (filteredSearchItems.isEmpty()) {
             Preference noResultsPreference = new Preference(activity);
@@ -862,105 +753,12 @@ public abstract class BaseSearchViewController {
      *
      * @param inSubPage Add only the items of the sub-page, or only the other items.
      */
-    private void addMatches(List<BaseSearchResultItem> matched, String queryLower,
-                            Set<BaseSearchResultItem> assistantItems, boolean inSubPage) {
+    private void addMatches(List<BaseSearchResultItem> matched, String queryLower, boolean inSubPage) {
         for (BaseSearchResultItem item : allSearchItems) {
             if (matched.size() >= MAX_SEARCH_RESULTS) break;
-            if (isInSubPage(item) == inSubPage && item.matchesQuery(queryLower)
-                    && !assistantItems.contains(item)) {
+            if (isInSubPage(item) == inSubPage && item.matchesQuery(queryLower)) {
                 matched.add(item);
             }
-        }
-    }
-
-    /**
-     * Puts the rows of the search assistant above the search results. Each setting gets the path
-     * heading the search results have, unless the setting before it has the same path.
-     *
-     * @param hasAssistantSettings If any assistant row is a setting.
-     */
-    private void addAssistantRows(boolean hasAssistantSettings) {
-        if (assistantRows.isEmpty()) {
-            return;
-        }
-        List<BaseSearchResultItem> rows = new ArrayList<>(2 * assistantRows.size() + 1);
-        String currentPath = null;
-        for (SearchAssistant.Row row : assistantRows) {
-            if (row.view != null) {
-                rows.add(new BaseSearchResultItem.ViewItem(row.view));
-                currentPath = null;
-                continue;
-            }
-            BaseSearchResultItem item = row.item;
-            if (item == null) {
-                continue;
-            }
-            if (!item.navigationPath.isEmpty() && !item.navigationPath.equals(currentPath)) {
-                rows.add(new BaseSearchResultItem.GroupHeaderItem(item));
-            }
-            currentPath = item.navigationPath;
-            rows.add(item);
-        }
-        if (hasAssistantSettings && !filteredSearchItems.isEmpty()) {
-            rows.add(new BaseSearchResultItem.ViewItem(
-                    createSectionHeader(str("morphe_settings_search_more_results"))));
-        }
-        filteredSearchItems.addAll(0, rows);
-    }
-
-    private View createSectionHeader(String text) {
-        TextView view = new TextView(activity);
-        view.setText(text);
-        view.setPadding(Dim.dp16, Dim.dp16, Dim.dp16, Dim.dp4);
-        ThemeUtils.setThemeTextStyle(view, android.R.attr.textAppearanceSmall,
-                android.R.attr.textColorSecondary);
-        view.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        view.setTypeface(view.getTypeface(), Typeface.BOLD);
-        return view;
-    }
-
-    private void clearAssistantRows() {
-        assistantRows = Collections.emptyList();
-        assistantRowsQuery = null;
-    }
-
-    /**
-     * @param assistant Adds its results above the search results, or null for none.
-     */
-    public void setSearchAssistant(@Nullable SearchAssistant assistant) {
-        searchAssistant = assistant;
-        updateSearchIcon(animatesOnOpen());
-    }
-
-    /**
-     * @return If the search icon or search bar animates when the settings open.
-     */
-    protected boolean animatesOnOpen() {
-        return true;
-    }
-
-    /**
-     * @return The trimmed text of the search field.
-     */
-    public String getCurrentQuery() {
-        CharSequence query = searchView.getQuery();
-        return query != null ? query.toString().trim() : "";
-    }
-
-    /**
-     * Shows rows of the search assistant above the search results, replacing any shown before.
-     *
-     * @param query The query the rows are for. They are dropped if the query changed since.
-     * @param rows  Empty to show only the search results.
-     */
-    public void showAssistantRows(String query, List<SearchAssistant.Row> rows) {
-        if (!isSearchActive || !query.equals(getCurrentQuery())) {
-            return;
-        }
-        assistantRows = new ArrayList<>(rows);
-        assistantRowsQuery = query;
-        if (!query.isEmpty()) {
-            filterAndShowResults(query);
         }
     }
 
@@ -984,15 +782,6 @@ public abstract class BaseSearchViewController {
             stopBackCallback = BackCallback.register(window, this::handleBackPress);
         }
 
-        if (aiSearchIcon != null) {
-            aiSearchIcon.cancelPulse();
-        }
-        if (!glowsOnOpen()) {
-            searchViewBorder.cancelAnimation();
-        } else if (!searchViewBorder.isAnimating()) {
-            // Not started yet on touch down, such as with the search button or TalkBack.
-            searchViewBorder.startGlow();
-        }
         setMenuItemsVisible(false);
         toolbar.setTitle("");
         searchContainer.setVisibility(View.VISIBLE);
@@ -1012,10 +801,6 @@ public abstract class BaseSearchViewController {
     public void closeSearch() {
         isSearchActive = false;
         isShowingSearchHistory = false;
-        clearAssistantRows();
-        if (searchAssistant != null) {
-            searchAssistant.onSearchClosed();
-        }
         Setting.preferences.preferences.unregisterOnSharedPreferenceChangeListener(preferenceChangeListener);
 
         if (stopBackCallback != null) {
@@ -1059,11 +844,7 @@ public abstract class BaseSearchViewController {
      * Shows the search history if enabled.
      */
     protected void showSearchHistory() {
-        View assistantHeader = searchAssistant != null
-                ? searchAssistant.getHistoryHeaderView()
-                : null;
-        searchHistoryManager.setHeaderView(assistantHeader);
-        if (searchHistoryManager.isSearchHistoryEnabled() || assistantHeader != null) {
+        if (searchHistoryManager.isSearchHistoryEnabled()) {
             overlayContainer.setVisibility(View.VISIBLE);
             searchHistoryManager.showSearchHistory();
             isShowingSearchHistory = true;

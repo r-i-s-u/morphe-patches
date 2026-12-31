@@ -30,10 +30,6 @@ import app.morphe.extension.shared.patches.BaseVideoInformation;
 import app.morphe.extension.shared.patches.ExoPlayerInterface;
 import app.morphe.extension.shared.patches.components.ContextInterface;
 import app.morphe.extension.shared.ui.ViewDirection;
-import app.morphe.extension.youtube.patches.captions.NekoCap;
-import app.morphe.extension.youtube.patches.originaltitles.RestoreOriginalTitlesPatch;
-import app.morphe.extension.youtube.patches.playback.speed.RememberPlaybackSpeedPatch;
-import app.morphe.extension.youtube.patches.voiceovertranslation.VoiceOverTranslationPatch;
 import app.morphe.extension.youtube.settings.Settings;
 import app.morphe.extension.youtube.shared.Event;
 import app.morphe.extension.youtube.shared.PlayerType;
@@ -250,7 +246,6 @@ public final class VideoInformation extends BaseVideoInformation {
         playerVideo.videoIdSet = false;
         playerVideo.captionPlaybackEpoch = new Object();
         playerVideo.playerControllerRef = playerControllerRef;
-        if (playerVideo == getPlayerVideo()) NekoCap.observe("");
         playerVideo.videoLength = 0;
         playerVideo.channelId = "";
         playerVideo.channelName = "";
@@ -350,7 +345,7 @@ public final class VideoInformation extends BaseVideoInformation {
             }
             // playbackSpeed = DEFAULT_PLAYBACK_SPEED; // Captured at video start, interferes otherwise.
             playbackSpeedFormattedString = "";
-            final float audioPitchOverride = RememberPlaybackSpeedPatch.getPlaybackAudioPitchOverride();
+            final float audioPitchOverride = -1.0f;
             PlayerType playerType = PlayerType.getCurrent();
             final boolean noWatchWhilePlayerActive = playerType.isNoneOrHidden() ||
                     playerType == PlayerType.INLINE_MINIMAL;
@@ -407,8 +402,7 @@ public final class VideoInformation extends BaseVideoInformation {
      * @return Playback speed to use.
      */
     public static float overridePlaybackSpeed(float speed) {
-        // Shorts ignore changePlaybackSpeed(), so their speed is forced here instead.
-        return RememberPlaybackSpeedPatch.getPlaybackSpeedInShorts(speed);
+        return speed;
     }
 
     /**
@@ -468,7 +462,7 @@ public final class VideoInformation extends BaseVideoInformation {
      */
     public static String getVideoTitle() {
         PlayerVideo playerVideo = getPlayerVideo();
-        return RestoreOriginalTitlesPatch.getTitle(playerVideo.videoId, playerVideo.videoTitle);
+        return playerVideo.videoTitle;
     }
 
     /**
@@ -480,7 +474,7 @@ public final class VideoInformation extends BaseVideoInformation {
      *         or the title restored by {@link RestoreOriginalTitlesPatch} if enabled.
      */
     public static String getMiniplayerVideoName() {
-        return RestoreOriginalTitlesPatch.getTitle(regularPlayerVideo.videoId, regularPlayerVideo.videoTitle);
+        return regularPlayerVideo.videoTitle;
     }
 
     /**
@@ -510,10 +504,8 @@ public final class VideoInformation extends BaseVideoInformation {
         playerVideo.videoIdSet = true;
         if (changed) {
             Logger.printDebug(() -> "New video ID: " + newlyLoadedVideoId);
-            LocalQueuePatch.onVideoChanged(newlyLoadedVideoId);
             onVideoIdChange.invoke(newlyLoadedVideoId);
         }
-        if (changed || firstPublication) NekoCap.observe(getVideoId());
     }
 
     /**
@@ -611,7 +603,7 @@ public final class VideoInformation extends BaseVideoInformation {
     public static void videoSpeedChanged(float videoSpeed) {
         // The Shorts player reports its own speed when a Short loads,
         // but plays at the overridden Shorts speed.
-        final float currentVideoSpeed = RememberPlaybackSpeedPatch.getPlaybackSpeedInShorts(videoSpeed);
+        final float currentVideoSpeed = videoSpeed;
         Logger.printDebug(() -> "Video speed changed: " + currentVideoSpeed);
         // An exception occurs when the playback speed dialog is opened by an overlay button while 'Restore old playback speed menu' is off.
         // Update the formatted string value to avoid the exception.
@@ -634,13 +626,7 @@ public final class VideoInformation extends BaseVideoInformation {
             return;
         }
 
-        RememberPlaybackSpeedPatch.userSelectedPlaybackAudioPitch(playbackAudioPitch);
-        if (!Settings.PLAYBACK_AUDIO_TIME_STRETCHING.get() && previousPlaybackSpeed != playbackSpeed) {
-            RememberPlaybackSpeedPatch.userSelectedPlaybackSpeed(playbackSpeed);
-            applyUserSelectedPlaybackSpeed(playbackSpeed);
-        } else {
-            setPlaybackParameters(playbackSpeed, playbackAudioPitch);
-        }
+        setPlaybackParameters(playbackSpeed, playbackAudioPitch);
     }
 
     /**
@@ -653,10 +639,6 @@ public final class VideoInformation extends BaseVideoInformation {
         Logger.printDebug(() -> "User selected playback speed: " + userSelectedPlaybackSpeed);
         onUserSelectedPlaybackSpeed.invoke(userSelectedPlaybackSpeed);
         updatePlaybackSpeedValue(userSelectedPlaybackSpeed);
-        if (isPlaybackAudioPitchLinked()) {
-            RememberPlaybackSpeedPatch.userSelectedPlaybackAudioPitch(userSelectedPlaybackSpeed);
-        }
-
         // An exception occurs when the playback speed dialog is opened by an overlay button while 'Restore old playback speed menu' is off.
         // Update the formatted string value to avoid the exception.
         playbackSpeedFormattedString = formatSpeedStringX(userSelectedPlaybackSpeed);
@@ -785,7 +767,6 @@ public final class VideoInformation extends BaseVideoInformation {
                 Logger.printDebug(() -> "Cannot seekTo because player controller is null");
             } else {
                 if (controller.patch_seekTo(adjustedSeekTime)) {
-                    VoiceOverTranslationPatch.onVideoSeeked();
                     return true;
                 }
                 Logger.printDebug(() -> "seekTo did not succeeded. Trying MXD.");
@@ -808,7 +789,6 @@ public final class VideoInformation extends BaseVideoInformation {
             }
 
             final boolean mdxSeekSuccessful = controller.patch_seekTo(adjustedSeekTime);
-            if (mdxSeekSuccessful) VoiceOverTranslationPatch.onVideoSeeked();
             return mdxSeekSuccessful;
         } catch (Exception ex) {
             Logger.printException(() -> "seekTo failure", ex);
@@ -995,7 +975,6 @@ public final class VideoInformation extends BaseVideoInformation {
         }
 
         Logger.printDebug(() -> "isLiveStream: " + nowLive);
-        RememberPlaybackSpeedPatch.onLiveStreamChanged(nowLive);
     }
 
     /**
@@ -1190,10 +1169,6 @@ public final class VideoInformation extends BaseVideoInformation {
             return;
         }
 
-        RememberPlaybackSpeedPatch.userSelectedPlaybackSpeed(playbackSpeed);
-        if (isPlaybackAudioPitchLinked()) {
-            RememberPlaybackSpeedPatch.userSelectedPlaybackAudioPitch(playbackAudioPitch);
-        }
         applyUserSelectedPlaybackSpeed(playbackSpeed);
     }
 
@@ -1212,7 +1187,6 @@ public final class VideoInformation extends BaseVideoInformation {
      */
     private static void applyUserSelectedPlaybackSpeed(float speed) {
         if (ShortsPlayerState.isOpen()) {
-            RememberPlaybackSpeedPatch.setShortsSelectedPlaybackSpeed(speed);
             setPlaybackParameters(speed, playbackAudioPitch);
             return;
         }

@@ -8,16 +8,13 @@
 package app.morphe.extension.shared.settings.search;
 
 import android.app.Activity;
-import android.preference.Preference;
 import android.preference.PreferenceScreen;
-import android.view.View;
 import android.widget.Toolbar;
 
 import app.morphe.extension.shared.ResourceType;
 import app.morphe.extension.shared.ResourceUtils;
 import app.morphe.extension.shared.settings.BaseActivityHook;
 import app.morphe.extension.shared.settings.preference.ToolbarButtons;
-import app.morphe.extension.shared.sponsorblock.objects.SegmentCategoryPreference;
 
 /**
  * Search view controller of the YouTube and YouTube Music settings activity.
@@ -61,9 +58,4 @@ public class ToolbarSearchViewController extends BaseSearchViewController {
         BaseActivityHook.closeSettings(activity);
     }
 
-    @Override
-    protected void bindColorDot(View colorDot, Preference preference) {
-        SegmentCategoryPreference.bindColorTarget(colorDot,
-                preference instanceof SegmentCategoryPreference categoryPref ? categoryPref : null);
-    }
 }

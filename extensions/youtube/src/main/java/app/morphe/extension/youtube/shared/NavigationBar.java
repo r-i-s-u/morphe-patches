@@ -39,10 +39,6 @@ import app.morphe.extension.shared.Utils;
 import app.morphe.extension.shared.patches.components.ContextInterface;
 import app.morphe.extension.shared.ui.AfterDetached;
 import app.morphe.extension.shared.ui.ViewParents;
-import app.morphe.extension.youtube.patches.ClassicSubscriptionsLayoutPatch;
-import app.morphe.extension.youtube.patches.UnwatchedVideosButton;
-import app.morphe.extension.youtube.patches.ghostplay.GhostPlayPatch;
-import app.morphe.extension.youtube.patches.ghostplay.GhostPlayToolbarButton;
 import app.morphe.extension.youtube.patches.spoof.SpoofAppVersionPatch;
 import app.morphe.extension.youtube.settings.Settings;
 
@@ -54,29 +50,6 @@ public final class NavigationBar {
      */
     public interface AppCompatToolbarPatchInterface {
         Drawable patch_getNavigationIcon();
-    }
-
-    /**
-     * Implemented on the native browse fragment, which Android tags on its root view.
-     */
-    public interface BrowsePage {
-        @Nullable
-        String patch_getBrowseId();
-
-        /**
-         * Calls the hooks of the browse id with the browse id of this page, as when the page is opened.
-         */
-        void patch_showBrowseId();
-    }
-
-    /**
-     * Implemented on the fragment of the search results.
-     */
-    public interface SearchResultsPage {
-        /**
-         * Calls the hooks of the search results, as when the search results are opened.
-         */
-        void patch_showSearchResults();
     }
 
     /**
@@ -121,7 +94,6 @@ public final class NavigationBar {
     public static void searchBarResultsViewLoaded(View searchbarResults) {
         searchBarResultsRef = new WeakReference<>(searchbarResults);
         isSearchBarAttached = searchbarResults.isAttachedToWindow();
-        UnwatchedVideosButton.refresh();
 
         searchbarResults.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
             @Override
@@ -132,8 +104,7 @@ public final class NavigationBar {
                 }
                 if (view == searchBarResultsRef.get()) {
                     isSearchBarAttached = true;
-                    UnwatchedVideosButton.refresh();
-                    Logger.printVerbose(() -> "Search bar shown");
+                                Logger.printVerbose(() -> "Search bar shown");
                 }
             }
 
@@ -146,8 +117,7 @@ public final class NavigationBar {
                 if (view == searchBarResultsRef.get()) {
                     // View#isShown() is still true while the detach listeners are called.
                     isSearchBarAttached = false;
-                    UnwatchedVideosButton.refresh();
-                    Logger.printVerbose(() -> "Search bar hidden");
+                                Logger.printVerbose(() -> "Search bar hidden");
                 }
             }
         });
@@ -179,9 +149,6 @@ public final class NavigationBar {
         toolbarResultsRef = new WeakReference<>(toolbar);
         toolbarLayoutRef = new WeakReference<>(layout);
 
-        if (GhostPlayPatch.isPatchIncluded()) {
-            GhostPlayToolbarButton.attachToToolbar(layout);
-        }
     }
 
     /**
@@ -202,7 +169,7 @@ public final class NavigationBar {
     }
 
     /**
-     * The search results are kept hidden under the page opened from them (see DisableAutoFeedRefreshPatch),
+     * The search results are kept hidden under the page opened from them ,
      * so the search bar of the closing search can stay attached but hidden instead of detaching.
      * Then it is no longer closing, and it is active as soon as the search results are shown again.
      */
@@ -310,7 +277,7 @@ public final class NavigationBar {
 
     /**
      * Called when a kept page that shows no back button, Home or Subscriptions, is shown again
-     * (see DisableAutoFeedRefreshPatch).
+     * .
      * The page sets its toolbar buttons at once, but the toolbar removes the back button of the previous page
      * later, so until then the back button is not the one of the shown page.
      */
@@ -323,7 +290,7 @@ public final class NavigationBar {
     }
 
     /**
-     * Called when a page is opened, and not a kept page shown again (see DisableAutoFeedRefreshPatch).
+     * Called when a page is opened, and not a kept page shown again .
      */
     public static void pageOpened() {
         previousPageBackButtonRef = new WeakReference<>(null);
@@ -848,11 +815,11 @@ public final class NavigationBar {
             Logger.printDebug(() -> "Tab selected: " + tabIdentifier);
 
             if (SUBSCRIPTIONS_HOME_TAB_IDENTIFIER.equals(tabIdentifier)
-                    || ClassicSubscriptionsLayoutPatch.SUBSCRIPTIONS_BROWSE_ID.equals(tabIdentifier)) {
+                    || "FEsubscriptions".equals(tabIdentifier)) {
                 subscriptionsTabListRef = new WeakReference<>(tabList);
             } else if (tabList == subscriptionsTabListRef.get()
                     // A Home page that is opened again starts with its Home tab selected.
-                    || ClassicSubscriptionsLayoutPatch.HOME_BROWSE_ID.equals(tabIdentifier)) {
+                    || "FEwhat_to_watch".equals(tabIdentifier)) {
                 subscriptionsTabListRef = new WeakReference<>(null);
             }
         } catch (Exception ex) {

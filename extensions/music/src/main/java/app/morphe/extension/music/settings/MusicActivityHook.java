@@ -23,7 +23,6 @@ import android.view.View;
 
 import androidx.annotation.Nullable;
 
-import app.morphe.extension.music.settings.assistant.MusicSettingsAssistantHost;
 import app.morphe.extension.music.settings.preference.MusicPreferenceFragment;
 import app.morphe.extension.shared.Logger;
 import app.morphe.extension.shared.ResourceType;
@@ -175,11 +174,6 @@ public class MusicActivityHook extends BaseActivityHook {
                 activity.finish();
             }
         };
-    }
-
-    @Override
-    protected void attachSettingsAssistant(Activity activity, BaseSearchViewController controller) {
-        MusicSettingsAssistantHost.attach(activity, controller);
     }
 
     /**

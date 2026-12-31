@@ -34,7 +34,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
 
-import app.morphe.extension.music.patches.ChangeHeaderPatch;
 import app.morphe.extension.shared.Logger;
 import app.morphe.extension.shared.ResourceType;
 import app.morphe.extension.shared.ResourceUtils;
@@ -303,9 +302,6 @@ public class LightThemePatch {
                 if (id != 0) {
                     addHeaderLogo(logos, Utils.getContext().getDrawable(id));
                 }
-            }
-            for (ChangeHeaderPatch.HeaderLogo logo : ChangeHeaderPatch.HeaderLogo.values()) {
-                addHeaderLogo(logos, logo.getPreview());
             }
             headerLogos = logos;
         }

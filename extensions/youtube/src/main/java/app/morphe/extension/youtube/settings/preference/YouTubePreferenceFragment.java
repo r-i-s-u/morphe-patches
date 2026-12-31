@@ -12,15 +12,13 @@ package app.morphe.extension.youtube.settings.preference;
 
 import android.app.Activity;
 import android.app.Dialog;
-import android.content.Intent;
 import android.preference.PreferenceScreen;
 import android.widget.Toolbar;
 
+import android.content.Intent;
+
 import app.morphe.extension.shared.Logger;
 import app.morphe.extension.shared.settings.preference.ToolbarPreferenceFragment;
-import app.morphe.extension.youtube.patches.HideStatusBarPatch;
-import app.morphe.extension.youtube.patches.captions.CaptionSettingsMigration;
-import app.morphe.extension.youtube.settings.Settings;
 import app.morphe.extension.youtube.settings.YouTubeActivityHook;
 
 /**
@@ -28,12 +26,6 @@ import app.morphe.extension.youtube.settings.YouTubeActivityHook;
  */
 @SuppressWarnings("deprecation")
 public class YouTubePreferenceFragment extends ToolbarPreferenceFragment {
-    @Override
-    protected String prepareImportedSettings(String replacementSettings) {
-        return CaptionSettingsMigration.prepareBackup(replacementSettings,
-                Settings.CAPTION_STYLE.get(), Settings.BILINGUAL_CAPTION_STYLE.get());
-    }
-
     /**
      * Initializes the preference fragment.
      */
@@ -73,20 +65,4 @@ public class YouTubePreferenceFragment extends ToolbarPreferenceFragment {
     /**
      * Perform actions after toolbar setup.
      */
-    @Override
-    protected void onPostToolbarSetup(Toolbar toolbar, Dialog preferenceScreenDialog) {
-        HideStatusBarPatch.hideStatusBar(preferenceScreenDialog);
-
-        super.onPostToolbarSetup(toolbar, preferenceScreenDialog);
-    }
-
-    @Override
-    public void onActivityResult(int requestCode, int resultCode, Intent data) {
-        super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == CustomSeekbarThumbPreference.PICK_THUMB_REQUEST_CODE) {
-            CustomSeekbarThumbPreference.handleActivityResult(getContext(), resultCode, data);
-        } else if (requestCode == ShortsLikePhotoPreference.PICK_PHOTO_REQUEST_CODE) {
-            ShortsLikePhotoPreference.handleActivityResult(getContext(), resultCode, data);
-        }
-    }
 }

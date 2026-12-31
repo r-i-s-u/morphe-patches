@@ -23,8 +23,3 @@ files:
       translation: patches/src/main/resources/addresources/values-%android_code%/shared-youtube/strings.xml
       dest: '/Patches/shared-youtube.xml'
       skip_untranslated_strings: true
-
-    - source: patches/src/main/resources/addresources/values/sponsorblock/strings.xml
-      translation: patches/src/main/resources/addresources/values-%android_code%/sponsorblock/strings.xml
-      dest: '/Patches/sponsorblock.xml'
-      skip_untranslated_strings: true

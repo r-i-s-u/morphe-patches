@@ -26,7 +26,6 @@ import app.morphe.patcher.resource.ResourceType
 import app.morphe.patcher.resourceLiteral
 import app.morphe.patcher.string
 import app.morphe.patches.shared.misc.videoinformation.VideoQualityFingerprint
-import app.morphe.patches.youtube.video.information.PlaybackSpeedOnItemClickFingerprint
 import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
 
@@ -249,29 +248,6 @@ internal object ToolBarButtonFingerprint : Fingerprint(
             name = "setImageDrawable",
             location = MatchAfterWithin(4)
         )
-    )
-)
-
-/**
- * Returns the playback speed menu fragment, which is looked up by its tag.
- * Other menu fragments have the same method.
- */
-internal object PlaybackSpeedOnItemClickParentFingerprint : Fingerprint(
-    classFingerprint = PlaybackSpeedOnItemClickFingerprint,
-    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.STATIC),
-    returnType = "L",
-    parameters = listOf("L", "Ljava/lang/String;"),
-    filters = listOf(
-        methodCall(name = "getSupportFragmentManager", location = MatchFirst()),
-        opcode(Opcode.MOVE_RESULT_OBJECT, location = MatchAfterImmediately()),
-        methodCall(
-            returnType = "L",
-            parameters = listOf("Ljava/lang/String;"),
-            location = MatchAfterImmediately()
-        ),
-        opcode(Opcode.MOVE_RESULT_OBJECT, location = MatchAfterImmediately()),
-        opcode(Opcode.IF_EQZ, location = MatchAfterImmediately()),
-        opcode(Opcode.CHECK_CAST, location = MatchAfterImmediately()),
     )
 )
 

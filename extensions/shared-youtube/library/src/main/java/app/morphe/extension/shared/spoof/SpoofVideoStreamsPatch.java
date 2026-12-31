@@ -38,7 +38,6 @@ import app.morphe.extension.shared.Logger;
 import app.morphe.extension.shared.Utils;
 import app.morphe.extension.shared.innertube.SavedVideo.OfflineStateAction;
 import app.morphe.extension.shared.innertube.SavedVideo.SavedPlayerResponse;
-import app.morphe.extension.shared.patches.DownloadMode;
 import app.morphe.extension.shared.patches.MediaHttpHeader;
 import app.morphe.extension.shared.patches.MediaHttpRequest;
 import app.morphe.extension.shared.settings.AppLanguage;
@@ -826,9 +825,7 @@ public class SpoofVideoStreamsPatch {
      */
     public static boolean isPlainStreamRequest(@Nullable String url) {
         try {
-            // Saved videos use plain streams of other clients, even if spoofing is off.
-            if ((!SPOOF_VIDEO_STREAMS && SharedYouTubeSettings.DOWNLOAD_MODE.get() != DownloadMode.IN_APP)
-                    || url == null || !url.contains(STREAM_URL_PATH)) {
+            if (!SPOOF_VIDEO_STREAMS || url == null || !url.contains(STREAM_URL_PATH)) {
                 return false;
             }
 

@@ -951,7 +951,7 @@ public final class CustomDialog {
     }
 
     /**
-     * Creates the dimmed title of a section of the dialog content, such as above a {@link ChoiceGroup}.
+     * Creates the dimmed title of a section of the dialog content, such as above a choice group.
      */
     public static TextView createSectionTitle(Context context, CharSequence text) {
         TextView title = createSecondaryText(context, text, 14);

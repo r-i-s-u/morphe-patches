@@ -30,7 +30,6 @@ import app.morphe.extension.shared.Logger;
 import app.morphe.extension.shared.ResourceType;
 import app.morphe.extension.shared.ResourceUtils;
 import app.morphe.extension.shared.Utils;
-import app.morphe.extension.shared.patches.SettingsAssistantPatch;
 import app.morphe.extension.shared.patches.SettingsNamePatch;
 import app.morphe.extension.shared.settings.preference.AbstractPreferenceFragment;
 import app.morphe.extension.shared.settings.preference.ToolbarPreferenceFragment;
@@ -171,9 +170,6 @@ public abstract class BaseActivityHook extends Activity {
         setToolbarLayoutParams(toolbar);
 
         searchViewController = new ToolbarSearchViewController(activity, toolbar, fragment);
-        if (SettingsAssistantPatch.isPatchIncluded()) {
-            attachSettingsAssistant(activity, searchViewController);
-        }
 
         toolBarParent.addView(toolbar, 0);
     }
@@ -210,9 +206,4 @@ public abstract class BaseActivityHook extends Activity {
      * Creates the PreferenceFragment to be injected into the activity.
      */
     protected abstract ToolbarPreferenceFragment createPreferenceFragment();
-
-    /**
-     * Adds the assistant to the search bar of the settings.
-     */
-    protected abstract void attachSettingsAssistant(Activity activity, BaseSearchViewController controller);
 }

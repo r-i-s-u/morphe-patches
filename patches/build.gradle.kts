@@ -44,9 +44,6 @@ patches {
 // Separate configuration so gson is available at runtime for the
 // generatePatchesList task but never bundled into the APK.
 val patchListGeneratorClasspath = configurations.create("patchListGeneratorClasspath")
-val jamApk = providers.gradleProperty("jamApk")
-val jamOutput = providers.gradleProperty("jamOutput")
-val crossfadeApks = providers.gradleProperty("crossfadeApks")
 
 // Resolve local composite build projects (smali, patcher) to jars for compilation,
 // same as the runtime classpath. Otherwise, both the classes directory and the jar
@@ -122,35 +119,6 @@ tasks {
 
     test {
         useJUnitPlatform()
-        dependsOn(":extensions:youtube:generateReleaseProto", ":extensions:youtube:compileReleaseJavaWithJavac")
-        jamApk.orNull?.let { systemProperty("jamApk", it) }
-        providers.gradleProperty("captionsApk").orNull?.let {
-            val apk = rootProject.file(it)
-            systemProperty("captionsApk", apk.absolutePath)
-            maxHeapSize = "4g"
-            maxParallelForks = 1
-            forkEvery = 1
-            inputs.file(apk).withPathSensitivity(PathSensitivity.NONE)
-        }
-        crossfadeApks.orNull?.let {
-            systemProperty("crossfadeApks", it)
-            // Patching a full YouTube Music APK does not fit in the default test heap.
-            maxHeapSize = "4g"
-        }
-        // The Android-boundary tests load release bytecode in isolated class loaders.
-        // Declare those actual classes as inputs so runtime changes invalidate cached results.
-        inputs.dir(rootProject.file(
-            "extensions/youtube/build/intermediates/javac/release/compileReleaseJavaWithJavac/classes"
-        )).withPropertyName("queueRuntimeClasses").withNormalizer(ClasspathNormalizer::class)
-        inputs.file(rootProject.file(
-            "extensions/youtube/src/main/java/app/morphe/extension/youtube/patches/OpenVideosFullscreenHookPatch.java"
-        )).withPropertyName("queueFullscreenBoundarySource")
-        inputs.files(
-            rootProject.file("extensions/youtube/src/main/java/app/morphe/extension/youtube/patches/queue/QueueSaveActions.java"),
-            rootProject.file("extensions/youtube/src/main/java/app/morphe/extension/youtube/patches/queue/QueueSaveFeedback.java"),
-            rootProject.file("extensions/youtube/src/main/proto/app/morphe/extension/youtube/innertube/playlist_queue.proto"),
-            rootProject.file("extensions/youtube/src/main/proto/app/morphe/extension/youtube/innertube/icon.proto")
-        ).withPropertyName("queueSaveBoundarySources")
     }
 
     register<JavaExec>("checkStringResources") {
@@ -175,52 +143,6 @@ tasks {
         mainClass.set("app.morphe.util.PatchListGeneratorKt")
     }
 
-    register<JavaExec>("validateJam") {
-        description = "Patches a supplied YouTube Music APK for Jam validation and optional device testing"
-        group = "verification"
-
-        dependsOn("testClasses")
-        classpath = sourceSets["test"].runtimeClasspath
-        mainClass.set("app.morphe.patches.music.interaction.jam.JamDeviceBuildKt")
-
-        doFirst {
-            val apk = jamApk.orNull
-                ?: throw GradleException("validateJam requires -PjamApk=/absolute/path/to/ytm.apk")
-            setArgs(listOfNotNull(apk, jamOutput.orNull))
-        }
-    }
-
-    register<JavaExec>("validateAndroidAutoThirdPartyApps") {
-        description = "Patches a supplied YouTube Music APK for Android Auto third-party apps validation"
-        group = "verification"
-
-        dependsOn("testClasses")
-        classpath = sourceSets["test"].runtimeClasspath
-        mainClass.set("app.morphe.patches.music.misc.androidauto.AndroidAutoThirdPartyAppsDeviceBuildKt")
-
-        doFirst {
-            val apk = providers.gradleProperty("androidAutoThirdPartyAppsApk").orNull
-                ?: throw GradleException("validateAndroidAutoThirdPartyApps requires -PandroidAutoThirdPartyAppsApk=/absolute/path/to/ytm.apk")
-            val output = providers.gradleProperty("androidAutoThirdPartyAppsOutput").orNull
-            setArgs(listOfNotNull(apk, output))
-        }
-    }
-
-    register<JavaExec>("validatePlaylistQueue") {
-        description = "Applies Native playlist queue to a stock APK and verifies it with Android SDK tools"
-        group = "verification"
-        dependsOn("testClasses")
-        classpath = sourceSets["test"].runtimeClasspath
-        mainClass.set("app.morphe.patches.youtube.interaction.nativeplaylistqueue.PlaylistQueueApkBuildKt")
-        doFirst {
-            val apk = providers.gradleProperty("playlistQueueApk").orNull
-                ?: throw GradleException("validatePlaylistQueue requires -PplaylistQueueApk=/absolute/path/youtube.apk")
-            val mode = providers.gradleProperty("playlistQueueMode").getOrElse("standalone")
-            val output = providers.gradleProperty("playlistQueueOutput").orNull
-            setArgs(listOfNotNull(apk, mode, output))
-        }
-    }
-
     // The check task already runs it, but buildAndroid does not depend on check.
     named("buildAndroid") {
         dependsOn("animalsnifferMain")
@@ -231,25 +153,6 @@ tasks {
         dependsOn("generatePatchesList")
     }
 }
-
-// libass-jni native libraries for the YouTube captions patch. Their license texts are in
-// LicensesDialog and their source is published with the libass-jni release.
-val libassJni = configurations.create("libassJni") { isTransitive = false }
-dependencies { libassJni(libs.libass.jni) { artifact { type = "aar" } } }
-
-val libassResources = tasks.register<Sync>("libassResources") {
-    description = "Extracts the libass-jni native libraries into generated resources"
-
-    val archives = libassJni
-    from({ archives.map { zipTree(it) } })
-    include("jni/*/*.so")
-    exclude("jni/x86/**")
-    eachFile { path = "nekocap-ass/lib/${path.removePrefix("jni/")}" }
-    includeEmptyDirs = false
-    into(layout.buildDirectory.dir("generated/libass-jni"))
-}
-sourceSets.main { resources.srcDir(libassResources) }
-
 // Release builds recompress the patches file with Zopfli. Its deflate data is about 4% smaller
 // than the default compression level and any zip reader opens it, but it takes minutes, so only
 // the release workflow sets this property. buildAndroid adds classes.dex and signs the patches

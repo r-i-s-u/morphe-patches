@@ -14,7 +14,6 @@ configurations.compileOnly { extendsFrom(providedByOtherExtensions) }
 configurations.testImplementation { extendsFrom(providedByOtherExtensions) }
 
 dependencies {
-    implementation(libs.libass.jni)
     // A program dependency, so R8 removes the annotations from the extension.
     implementation(libs.annotation)
     testImplementation(libs.junit)
@@ -26,11 +25,9 @@ dependencies {
     providedByOtherExtensions(project(":extensions:shared:library"))
     providedByOtherExtensions(project(":extensions:shared-youtube:library"))
 
-    compileOnly(project(":extensions:assistant:library"))
     compileOnly(project(":extensions:shared-youtube:stub"))
     compileOnly(project(":extensions:youtube:stub"))
 
-    implementation(libs.collections4)
 }
 
 configure<ApplicationExtension> {
@@ -40,13 +37,6 @@ configure<ApplicationExtension> {
 
     // Logger calls android.util.Log, which throws in local unit tests unless stubbed.
     testOptions.unitTests.isReturnDefaultValues = true
-
-    packaging {
-        jniLibs {
-            // Extension APKs only ship classes.dex; libass-jni is packaged separately by :patches:libassResources.
-            excludes += "**/*.so"
-        }
-    }
 }
 
 protobuf {

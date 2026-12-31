@@ -34,13 +34,6 @@ public class MusicPreferenceFragment extends ToolbarPreferenceFragment {
         pendingPreferenceKey = preferenceKey;
     }
 
-    @Override
-    public void onActivityResult(int requestCode, int resultCode, Intent data) {
-        super.onActivityResult(requestCode, resultCode, data);
-        LyricsFontPicker.handleActivityResult(getContext(), requestCode, resultCode, data);
-        LyricsBackgroundPreference.handleActivityResult(getContext(), requestCode, resultCode, data);
-    }
-
     /**
      * Initializes the preference fragment.
      */

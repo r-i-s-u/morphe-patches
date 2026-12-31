@@ -174,7 +174,7 @@ public class ThemeUtils {
     }
 
     /**
-     * Sets custom colors for dialog elements (e.g. for Reddit Compose dialog styling).
+     * Sets custom colors for dialog elements.
      */
     public static void setDialogThemeColors(@Nullable Integer backgroundColor,
                                             @Nullable Integer titleColor,

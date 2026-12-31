@@ -61,7 +61,6 @@ import app.morphe.extension.shared.Logger;
 import app.morphe.extension.shared.ResourceType;
 import app.morphe.extension.shared.ResourceUtils;
 import app.morphe.extension.shared.Utils;
-import app.morphe.extension.shared.patches.CustomBrandingPatch;
 import app.morphe.extension.shared.patches.RenderNextElementsPatch;
 import app.morphe.extension.shared.patches.SplashAnimationPatch;
 import app.morphe.extension.shared.patches.SplashAnimationPatch.SplashScreenAnimationStyle;
@@ -75,12 +74,7 @@ import app.morphe.extension.shared.ui.ColorLuma;
 import app.morphe.extension.shared.ui.ViewParents;
 import app.morphe.extension.shared.utils.Bytes;
 import app.morphe.extension.shared.utils.StreamUtils;
-import app.morphe.extension.youtube.ambientlight.PageAmbientColors;
-import app.morphe.extension.youtube.patches.FeedCardLayoutPatch;
-import app.morphe.extension.youtube.patches.GlassTopBarPatch;
-import app.morphe.extension.youtube.patches.NavigationBarPatch.NavigationBarStyle;
 import app.morphe.extension.youtube.patches.VersionCheckPatch;
-import app.morphe.extension.youtube.patches.playback.RestoredMiniplayerLabel;
 import app.morphe.extension.youtube.settings.Settings;
 import app.morphe.extension.youtube.shared.EngagementPanel;
 import app.morphe.extension.youtube.shared.ShortsPlayerState;
@@ -175,12 +169,12 @@ public class ThemePatch extends BaseThemePatch {
      * Injection point.
      * <p>
      * The flags that leave the top bar, the tabs bar and the header of a page without the background
-     * of the theme. On a feed page that glows with Interface ambient colors, the glow goes
-     * on below them, as the app has it. The same goes for a page with the glass top bar.
+     * of the theme. On a feed page with a glow, the glow goes on below them, as the app has it.
+     * The same goes for a page with the glass top bar.
      * Other pages keep the background of the theme.
      */
     public static boolean useTransparentTopBar(boolean original) {
-        return original && (GlassTopBarPatch.isTopBarGlass() || PageAmbientColors.hasTransparentTopBar());
+        return original;
     }
 
     /**
@@ -190,7 +184,7 @@ public class ThemePatch extends BaseThemePatch {
      * No page is shown yet then, so the flag is left on for the glass top bar.
      */
     public static boolean usePageTransitionTopBarBackground(boolean original) {
-        return original && (GlassTopBarPatch.isEnabled() || PageAmbientColors.hasTransparentTopBar());
+        return original;
     }
 
     /**
@@ -212,7 +206,7 @@ public class ThemePatch extends BaseThemePatch {
      */
     public static void setTabsBarPageBackground(View tabsBar) {
         try {
-            // Interface ambient colors hides the background of the page and draws its own glow below the tabs bar.
+            // A page with a glow hides its own background and draws the glow below the tabs bar.
             if (PAGE_BACKGROUND_ID != 0 && !Settings.INTERFACE_AMBIENT_COLORS.get()
                     // The app gives a new color to the same drawable.
                     && tabsBar.getBackground() instanceof ColorDrawable background
@@ -431,17 +425,14 @@ public class ThemePatch extends BaseThemePatch {
      * @return If the feed video cards of the light theme have a color that stands out from the page.
      */
     private static boolean changesLightFeedCards() {
-        return !Utils.isDarkModeEnabled() && FeedCardLayoutPatch.usesCardLayout();
+        return false;
     }
 
     /**
      * @return If the feed video cards keep their color with a theme color.
      */
     private static boolean keepsFeedCardColors() {
-        return !ThemeColorPatch.isAppDefaultColor()
-                // A feed without cards has this color only in places that are themed,
-                // such as the header of the Shorts shelf.
-                && (!FeedCardLayoutPatch.isPatchIncluded() || FeedCardLayoutPatch.feedShowsCards());
+        return !ThemeColorPatch.isAppDefaultColor();
     }
 
     /**
@@ -466,8 +457,7 @@ public class ThemePatch extends BaseThemePatch {
      */
     public static void setShortsSystemBarsColor(View bottomBarContainer) {
         try {
-            if (Settings.NAVIGATION_BAR_STYLE.get() == NavigationBarStyle.OPAQUE
-                    || bottomBarContainer == shortsSystemBarsContainer.get()) {
+            if (bottomBarContainer == shortsSystemBarsContainer.get()) {
                 return;
             }
             shortsSystemBarsContainer = new WeakReference<>(bottomBarContainer);
@@ -671,7 +661,7 @@ public class ThemePatch extends BaseThemePatch {
                 return null;
             }
             if (isLightCardFade(colors)) {
-                final boolean usesCardLayout = FeedCardLayoutPatch.usesCardLayout();
+                final boolean usesCardLayout = false;
                 if (!usesCardLayout && ThemeColorPatch.isAppDefaultColor()) {
                     return colors;
                 }
@@ -1515,7 +1505,6 @@ public class ThemePatch extends BaseThemePatch {
             if (!isRiveSplashScreenEnabled()) {
                 return;
             }
-            RestoredMiniplayerLabel.setSplashAnimationView(animationView);
             if (!(animationView.getParent() instanceof View parent)) {
                 return;
             }
@@ -1752,7 +1741,6 @@ public class ThemePatch extends BaseThemePatch {
                 return key + "_" + Integer.toHexString(backgroundColor)
                         + "_" + riveGlowArtboardWidth + "x" + riveGlowArtboardHeight
                         + "_" + SharedYouTubeSettings.SPLASH_SCREEN_STYLE.get().name()
-                        + (CustomBrandingPatch.iconIsPlay() ? "_play" : "")
                         + "_" + getRiveSplashScreenDuration();
             }
         } catch (Exception ex) {
@@ -1793,15 +1781,9 @@ public class ThemePatch extends BaseThemePatch {
                 if (!isRiveGlowLayout()) {
                     // The Morphe Glow 2 animations have no backdrop, and fade in by themselves.
                     String resourceName;
-                    if (CustomBrandingPatch.iconIsPlay()) {
-                        resourceName = lightTheme
-                                ? RIVE_GLOW_MORPHE_2_PLAY_LIGHT_RESOURCE
-                                : RIVE_GLOW_MORPHE_2_PLAY_DARK_RESOURCE;
-                    } else {
-                        resourceName = lightTheme
-                                ? RIVE_GLOW_MORPHE_2_LIGHT_RESOURCE
-                                : RIVE_GLOW_MORPHE_2_DARK_RESOURCE;
-                    }
+                    resourceName = lightTheme
+                            ? RIVE_GLOW_MORPHE_2_LIGHT_RESOURCE
+                            : RIVE_GLOW_MORPHE_2_DARK_RESOURCE;
                     fileBytes = setRiveFrameRate(
                             readRawResource(ResourceUtils.getIdentifier(ResourceType.RAW, resourceName)),
                             RIVE_GLOW_MORPHE_2_TIMELINE, RIVE_GLOW_MORPHE_2_LAST_FRAME);
@@ -1813,15 +1795,9 @@ public class ThemePatch extends BaseThemePatch {
                 }
 
                 String resourceName;
-                if (CustomBrandingPatch.iconIsPlay()) {
-                    resourceName = lightTheme
-                            ? RIVE_GLOW_MORPHE_1_PLAY_LIGHT_RESOURCE
-                            : RIVE_GLOW_MORPHE_1_PLAY_DARK_RESOURCE;
-                } else {
-                    resourceName = lightTheme
-                            ? RIVE_GLOW_MORPHE_1_LIGHT_RESOURCE
-                            : RIVE_GLOW_MORPHE_1_DARK_RESOURCE;
-                }
+                resourceName = lightTheme
+                        ? RIVE_GLOW_MORPHE_1_LIGHT_RESOURCE
+                        : RIVE_GLOW_MORPHE_1_DARK_RESOURCE;
                 fileBytes = setRiveFrameRate(
                         readRawResource(ResourceUtils.getIdentifier(ResourceType.RAW, resourceName)),
                         RIVE_GLOW_MORPHE_1_TIMELINE, RIVE_GLOW_MORPHE_1_LAST_FRAME);
@@ -1957,7 +1933,6 @@ public class ThemePatch extends BaseThemePatch {
      */
     public static void setSplashAnimationLottie(LottieAnimationView view, int resourceId) {
         try {
-            RestoredMiniplayerLabel.setSplashAnimationView(view);
             // The Morphe styles replace the YouTube logo animation with the Morphe one.
             if (SplashAnimationPatch.setBrandedSplashAnimation(view)) {
                 return;
@@ -1987,10 +1962,6 @@ public class ThemePatch extends BaseThemePatch {
     public static boolean showSplashScreen(boolean original) {
         final boolean show = SharedYouTubeSettings.SPLASH_SCREEN_STYLE.get()
                 != SplashScreenAnimationStyle.DISABLED && original;
-        // The removal of the startup animation is only hooked with 21.30 and newer.
-        if (VersionCheckPatch.IS_21_30_OR_GREATER) {
-            RestoredMiniplayerLabel.setSplashScreenShowing(show);
-        }
         return show;
     }
 
@@ -2001,7 +1972,6 @@ public class ThemePatch extends BaseThemePatch {
      */
     public static void onSplashScreenRemoved() {
         try {
-            RestoredMiniplayerLabel.onSplashScreenRemoved();
         } catch (Exception ex) {
             Logger.printException(() -> "onSplashScreenRemoved failure", ex);
         }

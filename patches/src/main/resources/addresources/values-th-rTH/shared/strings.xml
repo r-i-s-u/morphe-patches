@@ -16,34 +16,22 @@
         <string name="summary_key">"First 'item' text
 Second \"item\" text"</string>
 
-    Optional <setting key>_ai_hint strings are only read by the AI settings search and are never
-    shown in the app. Use them to describe what a setting does, or the problem it fixes, in
-    everyday words that are not already in the title or summary.
-
 -->
 <resources>
-  <!-- misc.settings.settingsResourcePatch -->
   <string name="morphe_settings_confirm_user_dialog_title">คุณแน่ใจหรือไม่ว่าต้องการดำเนินการต่อ?</string>
   <string name="morphe_settings_save">บันทึก</string>
   <string name="morphe_settings_reset">รีเซ็ต</string>
   <string name="morphe_settings_reset_color">รีเซ็ตสี</string>
-  <string name="morphe_settings_move_up">ย้ายขึ้น</string>
-  <string name="morphe_settings_move_down">ย้ายลง</string>
   <string name="morphe_settings_color_invalid">สีไม่ถูกต้อง</string>
-  <!-- %s is the name of the value -->
-  <string name="morphe_settings_number_invalid">ไม่ใช่ตัวเลข: %s</string>
   <string name="morphe_settings_restart_title">ต้องรีสตาร์ท</string>
   <string name="morphe_settings_restart_dialog_message">รีสตาร์ทแอปเพื่อให้การเปลี่ยนแปลงนี้มีผล</string>
   <string name="morphe_settings_restart">เริ่มต้นใหม่</string>
-  <string name="morphe_settings_import">นำเข้า</string>
   <string name="morphe_settings_import_reset">การตั้งค่า Morphe ถูกตั้งค่าเป็นค่าเริ่มต้น</string>
   <string name="morphe_settings_import_success">นำเข้าการตั้งค่า %s</string>
   <string name="morphe_settings_import_failure_parse">การนำเข้าล้มเหลว: %s</string>
   <string name="morphe_settings_navigate_up">นำทางขึ้น</string>
   <string name="morphe_settings_search_hint">ค้นหาในการตั้งค่า</string>
-  <!-- How many switches of a group are on, such as '2 of 5 on' -->
   <string name="morphe_switches_dialog_summary">เปิดอยู่ %1$s จาก %2$s</string>
-  <!-- Below a setting that cannot be changed. %s is the names of the settings that turn it on or off -->
   <string name="morphe_settings_depends_on">ขึ้นอยู่กับ: %s</string>
   <string name="morphe_settings_depends_on_title">ขึ้นอยู่กับ</string>
   <string name="morphe_settings_search_bar_hint">ค้นหา %s</string>
@@ -52,7 +40,6 @@ Second \"item\" text"</string>
   <string name="morphe_settings_search_no_results_title">ไม่พบผลลัพธ์สำหรับ \"%s\"</string>
   <string name="morphe_settings_search_no_results_summary">ลองใช้คำหลักอื่น</string>
   <string name="morphe_settings_search_recent_searches">การค้นหาล่าสุด</string>
-  <string name="morphe_settings_search_more_results">ผลลัพธ์เพิ่มเติม</string>
   <string name="morphe_settings_search_remove_message">นำออกจากประวัติการค้นหาหรือไม่?</string>
   <string name="morphe_settings_search_remove">ลบออกจากประวัติการค้นหา</string>
   <string name="morphe_settings_search_clear_history">ล้างประวัติการค้นหา</string>
@@ -86,7 +73,6 @@ Second \"item\" text"</string>
   <string name="morphe_show_menu_icons_title">แสดงไอคอนการตั้งค่า Morphe</string>
   <string name="morphe_settings_menu_copy_path">คัดลอกแล้ว: %s</string>
   <string name="morphe_language_title">ภาษา Morphe</string>
-  <string name="morphe_language_ai_hint">ใช้แอปในภาษาที่ต่างจากภาษาของโทรศัพท์</string>
   <string name="morphe_language_user_dialog_message">"คำแปลสำหรับบางภาษาอาจหายไปหรือไม่สมบูรณ์
 
 หากต้องการแปลภาษาใหม่หรือปรับปรุงคำแปลที่มีอยู่ โปรดไปที่ morphe.software/translate"</string>
@@ -107,23 +93,18 @@ Second \"item\" text"</string>
 
 ส่งออกการตั้งค่าไปยังไฟล์เพื่อบันทึกทั้งหมด หรือคัดลอกโดยไม่มีการตั้งค่าที่มีขนาดใหญ่ที่สุด"</string>
   <string name="morphe_settings_copy_without_large">คัดลอกโดยไม่มีส่วนที่ใหญ่ที่สุด</string>
-  <!-- %s is a comma separated list of the setting keys that were not copied -->
   <string name="morphe_settings_copy_without_large_success">คัดลอกการตั้งค่าแล้ว ยกเว้น: %s</string>
   <string name="morphe_auto_export_title">การตั้งค่าส่งออกอัตโนมัติ</string>
   <string name="morphe_auto_export_summary_off">ปิด</string>
-  <!-- %s is the path of the folder the settings file is saved to -->
   <string name="morphe_auto_export_summary_location">บันทึกไปยัง %s</string>
   <string name="morphe_auto_export_change_folder">เปลี่ยนโฟลเดอร์</string>
   <string name="morphe_auto_export_turn_off">ปิด</string>
   <string name="morphe_auto_export_existing_title">มีไฟล์การตั้งค่าอยู่ที่นั่นแล้ว</string>
-  <!-- %s is the name of the settings file -->
   <string name="morphe_auto_export_existing_message">นำเข้าการตั้งค่าใน %s หรือแทนที่ไฟล์ด้วยการตั้งค่าปัจจุบัน?</string>
-  <!-- %s is the name of the settings file -->
   <string name="morphe_auto_export_unreadable_message">ไม่สามารถนำเข้าไฟล์ %s ได้ แทนที่ด้วยการตั้งค่าปัจจุบันหรือไม่?</string>
   <string name="morphe_auto_export_import">นำเข้า</string>
   <string name="morphe_auto_export_overwrite">เขียนทับ</string>
   <string name="morphe_auto_export_write_failed">ไม่สามารถบันทึกไฟล์การตั้งค่าได้</string>
-  <!-- Names which part of Morphe the About dialog is about, under the name "Morphe". The Morphe app says "Manager" in the same place -->
   <string name="morphe_settings_about_component">แพตช์</string>
   <string name="morphe_settings_about_version">เวอร์ชัน</string>
   <string name="morphe_settings_about_prerelease">รุ่นก่อนปล่อยตัวจริง</string>
@@ -135,24 +116,17 @@ Second \"item\" text"</string>
   <string name="morphe_settings_about_links_translations">การแปลภาษา</string>
   <string name="morphe_settings_about_links_dev_header_up_to_date">เป็นปัจจุบัน</string>
   <string name="morphe_settings_about_contributors">ผู้สนับสนุน</string>
-  <!-- Periods the contributors are listed for, picked from a menu in the header -->
   <string name="morphe_settings_about_contributors_all_time">ตลอดเวลา</string>
   <string name="morphe_settings_about_contributors_6_months">6 เดือน</string>
   <string name="morphe_settings_about_contributors_3_months">3 เดือน</string>
-  <!-- Spoken name of the button in the header that opens the menu of periods -->
   <string name="morphe_settings_about_contributors_period_menu">ช่วงเวลา</string>
-  <!-- Under the title of the contributors, how many are listed for the period picked. %s is the number -->
   <string name="morphe_settings_about_contributors_count">ผู้ใช้ %s คน</string>
-  <!-- Card that opens when a contributor is tapped, with what they committed in the period picked -->
-  <!-- Beside the name on the card, how many commits they made in the period. %s is the number: the first string is for one, the second for any other number -->
   <string name="morphe_settings_about_contributor_commits_one">+%s commit</string>
   <string name="morphe_settings_about_contributor_commits">+%s commit</string>
   <string name="morphe_settings_about_contributor_profile">โปรไฟล์ GitHub</string>
-  <!-- People who donate to Morphe -->
   <string name="morphe_settings_about_supporters">ผู้สนับสนุน</string>
   <string name="morphe_settings_about_supporters_summary">ผู้สนับสนุนบน Open Collective</string>
   <string name="morphe_settings_about_supporters_become">ร่วมเป็นผู้สนับสนุน</string>
-  <!-- Row under a list of people, leading to the rest of them. %s is how many more there are -->
   <string name="morphe_settings_about_people_more">และอีก %s คน</string>
   <string name="morphe_settings_about_people_unavailable">ไม่สามารถโหลดรายการได้</string>
   <string name="morphe_settings_about_contributors_current">กำลังพัฒนาอยู่</string>
@@ -162,9 +136,6 @@ Second \"item\" text"</string>
   <string name="morphe_settings_about_links_rv">2022 &#8209; 2025</string>
   <string name="morphe_settings_about_links_vanced">2019 &#8209; 2022</string>
   <string name="morphe_settings_about_links_licenses">ข้อความแจ้งลิขสิทธิ์</string>
-  <!-- misc.debugging.enableDebuggingPatch -->
-  <string name="morphe_debug_screen_title">ดีบัก</string>
-  <string name="morphe_debug_screen_summary">กำหนดค่าตัวเลือกขั้นสูงสำหรับนักพัฒนาและบันทึกการวินิจฉัย</string>
   <string name="morphe_debug_level_title">การบันทึกการแก้ไขข้อบกพร่อง</string>
   <string name="morphe_debug_level_entry_disabled">ปิดการใช้งาน</string>
   <string name="morphe_debug_level_entry_debug">ดีบั๊ก</string>
@@ -174,7 +145,6 @@ Second \"item\" text"</string>
 
 คุณจะไม่ได้รับแจ้งเกี่ยวกับเหตุการณ์ไม่คาดฝันใดๆ"</string>
   <string name="morphe_debug_export_logs_title">ส่งออกบันทึกการแก้ไขข้อบกพร่อง</string>
-  <string name="morphe_debug_export_logs_summary">ส่งออกบันทึกการแก้ไขข้อบกพร่อง Morphe</string>
   <string name="morphe_debug_export_logs_success">ส่งออกบันทึกการแก้ไขข้อบกพร่องเรียบร้อยแล้ว</string>
   <string name="morphe_debug_export_logs_failed">ส่งออกบันทึกการแก้ไขข้อบกพร่องไม่สำเร็จ</string>
   <string name="morphe_debug_logs_search_hint">ค้นหาบันทึกการแก้ไขข้อบกพร่อง…</string>
@@ -182,65 +152,7 @@ Second \"item\" text"</string>
   <string name="morphe_debug_logs_none_found">ไม่พบบันทึกการแก้ไขข้อบกพร่อง</string>
   <string name="morphe_debug_logs_copied_to_clipboard">คัดลอกบันทึกการแก้ไขข้อบกพร่องแล้ว</string>
   <string name="morphe_debug_logs_failed_to_export">ส่งออกบันทึกการแก้ไขข้อบกพร่องไม่สำเร็จ: %s</string>
-  <string name="morphe_debug_feature_flags_manager_title">แฟล็กคุณสมบัติ Manager</string>
-  <string name="morphe_debug_feature_flags_manager_summary">จัดการแฟล็กคุณสมบัติบูลีน</string>
-  <string name="morphe_debug_feature_flags_manager_search_hint">ค้นหาแฟล็กคุณสมบัติ…</string>
-  <!-- Keep short, four of these are shown in one row. -->
-  <string name="morphe_debug_feature_flags_manager_filter_inactive">ไม่ทำงาน (%s)</string>
-  <!-- Keep short, four of these are shown in one row. -->
-  <string name="morphe_debug_feature_flags_manager_filter_active">ใช้งานอยู่ (%s)</string>
-  <!-- Keep short, four of these are shown in one row. -->
-  <string name="morphe_debug_feature_flags_manager_filter_blocked">ถูกบล็อก (%s)</string>
-  <!-- Keep short, four of these are shown in one row. -->
-  <string name="morphe_debug_feature_flags_manager_filter_forced">ถูกบังคับ (%s)</string>
-  <string name="morphe_debug_feature_flags_manager_action_force_on">บังคับเปิด</string>
-  <string name="morphe_debug_feature_flags_manager_action_force_off">บล็อก</string>
-  <string name="morphe_debug_feature_flags_manager_toast_saved">บันทึกแฟล็กคุณสมบัติแล้ว</string>
-  <string name="morphe_debug_feature_flags_manager_toast_reset">รีเซ็ตแฟล็กคุณสมบัติแล้ว</string>
-  <string name="morphe_debug_feature_flags_manager_toast_copied">คัดลอกแฟล็กคุณสมบัติไปยังคลิปบอร์ดแล้ว</string>
-  <string name="morphe_debug_feature_flags_manager_toast_no_flags">รีสตาร์ทแอปเพื่อใช้การตั้งค่านี้</string>
-  <string name="morphe_debug_feature_flags_manager_import_export_title">ส่งออกและนำเข้า</string>
-  <string name="morphe_debug_feature_flags_manager_import_success">นำเข้า %s แฟล็กคุณสมบัติแล้ว</string>
-  <string name="morphe_debug_feature_flags_manager_import_failed">ไม่พบแฟล็กคุณสมบัติ</string>
-  <string name="morphe_debug_feature_flags_manager_export_file_success">ส่งออกแฟล็กคุณสมบัติสำเร็จแล้ว</string>
-  <string name="morphe_debug_feature_flags_manager_export_file_failed">ไม่สามารถส่งออกแฟล็กคุณสมบัติได้</string>
-  <string name="morphe_debug_feature_flags_manager_import_file_success">โหลดแฟล็กคุณสมบัติแล้ว แตะบันทึกเพื่อใช้งาน</string>
-  <string name="morphe_debug_feature_flags_manager_import_file_failed">ไม่สามารถอ่านไฟล์ได้</string>
-  <string name="morphe_debug_feature_flags_manager_bisect_title">การค้นหาแบบไบนารี</string>
-  <string name="morphe_debug_feature_flags_manager_bisect_start_message">"ค้นหาแฟล็กคุณสมบัติที่ทำให้เกิดพฤติกรรมของแอป
-
-ครึ่งหนึ่งของ %s แฟล็กถูกบล็อก และหลังจากรีสตาร์ทแต่ละครั้ง ให้แจ้งว่าพฤติกรรมนั้นยังคงเกิดขึ้นหรือไม่
-
-โปรดทำซ้ำพฤติกรรมดังกล่าวหนึ่งครั้งก่อนเริ่มต้น มิฉะนั้น แฟล็กที่แอปยังไม่ได้ร้องขอจะหายไปจากการค้นหา"</string>
-  <string name="morphe_debug_feature_flags_manager_bisect_start_button">เริ่มต้น</string>
-  <string name="morphe_debug_feature_flags_manager_bisect_no_candidates">"ไม่มีแฟล็กคุณสมบัติให้ค้นหา
-
-สามารถใช้เฉพาะแฟล็กคุณสมบัติที่แอปได้ใช้งานแล้วและไม่ได้ถูกบังคับให้ใช้งานในปัจจุบันในการค้นหาแบบไบนารีได้"</string>
-  <string name="morphe_debug_feature_flags_manager_bisect_status">"ขั้นตอนที่ %1$s
-
-เหลือ %2$s แฟล็ก โดย %3$s อันถูกบล็อกสำหรับขั้นตอนนี้
-
-รีสตาร์ทแอป ตรวจสอบว่าพฤติกรรมดังกล่าวปรากฏหรือไม่ จากนั้นตอบคำถามด้านล่าง"</string>
-  <string name="morphe_debug_feature_flags_manager_bisect_in_progress">กำลังค้นหาแฟล็กคุณสมบัติ</string>
-  <string name="morphe_debug_feature_flags_manager_bisect_present">พฤติกรรมปรากฏอยู่</string>
-  <string name="morphe_debug_feature_flags_manager_bisect_absent">พฤติกรรมไม่ปรากฏ</string>
-  <string name="morphe_debug_feature_flags_manager_bisect_cancel">ยกเลิกการค้นหาแบบไบนารี</string>
-  <string name="morphe_debug_feature_flags_manager_bisect_canceled">การค้นหาแบบไบนารีถูกยกเลิก</string>
-  <string name="morphe_debug_feature_flags_manager_bisect_found">"แฟล็กคุณสมบัติ %s ทำให้เกิดพฤติกรรมนี้
-
-ขณะนี้ถูกบล็อกแล้ว"</string>
-  <string name="morphe_debug_feature_flags_manager_bisect_exhausted">"ไม่พบแฟล็กคุณสมบัติ
-
-พฤติกรรมของแอปดูเหมือนจะไม่ถูกควบคุมโดยแฟล็กคุณสมบัติ"</string>
-  <string name="morphe_debug_feature_flags_manager_bisect_exhausted_multiple">"ไม่พบแฟล็กคุณสมบัติแม้แต่อันเดียว
-
-พฤติกรรมดังกล่าวหายไปก่อนหน้านี้ในการค้นหา ดังนั้นอาจมีแฟล็กคุณสมบัติมากกว่าหนึ่งอันที่เกี่ยวข้อง หรือคำตอบใดคำตอบหนึ่งอาจผิด"</string>
-  <!-- Could be its own resource file, but for simplicity it's shared among all apps. -->
-  <!-- misc.gms.microGSupportResourcePatch -->
-  <string name="morphe_microg_screen_summary">กำหนดค่าตัวเลือก MicroG</string>
-  <string name="microg_settings_ai_hint">จัดการการลงชื่อเข้าใช้บัญชี Google, GmsCore และการตั้งค่าการแจ้งเตือนแบบพุชพื้นหลัง</string>
   <string name="microg_settings_summary">เปิดการตั้งค่า MicroG</string>
-  <!-- Translations of this should not be longer than the original English text, otherwise the text can be clipped and not entirely shown. -->
   <string name="microg_toast_not_installed_message">MicroG ยังไม่ได้ติดตั้ง โปรดติดตั้ง</string>
   <string name="microg_dialog_title">ต้องดำเนินการ</string>
   <string name="microg_dialog_old_microg_title">จำเป็นต้องใช้ MicroG เวอร์ชันใหม่</string>
@@ -259,18 +171,7 @@ MicroG เวอร์ชันเก่าไม่สามารถอัป�
 
 แตะเพื่อถอนการติดตั้ง จากนั้นเปิดแอปนี้อีกครั้งและติดตั้ง Morphe MicroG"</string>
   <string name="microg_dialog_uninstall_text">ถอนการติดตั้ง</string>
-  <!-- "Don't kill my app" should be kept in English and not translated -->
-  <string name="microg_dialog_not_whitelisted_not_allowed_in_background_message">"MicroG ไม่มีสิทธิ์รันในพื้นหลัง
-
-ทำตามคู่มือ \"Don't kill my app\" สำหรับโทรศัพท์ของคุณ และปฏิบัติตามคำแนะนำสำหรับการติดตั้ง MicroG ของคุณ
-
-สิ่งนี้เป็นจำเป็นสำหรับการทำงานของแอป"</string>
   <string name="microg_dialog_open_website_text">เปิดเว็บไซต์</string>
-  <string name="microg_dialog_not_whitelisted_using_battery_optimizations_message">"ต้องปิดใช้งานการปรับแบตเตอรี่ของ MicroG เพื่อป้องกันปัญหา
-
-การปิดใช้งานการปรับแบตเตอรี่สำหรับ MicroG จะไม่ส่งผลกระทบเชิงลบต่อการใช้งานแบตเตอรี่
-
-แตะปุ่มดำเนินการต่อ และอนุญาตการเปลี่ยนแปลงการปรับแต่ง"</string>
   <string name="morphe_microg_battery_optimization_dialog_title">แสดงกล่องโต้ตอบการปรับปรุงประสิทธิภาพแบตเตอรี่ MicroG</string>
   <string name="morphe_microg_battery_optimization_dialog_user_dialog_message">"การปิดใช้งานนี้จะซ่อนข้อความแจ้งการเพิ่มประสิทธิภาพแบตเตอรี่ MicroG
 
@@ -281,10 +182,6 @@ MicroG เวอร์ชันเก่าไม่สามารถอัป�
   <string name="morphe_microg_remote_auth_title">ลงชื่อเข้าใช้แอป Google</string>
   <string name="morphe_microg_remote_auth_summary">อนุญาตให้ลงชื่อเข้าใช้แอป Google อื่นๆ ผ่าน MicroG</string>
   <string name="morphe_microg_remote_auth_not_available">จำเป็นต้องอัปเดตเป็น MicroG เวอร์ชันล่าสุด</string>
-  <!-- misc.sharesheet.openSystemShareSheetPatch -->
-  <string name="morphe_open_system_share_sheet_title">เปิดแผ่นแชร์ระบบ</string>
-  <string name="morphe_open_system_share_sheet_summary">เปิดแผ่นแชร์ของระบบแทนแผ่นในแอปเมื่อแชร์เนื้อหา</string>
-  <!-- misc.gms.linkHandlingPatch -->
   <string name="morphe_link_handling_title">การจัดการลิงก์แอป</string>
   <string name="morphe_link_handling_summary">กำหนดค่าลิงก์ให้เปิดในแอปนี้</string>
   <string name="morphe_link_handling_step1_title">ขั้นตอนที่ 1: ปิดการเชื่อมโยงแอปพลิเคชันเดิม</string>
@@ -292,7 +189,6 @@ MicroG เวอร์ชันเก่าไม่สามารถอัป�
   <string name="morphe_link_handling_step2_title">ขั้นตอนที่ 2: เปิดการเชื่อมโยงแอปพลิเคชันที่แก้ไขแล้ว</string>
   <string name="morphe_link_handling_step2_message">เปิดการตั้งค่าของแอปพลิเคชันที่แก้ไขแล้วและเปิดการเชื่อมโยงโดเมนทั้งหมด</string>
   <string name="morphe_link_handling_open">เปิดการตั้งค่า</string>
-  <!-- misc.checks.experimentalAppNoticePatch -->
   <string name="morphe_experimental_app_version_dialog_title">🚨 คำเตือนแบบทดลอง 🚨</string>
   <string name="morphe_experimental_app_version_dialog_message">"คุณกำลังใช้แอปเวอร์ชันทดลองของ ⚠️ &lt;b&gt;%1$s&lt;/b&gt;
 &lt;br/&gt;&lt;br/&gt;
@@ -301,7 +197,6 @@ MicroG เวอร์ชันเก่าไม่สามารถอัป�
 หากคุณต้องการประสบการณ์ที่ไม่ยุ่งยากเท่าที่จะเป็นไปได้ ให้ &lt;b&gt;ถอนการติดตั้ง&lt;/b&gt; และแพตช์แอปเวอร์ชันที่แนะนำของ ✅ &lt;b&gt;%2$s&lt;/b&gt;"</string>
   <string name="morphe_experimental_app_version_dialog_confirm">⚠️ ผมต้องการเวอร์ชันทดลอง</string>
   <string name="morphe_experimental_app_version_dialog_open_homepage">✅ ผมต้องการเวอร์ชันที่เสถียร</string>
-  <!-- misc.announcements.patchesUpdateNoticePatch -->
   <string name="morphe_patches_update_notice_title">แสดงการแจ้งเตือนภายในแอปสำหรับการอัปเดตแพตช์</string>
   <string name="morphe_patches_update_notice_entry_off">ปิด</string>
   <string name="morphe_patches_update_notice_entry_stable">รุ่นเสถียร</string>
@@ -313,78 +208,16 @@ MicroG เวอร์ชันเก่าไม่สามารถอัป�
   <string name="morphe_patches_update_notice_dialog_other">🚀 การเปลี่ยนแปลงอื่นๆ</string>
   <string name="morphe_patches_update_notice_dialog_more">…และอีก %s รายการ</string>
   <string name="morphe_patches_update_notice_dialog_dismiss">ปิด</string>
-  <!-- misc.crashlog.crashLogPatch -->
   <string name="morphe_crash_log_saved_documents">บันทึกการขัดข้องถูกบันทึกไปยังเอกสารผู้ใช้แล้ว: %s</string>
   <string name="morphe_crash_log_saved">บันทึกการขัดข้องถูกบันทึกแล้ว: %s</string>
   <string name="morphe_crash_log_native_saved_documents">บันทึกปูมการหยุดทำงานของระบบเนทีฟลงในเอกสารของผู้ใช้แล้ว: %s</string>
   <string name="morphe_crash_log_native_saved">บันทึกปูมการหยุดทำงานของระบบเนทีฟแล้ว: %s</string>
-  <!-- Default video quality of YouTube, YouTube Music and Reddit -->
-  <!-- Translations should match the language used in 'morphe_custom_playback_speeds_auto'. -->
-  <string name="morphe_video_quality_default_entry_1">อัตโนมัติ</string>
-  <string name="morphe_video_quality_default_wifi_title">คุณภาพวิดีโอเริ่มต้นบนเครือข่าย Wi-Fi</string>
-  <string name="morphe_video_quality_default_mobile_title">คุณภาพวิดีโอเริ่มต้นบนเครือข่ายมือถือ</string>
-  <!-- Shared strings -->
-  <!-- In languages where "About" is ambiguous, translate this as "About Morphe" (i.e., About this app). -->
   <string name="morphe_about_screen_title">เกี่ยวกับ</string>
-  <string name="morphe_ads_screen_title">โฆษณา</string>
   <string name="morphe_misc_screen_title">เบ็ดเตล็ด</string>
-  <string name="morphe_navigation_bar_screen_title">แถบนำทาง</string>
-  <string name="morphe_post_buttons_screen_title">ปุ่มโพสต์</string>
-  <string name="morphe_custom_branding_icon_title">ไอคอนแอป</string>
-  <string name="morphe_download">ดาวน์โหลด</string>
-  <string name="morphe_hide_create_button_title">ซ่อนปุ่มสร้าง</string>
-  <string name="morphe_hide_post_comment_button_title">ซ่อนปุ่มแสดงความคิดเห็น</string>
-  <string name="morphe_sanitize_sharing_links_summary">ลบพารามิเตอร์การติดตามออกจากลิงก์ที่แชร์</string>
-  <string name="morphe_sanitize_sharing_links_title">ล้างข้อมูลลิงก์ที่แชร์</string>
-  <string name="morphe_settings_add">เพิ่ม</string>
   <string name="morphe_settings_clear">ล้าง</string>
   <string name="morphe_settings_close">ปิด</string>
   <string name="morphe_settings_continue">ดำเนินการต่อ</string>
   <string name="morphe_settings_copy">คัดลอก</string>
-  <string name="morphe_settings_delete">ลบ</string>
-  <string name="morphe_settings_remove">นำออก</string>
   <string name="morphe_settings_update">อัปเดต</string>
-  <!-- Settings assistant -->
-  <string name="morphe_settings_assistant_title">อธิบายสิ่งที่คุณต้องการ</string>
-  <string name="morphe_settings_assistant_summary_gemini">Gemini จะค้นหาการตั้งค่าที่เหมาะสมให้คุณ</string>
-  <string name="morphe_settings_assistant_summary_search">ค้นหาการตั้งค่าที่เหมาะสมโดยการอธิบาย</string>
-  <string name="morphe_settings_assistant_summary_local">การค้นหาด้วย AI บนโทรศัพท์ของคุณจะค้นหาการตั้งค่าจากสิ่งที่คุณหมายถึง</string>
-  <string name="morphe_settings_assistant_suggestions">คำแนะนำจาก AI</string>
-  <string name="morphe_settings_assistant_best_matches">ผลลัพธ์ที่ตรงที่สุด</string>
-  <string name="morphe_settings_ai_search_type_title">การค้นหาด้วย AI</string>
-  <string name="morphe_settings_ai_search_type_entry_none">การค้นหาแบบไม่ใช่ AI</string>
-  <string name="morphe_settings_ai_search_type_entry_gemini_nano">Gemini Nano</string>
-  <string name="morphe_settings_ai_search_type_entry_gemma_embeddings">Gemma Embeddings</string>
-  <string name="morphe_settings_ai_search_gemini_nano_unavailable">อุปกรณ์นี้ไม่รองรับ Gemini Nano</string>
-  <string name="morphe_settings_ai_search_summary_gemini_nano">ค้นหาการตั้งค่าโดยระบุสิ่งที่คุณต้องการ ใช้ Gemini Nano บนอุปกรณ์</string>
-  <string name="morphe_settings_ai_search_summary_embedding_gemma">ค้นหาการตั้งค่าโดยระบุสิ่งที่คุณต้องการ ใช้ Gemma AI บนอุปกรณ์</string>
-  <string name="morphe_settings_ai_search_summary_unavailable">การค้นหาด้วย AI พร้อมใช้งานบนโทรศัพท์รุ่นใหม่กว่า</string>
-  <string name="morphe_settings_ai_search_delete_title">ลบข้อมูลดาวน์โหลดการค้นหาด้วย AI หรือไม่?</string>
-  <string name="morphe_settings_ai_search_delete_message">คืนพื้นที่ %s หากคุณเลือกใช้ Gemma Embeddings อีกครั้ง ระบบจะดาวน์โหลดผ่าน Wi-Fi อีกครั้ง</string>
-  <string name="morphe_settings_ai_search_delete_confirm">ลบ</string>
-  <string name="morphe_settings_ai_search_delete_keep">เก็บไว้</string>
-  <string name="morphe_settings_assistant_downloading">กำลังเตรียม Gemini… %s%%</string>
-  <string name="morphe_settings_assistant_downloading_starting">กำลังเตรียม Gemini…</string>
-  <string name="morphe_settings_assistant_looking">กำลังค้นหาใน %s…</string>
-  <string name="morphe_settings_assistant_unavailable">คำตอบอัจฉริยะต้องใช้โทรศัพท์ที่มี Gemini Nano กำลังใช้การค้นหาแทน</string>
-  <string name="morphe_settings_assistant_unavailable_download">โทรศัพท์เครื่องนี้ไม่มี Gemini Nano ดาวน์โหลดการค้นหาด้วย AI เพื่อค้นหาการตั้งค่าตามความหมายที่คุณต้องการ หรือใช้การค้นหาด้วยคำต่อไป</string>
-  <string name="morphe_settings_assistant_model_failed">ไม่สามารถเริ่มการค้นหาด้วย AI บนโทรศัพท์เครื่องนี้ได้ กำลังใช้การค้นหาด้วยคำแทน</string>
-  <string name="morphe_settings_assistant_model_download">ดาวน์โหลดการค้นหาด้วย AI</string>
-  <string name="morphe_settings_assistant_model_download_title">ดาวน์โหลดการค้นหาด้วย AI หรือไม่?</string>
-  <string name="morphe_settings_assistant_model_download_message">การค้นหาด้วย AI จะค้นหาการตั้งค่าตามความหมายที่คุณต้องการ ไม่ใช่เพียงแค่คำที่คุณพิมพ์ ระบบจะดาวน์โหลด %s เพียงครั้งเดียวและทำงานบนโทรศัพท์ของคุณ ดังนั้นสิ่งที่คุณพิมพ์จะไม่มีวันหลุดออกจากเครื่อง</string>
-  <string name="morphe_settings_assistant_model_download_confirm">ดาวน์โหลด</string>
-  <string name="morphe_settings_assistant_model_cancel">ยกเลิกการดาวน์โหลด</string>
-  <string name="morphe_settings_assistant_model_downloading">กำลังดาวน์โหลดการค้นหาด้วย AI… %s%%</string>
-  <string name="morphe_settings_assistant_model_verifying">กำลังตรวจสอบการดาวน์โหลด…</string>
-  <string name="morphe_settings_assistant_model_loading">กำลังเริ่ม AI search…</string>
-  <string name="morphe_settings_assistant_model_indexing">กำลังเตรียมการค้นหาด้วย AI… %s%%</string>
-  <string name="morphe_settings_assistant_model_download_failed">ดาวน์โหลดล้มเหลว โปรดตรวจสอบการเชื่อมต่อของคุณแล้วลองอีกครั้ง</string>
-  <string name="morphe_settings_assistant_model_no_space">พื้นที่จัดเก็บไม่เพียงพอ การดาวน์โหลดต้องการพื้นที่ว่าง %s</string>
-  <string name="morphe_settings_assistant_no_match">Morphe ยังไม่สามารถทำสิ่งนี้ได้ในขณะนี้</string>
-  <string name="morphe_settings_assistant_reason_match">ตรงกับ “%s”</string>
-  <string name="morphe_settings_assistant_linked_reason">ถูกกล่าวถึงโดย %s ด้านบน</string>
-  <string name="morphe_settings_assistant_more">การตั้งค่าอื่นๆ ที่อาจช่วยได้</string>
-  <string name="morphe_settings_assistant_builtin_header">ในการตั้งค่าของ %s เอง</string>
-  <string name="morphe_settings_assistant_builtin_help">แตะเพื่อเปิดการตั้งค่าของ %s จากนั้นให้ทำตามเส้นทางที่ระบุ</string>
-  <string name="morphe_settings_assistant_builtin_open_cd">%1$s เปิดการตั้งค่า %2$s</string>
+
 </resources>

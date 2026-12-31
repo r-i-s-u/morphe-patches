@@ -27,22 +27,15 @@
 package app.morphe.patches.all.misc.clone
 
 import app.morphe.patcher.Fingerprint
-import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
-import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
-import app.morphe.patcher.methodCall
 import app.morphe.patcher.patch.Option
 import app.morphe.patcher.patch.booleanOption
 import app.morphe.patcher.patch.packageMetadata
 import app.morphe.patcher.patch.patch
 import app.morphe.patcher.patch.resourceXml
 import app.morphe.patcher.patch.stringOption
-import app.morphe.patcher.util.matchAllMethodIndicesForEach
 import com.android.tools.smali.dexlib2.Opcode
-import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import java.security.MessageDigest
 import java.util.logging.Logger
-
-private const val PACKAGE_NAME_REDDIT = "com.reddit.frontpage"
 
 /**
  * Android package name rules: at least two segments separated by dots,
@@ -284,38 +277,6 @@ internal fun setPackageName(packageName: String) {
     packageNameOption.value = packageName
 }
 
-@Suppress("SameParameterValue")
-private fun applyGetPackageName(oldPackageName: String, classToChange: String) {
-    val filter = methodCall(
-        opcode = Opcode.INVOKE_VIRTUAL,
-        smali = "Landroid/content/Context;->getPackageName()Ljava/lang/String;"
-    )
-
-    // Same code as morphe-patches-library matchAllMethodIndicesForEach()
-    // but copied here to make this patch more portable.
-    Fingerprint(
-        definingClass = classToChange,
-        filters = listOf(filter)
-    ).matchAllMethodIndicesForEach { index ->
-        val moveResultIndex = index + 1
-
-        // Ignore calls to getPackageName() that do not use the return value.
-        val returnInstruction = getInstruction(moveResultIndex)
-        if (returnInstruction.opcode != Opcode.MOVE_RESULT_OBJECT) {
-            return@matchAllMethodIndicesForEach
-        }
-
-        val register = (returnInstruction as OneRegisterInstruction).registerA
-        replaceInstruction(
-            moveResultIndex,
-            """
-                # Replace return-object with constant string
-                const-string v$register, "$oldPackageName"
-            """
-        )
-    }
-}
-
 val cloneAppPatch = patch(
     name = "Clone app",
     description = "Changes the app package name to allow installing the same app multiple times. " +
@@ -376,19 +337,6 @@ val cloneAppPatch = patch(
         }
     }
 
-    dependsOn(patch {
-        execute {
-            when (val originalPackageName = packageMetadata.packageName) {
-                PACKAGE_NAME_REDDIT -> {
-                    applyGetPackageName(
-                        originalPackageName,
-                        "Lcom/google/android/recaptcha/internal"
-                    )
-                }
-            }
-        }
-    })
-
     finalize {
         /**
          * Apps that are confirmed to not work correctly with this patch.
@@ -427,11 +375,6 @@ val cloneAppPatch = patch(
 
         // Override user options with known working values for specific apps.
         when (packageName) {
-            PACKAGE_NAME_REDDIT -> {
-                applyUpdatePermissions = true
-                applyUpdateProviders = true
-                keepOriginalAuthorities = false
-            }
             "com.google.android.apps.photos" -> {
                 // The photo editor saves through an authority built from getPackageName(),
                 // while other code hard-codes the original authorities, so both must resolve.

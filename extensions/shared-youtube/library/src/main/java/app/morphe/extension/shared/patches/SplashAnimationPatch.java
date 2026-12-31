@@ -145,9 +145,7 @@ public class SplashAnimationPatch {
      * The default style that is not a Rive animation.
      */
     public static SplashScreenAnimationStyle getDefaultLottieStyle() {
-        return CustomBrandingPatch.isPatchIncluded()
-                ? SplashScreenAnimationStyle.MORPHE_COLOR
-                : SplashScreenAnimationStyle.FPS_60_ONE_SECOND;
+        return SplashScreenAnimationStyle.FPS_60_ONE_SECOND;
     }
 
     public static boolean isMonochrome() {
@@ -167,7 +165,7 @@ public class SplashAnimationPatch {
             return false;
         }
 
-        final int animation = CustomBrandingPatch.getStartupAnimation();
+        final int animation = 0;
         if (animation == 0) {
             return false;
         }

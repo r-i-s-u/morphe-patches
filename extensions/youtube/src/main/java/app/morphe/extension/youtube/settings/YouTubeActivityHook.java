@@ -33,7 +33,6 @@ import app.morphe.extension.shared.settings.search.BaseSearchViewController;
 import app.morphe.extension.shared.spoof.SpoofAppVersionPatch;
 import app.morphe.extension.youtube.patches.ActionSnackbarPatch;
 import app.morphe.extension.youtube.patches.VersionCheckPatch;
-import app.morphe.extension.youtube.settings.assistant.YouTubeSettingsAssistantHost;
 import app.morphe.extension.youtube.settings.preference.YouTubePreferenceFragment;
 
 /**
@@ -140,11 +139,6 @@ public class YouTubeActivityHook extends BaseActivityHook {
                 closeSettings(activity);
             }
         };
-    }
-
-    @Override
-    protected void attachSettingsAssistant(Activity activity, BaseSearchViewController controller) {
-        YouTubeSettingsAssistantHost.attach(activity, controller);
     }
 
     /**

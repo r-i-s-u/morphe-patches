@@ -438,7 +438,6 @@ internal fun baseThemePatch(
     block: PatchDefinition.() -> Unit,
     executeBlock: () -> Unit = {}
 ) = patch(
-    name = "Theme",
     description = "Adds options for theming, and settings to change the app foreground and background colors.",
 ) {
     darkThemeColorOption()

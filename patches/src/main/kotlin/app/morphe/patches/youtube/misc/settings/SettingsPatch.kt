@@ -43,7 +43,6 @@ import app.morphe.patches.shared.misc.settings.preference.BasePreference
 import app.morphe.patches.shared.misc.settings.preference.BasePreferenceScreen
 import app.morphe.patches.shared.misc.settings.preference.IntentPreference
 import app.morphe.patches.shared.misc.settings.preference.PreferenceCategory
-import app.morphe.patches.shared.misc.settings.preference.PreferenceScreenPreference.Sorting
 import app.morphe.patches.shared.misc.settings.preference.SwitchPreference
 import app.morphe.patches.shared.misc.settings.settingsPatch
 import app.morphe.patches.youtube.misc.commandrouter.commandRouterHookPatch
@@ -475,110 +474,16 @@ object PreferenceScreen : BasePreferenceScreen(
 ) {
     // Groups and the screens of a group are shown in the order they are declared.
     // If no preferences are added to a screen, the screen will not be added to the settings.
-    private val CONTENT = Group("morphe_settings_group_content")
     private val PLAYBACK = Group("morphe_settings_group_playback")
-    private val INTEGRATIONS = Group("morphe_settings_group_integrations")
     private val APP = Group("morphe_settings_group_app")
     val MISCELLANEOUS = Group("morphe_settings_group_miscellaneous", titleKey = "morphe_misc_screen_title")
 
-    val ADS = rootScreen(
-        key = "morphe_ads_screen",
-        icon = "ads",
-        group = CONTENT,
-        legacyKey = "morphe_settings_screen_01_ads"
-    )
-    val FEED = rootScreen(
-        key = "morphe_feed_screen",
-        icon = "feed",
-        appIconBold = "@drawable/yt_outline_experimental_play_square_stack_vd_theme_24",
-        group = CONTENT,
-        legacyKey = "morphe_settings_screen_03_feed"
-    )
-    val SHORTS = rootScreen(
-        key = "morphe_shorts_screen",
-        icon = "shorts",
-        appIconBold = "@drawable/yt_outline_experimental_shorts_vd_theme_24",
-        titleKey = "morphe_shorts_title",
-        group = CONTENT,
-        legacyKey = "morphe_settings_screen_09_shorts"
-    )
-    val COMMENTS = rootScreen(
-        key = "morphe_comments_screen",
-        appIcon = "@drawable/yt_outline_message_bubble_left_vd_theme_24",
-        appIconBold = "@drawable/yt_outline_experimental_text_bubble_vd_theme_24",
-        group = CONTENT
-    )
-    val DOWNLOADS = rootScreen(
-        key = "morphe_external_downloader_screen",
-        appIcon = "@drawable/yt_outline_download_vd_theme_24",
-        appIconBold = "@drawable/yt_outline_experimental_download_vd_theme_24",
-        sorting = Sorting.UNSORTED,
-        group = CONTENT
-    )
     val PLAYER = rootScreen(
         key = "morphe_player_screen",
         appIcon = "@drawable/yt_outline_play_arrow_vd_theme_24",
         appIconBold = "@drawable/yt_outline_experimental_play_vd_theme_24",
         group = PLAYBACK,
         legacyKey = "morphe_settings_screen_06_player"
-    )
-    val VIDEO = rootScreen(
-        key = "morphe_video_screen",
-        appIcon = "@drawable/yt_outline_hd_vd_theme_24",
-        appIconBold = "@drawable/yt_outline_experimental_hd_vd_theme_24",
-        sorting = Sorting.UNSORTED,
-        group = PLAYBACK,
-        legacyKey = "morphe_settings_screen_12_video"
-    )
-    val GESTURES = rootScreen(
-        key = "morphe_gestures_screen",
-        icon = "gestures",
-        group = PLAYBACK
-    )
-    val CAPTIONS = rootScreen(
-        key = "morphe_captions_screen",
-        appIcon = "@drawable/yt_outline_closed_caption_vd_theme_24",
-        appIconBold = "@drawable/yt_outline_experimental_closed_captions_vd_theme_24",
-        sorting = Sorting.UNSORTED,
-        group = PLAYBACK
-    )
-    val SPONSORBLOCK = rootScreen(
-        key = "morphe_sponsorblock_screen",
-        icon = "sponsorblock",
-        sorting = Sorting.UNSORTED,
-        group = INTEGRATIONS,
-        legacyKey = "morphe_settings_screen_10_sponsorblock"
-    )
-    val DEARROW = rootScreen(
-        key = "morphe_dearrow_screen",
-        icon = "dearrow",
-        titleKey = "morphe_dearrow_vote_title",
-        sorting = Sorting.UNSORTED,
-        group = INTEGRATIONS,
-        legacyKey = "morphe_settings_screen_02_dearrow"
-    )
-    val RETURN_YOUTUBE_DISLIKE = rootScreen(
-        key = "morphe_return_youtube_dislike_screen",
-        icon = "return_youtube_dislike",
-        appIconBold = "@drawable/yt_outline_experimental_thumb_down_vd_theme_24",
-        titleKey = "morphe_ryd_screen_title",
-        sorting = Sorting.UNSORTED,
-        group = INTEGRATIONS,
-        legacyKey = "morphe_settings_screen_07_return_youtube_dislike"
-    )
-    val DISCORD_RPC = rootScreen(
-        key = "morphe_discord_rpc_screen",
-        icon = "discord_rpc",
-        sorting = Sorting.UNSORTED,
-        group = INTEGRATIONS
-    )
-    val GENERAL = rootScreen(
-        key = "morphe_general_screen",
-        appIcon = "@drawable/yt_outline_gear_vd_theme_24",
-        appIconBold = "@drawable/yt_outline_experimental_gear_vd_theme_24",
-        titleKey = "morphe_general_title",
-        group = APP,
-        legacyKey = "morphe_settings_screen_04_general"
     )
     val APPEARANCE = rootScreen(
         key = "morphe_appearance_screen",
@@ -615,87 +520,6 @@ object PreferenceScreen : BasePreferenceScreen(
         parent = PLAYER,
         legacyKey = "morphe_settings_screen_08_seekbar"
     )
-    val SHORTS_PLAYER = Screen(
-        key = "morphe_shorts_player_screen",
-        sorting = Sorting.UNSORTED,
-        parent = SHORTS
-    )
-    val SWIPE_CONTROLS = Screen(
-        key = "morphe_swipe_controls_screen",
-        titleKey = "morphe_settings_screen_08_swipe_controls_title",
-        sorting = Sorting.UNSORTED,
-        parent = GESTURES,
-        legacyKey = "morphe_settings_screen_11_swipe_controls"
-    )
-    val TRANSLATION = Screen(
-        key = "morphe_translation_screen",
-        titleKey = "morphe_niconico_comments_translation_title",
-        sorting = Sorting.UNSORTED,
-        parent = GENERAL
-    )
-
-    val VIDEO_QUALITY = VIDEO.Category(
-        key = "morphe_video_quality_category",
-        categorySorting = Sorting.UNSORTED
-    )
-    val VIDEO_SPEED = VIDEO.Category(
-        key = "morphe_video_speed_category",
-        categorySorting = Sorting.UNSORTED
-    )
-    val VIDEO_AUDIO = VIDEO.Category(
-        key = "morphe_video_audio_category",
-        categorySorting = Sorting.BY_TITLE
-    )
-    val VIDEO_PICTURE = VIDEO.Category(
-        key = "morphe_video_picture_category",
-        categorySorting = Sorting.BY_TITLE
-    )
-    val VIDEO_PLAYBACK = VIDEO.Category(
-        key = "morphe_video_playback_category",
-        titleKey = "morphe_settings_group_playback_title",
-        categorySorting = Sorting.BY_TITLE
-    )
-
-    val PLAYER_FULLSCREEN = PLAYER.Category(key = "morphe_player_fullscreen_category")
-    val PLAYER_AUTOPLAY = PLAYER.Category(key = "morphe_player_autoplay_category")
-    val PLAYER_BACKGROUND = PLAYER.Category(key = "morphe_player_background_category")
-    val PLAYER_END_SCREEN = PLAYER.Category(key = "morphe_player_end_screen_category")
-    val PLAYER_COMPONENTS = PLAYER.Category(key = "morphe_player_components_category")
-    val PLAYER_PANELS = PLAYER.Category(key = "morphe_player_panels_category")
-
-    val GENERAL_PLAYLISTS = GENERAL.Category(
-        key = "morphe_general_playlists_category",
-        titleKey = "morphe_feed_playlists_category_title"
-    )
-    val GENERAL_POPUPS = GENERAL.Category(key = "morphe_general_popups_category")
-
-    val COMMENTS_SECTION = COMMENTS.Category(key = "morphe_comments_section_category")
-    val COMMENTS_BUTTONS = COMMENTS.Category(
-        key = "morphe_comments_buttons_category",
-        titleKey = "morphe_buttons_category_title"
-    )
-
-    val SHORTS_AUTOPLAY = SHORTS.Category(key = "morphe_shorts_autoplay_category")
-    val SHORTS_MENU = SHORTS.Category(key = "morphe_shorts_menu_category")
-
-    val SHORTS_PLAYER_BUTTONS = SHORTS_PLAYER.Category(
-        key = "morphe_shorts_player_buttons_category",
-        titleKey = "morphe_buttons_category_title"
-    )
-    val SHORTS_PLAYER_SUGGESTED_ACTIONS = SHORTS_PLAYER.Category(key = "morphe_shorts_player_suggested_actions_category")
-    val SHORTS_PLAYER_VIDEO_DETAILS = SHORTS_PLAYER.Category(key = "morphe_shorts_player_video_details_category")
-    val SHORTS_PLAYER_OVERLAY = SHORTS_PLAYER.Category(
-        key = "morphe_shorts_player_overlay_category",
-        titleKey = "morphe_swipe_overlay_category_title"
-    )
-
-    val FEED_SHELVES = FEED.Category(key = "morphe_feed_shelves_category")
-    val FEED_CHANNELS = FEED.Category(key = "morphe_feed_channels_category")
-    val FEED_BANNERS = FEED.Category(key = "morphe_feed_banners_category")
-    val FEED_THUMBNAILS = FEED.Category(key = "morphe_feed_thumbnails_category")
-    val FEED_VIDEO_MENU = FEED.Category(key = "morphe_feed_video_menu_category")
-    val FEED_POSTS = FEED.Category(key = "morphe_feed_posts_category")
-    val FEED_PLAYLISTS = FEED.Category(key = "morphe_feed_playlists_category")
 
     override fun commit(preference: BasePreference) {
         preferences += preference

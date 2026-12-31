@@ -47,7 +47,6 @@ jobs:
           :patches:test
           :extensions:shared:library:testDebugUnitTest
           :extensions:shared-youtube:library:testDebugUnitTest
-          :extensions:assistant:library:testDebugUnitTest
           :extensions:youtube:testDebugUnitTest
           :extensions:music:testDebugUnitTest
           --no-daemon

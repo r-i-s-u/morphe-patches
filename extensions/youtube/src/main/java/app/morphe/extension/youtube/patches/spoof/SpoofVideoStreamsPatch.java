@@ -14,8 +14,6 @@ import java.util.List;
 
 import app.morphe.extension.shared.settings.Setting;
 import app.morphe.extension.shared.spoof.ClientType;
-import app.morphe.extension.youtube.patches.DisableVideoCodecsPatch;
-import app.morphe.extension.youtube.patches.DisableVideoCodecsPatch.VideoCodec;
 import app.morphe.extension.youtube.settings.Settings;
 
 @SuppressWarnings("unused")
@@ -43,10 +41,7 @@ public class SpoofVideoStreamsPatch {
         ClientType client = Settings.SPOOF_VIDEO_STREAMS_CLIENT_TYPE.get();
 
         // Use the Android XR client that has AV1 if user settings allow it.
-        // AVC cannot be forced with these clients because they use VP9 and AV1.
-        // VP9 blocks AV1, so the AV1 clients are not used.
-        VideoCodec codec = DisableVideoCodecsPatch.getVideoCodec();
-        if (Settings.SPOOF_VIDEO_STREAMS_AV1.get() && codec == VideoCodec.DEFAULT) {
+        if (Settings.SPOOF_VIDEO_STREAMS_AV1.get()) {
             if (client == ClientType.ANDROID_VR_DASH) {
                 client = ClientType.ANDROID_XR_DASH;
             } else if (client == ClientType.ANDROID_VR_SABR) {
