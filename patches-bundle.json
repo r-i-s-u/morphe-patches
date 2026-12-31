@@ -1,8 +1,8 @@
 {
-  "created_at": "2026-12-31T07:48:39",
-  "description": "## [3.0.0](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.0...v3.0.0) (2026-12-31)\n\n### ⚠ BREAKING CHANGES\n\n* all other YouTube and YouTube Music patches, extension code, and resources have been removed.\n\n### ✨ New Features\n\n* keep only MicroG, Embedded GmsCore, web sign-in, and Clone app ([a22262d](https://github.com/r-i-s-u/morphe-patches/commit/a22262d518664edd9933b57cf9d098100a5268a1))\n\n### 🐛 Bug Fixes\n\n* restore missing HashSet import ([a457db0](https://github.com/r-i-s-u/morphe-patches/commit/a457db01545503cc2d0252a0d20043a28e4ecb25))",
-  "download_url": "https://github.com/r-i-s-u/morphe-patches/releases/download/v3.0.0/patches-3.0.0.mpp",
+  "created_at": "2026-12-31T08:30:10",
+  "description": "## [4.0.0](https://github.com/r-i-s-u/morphe-patches/compare/v3.0.0...v4.0.0) (2026-12-31)\n\n### ⚠ BREAKING CHANGES\n\n* the Spoof video streams, theme, seekbar, startup\nanimation, settings search and MicroG battery/remote auth options are no\nlonger configurable from the settings UI.\n\n### ✨ New Features\n\n* reduce settings to only the MicroG list ([d5ebbbe](https://github.com/r-i-s-u/morphe-patches/commit/d5ebbbe28fe00cca06083535f577da437f420239))",
+  "download_url": "https://github.com/r-i-s-u/morphe-patches/releases/download/v4.0.0/patches-4.0.0.mpp",
   "signature_download_url": "",
-  "version": "3.0.0",
+  "version": "4.0.0",
   "public_key": "pgdPYsD93A2urOjbMCE9kbfZeiLj1Wz9QrA+UUQpIUE="
 }
