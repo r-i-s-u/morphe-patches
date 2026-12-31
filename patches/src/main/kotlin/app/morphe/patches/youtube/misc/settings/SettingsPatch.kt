@@ -44,7 +44,6 @@ import app.morphe.patches.shared.misc.settings.preference.IntentPreference
 import app.morphe.patches.shared.misc.settings.preference.PreferenceCategory
 import app.morphe.patches.shared.misc.settings.preference.SwitchPreference
 import app.morphe.patches.shared.misc.settings.settingsPatch
-import app.morphe.patches.youtube.misc.commandrouter.commandRouterHookPatch
 import app.morphe.patches.youtube.misc.extension.sharedExtensionPatch
 import app.morphe.patches.youtube.misc.fix.accessibility.fixCaptionsAccessibilityPatch
 import app.morphe.patches.youtube.misc.fix.accessibility.fixShortsAccessibilityPatch
@@ -197,7 +196,6 @@ val settingsPatch = patch(
     dependsOn(
         sharedExtensionPatch,
         settingsResourcePatch,
-        commandRouterHookPatch,
         addResourcesPatch,
         versionCheckPatch,
         // Currently there is no easy way to make patches mandatory,

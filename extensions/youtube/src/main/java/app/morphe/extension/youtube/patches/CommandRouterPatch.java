@@ -119,4 +119,17 @@ public final class CommandRouterPatch {
             Logger.printException(() -> "setCommandRouter failure", ex);
         }
     }
+
+    /**
+     * Called by the extension code to run a command with the router of an activity.
+     */
+    public static CommandRouter getCommandRouter(Activity activity) {
+        try {
+            WeakReference<CommandRouter> reference = routers.get(activity);
+            return reference == null ? null : reference.get();
+        } catch (Exception ex) {
+            Logger.printException(() -> "getCommandRouter failure", ex);
+            return null;
+        }
+    }
 }
