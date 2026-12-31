@@ -1,3 +1,14 @@
+## [5.0.0](https://github.com/r-i-s-u/morphe-patches/compare/v4.0.0...v5.0.0) (2026-12-31)
+
+### ⚠ BREAKING CHANGES
+
+* Morphe settings, import/export, About and app language
+entries are gone; only the MicroG settings list stays in the settings UI.
+
+### ✨ New Features
+
+* keep only the MicroG settings list ([fd17ec5](https://github.com/r-i-s-u/morphe-patches/commit/fd17ec55b1d51e48d9459bc6ffce67829efaddfc))
+
 ## [4.0.0](https://github.com/r-i-s-u/morphe-patches/compare/v3.0.0...v4.0.0) (2026-12-31)
 
 ### ⚠ BREAKING CHANGES
