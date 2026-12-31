@@ -1,6 +1,5 @@
 package app.morphe.patches.shared.layout.branding
 
-import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.patch
 import app.morphe.patcher.patch.resourceFile
 import app.morphe.util.inputStreamFromBundledResource
@@ -23,18 +22,11 @@ internal val addLicensePatch = patch {
 
             val targetFile = resourceFile(sourceFileName, false).toPath()
 
-            // Check if target file exists and give a more informative error
-            // because Files.copy throws an exception if the file already exists.
+            // Multiple patch bundles can supply this patch, so the notice files may already
+            // be present. Keep the existing file instead of failing the whole patch run.
             if (Files.exists(targetFile)) {
-                throw PatchException(
-                    "\n\n\n" +
-                            "!!!\n" +
-                            "!!!\n" +
-                            "!!! Provided APK is already modified with Morphe patches\n" +
-                            "!!! (File already exists in target app: $sourceFileName)\n" +
-                            "!!!\n" +
-                            "!!!\n\n"
-                )
+                inputFileStream.close()
+                return@forEach
             }
 
             Files.copy(inputFileStream, targetFile)
