@@ -1,3 +1,9 @@
+## [5.0.1](https://github.com/r-i-s-u/morphe-patches/compare/v5.0.0...v5.0.1) (2026-12-31)
+
+### 🐛 Bug Fixes
+
+* tolerate an APK that already has the Morphe notice files ([da9185c](https://github.com/r-i-s-u/morphe-patches/commit/da9185c8a18649d46a5c1a5036ec503f8a2a11cc))
+
 ## [5.0.0](https://github.com/r-i-s-u/morphe-patches/compare/v4.0.0...v5.0.0) (2026-12-31)
 
 ### ⚠ BREAKING CHANGES
