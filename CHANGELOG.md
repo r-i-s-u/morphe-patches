@@ -1,3 +1,15 @@
+## [4.0.0](https://github.com/r-i-s-u/morphe-patches/compare/v3.0.0...v4.0.0) (2026-12-31)
+
+### ⚠ BREAKING CHANGES
+
+* the Spoof video streams, theme, seekbar, startup
+animation, settings search and MicroG battery/remote auth options are no
+longer configurable from the settings UI.
+
+### ✨ New Features
+
+* reduce settings to only the MicroG list ([d5ebbbe](https://github.com/r-i-s-u/morphe-patches/commit/d5ebbbe28fe00cca06083535f577da437f420239))
+
 ## [3.0.0](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.0...v3.0.0) (2026-12-31)
 
 ### ⚠ BREAKING CHANGES
