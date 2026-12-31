@@ -1,3 +1,17 @@
+## [3.0.0](https://github.com/r-i-s-u/morphe-patches/compare/v2.0.0...v3.0.0) (2026-12-31)
+
+### ⚠ BREAKING CHANGES
+
+* all other YouTube and YouTube Music patches, extension code, and resources have been removed.
+
+### ✨ New Features
+
+* keep only MicroG, Embedded GmsCore, web sign-in, and Clone app ([a22262d](https://github.com/r-i-s-u/morphe-patches/commit/a22262d518664edd9933b57cf9d098100a5268a1))
+
+### 🐛 Bug Fixes
+
+* restore missing HashSet import ([a457db0](https://github.com/r-i-s-u/morphe-patches/commit/a457db01545503cc2d0252a0d20043a28e4ecb25))
+
 ## [2.0.0](https://github.com/r-i-s-u/morphe-patches/compare/v1.1.1...v2.0.0) (2026-12-30)
 
 ### ⚠ BREAKING CHANGES
