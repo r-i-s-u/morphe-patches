@@ -37,12 +37,9 @@ import app.morphe.patches.shared.misc.settings.MORPHE_SETTINGS_INTENT
 import app.morphe.patches.shared.misc.settings.SETTINGS_NAME_PREFERENCE_KEY
 import app.morphe.patches.shared.misc.settings.autoExportPatch
 import app.morphe.patches.shared.misc.settings.customSettingsNameInstructions
-import app.morphe.patches.shared.misc.settings.morpheSettingsPreferences
 import app.morphe.patches.shared.misc.settings.preference.BasePreference
 import app.morphe.patches.shared.misc.settings.preference.BasePreferenceScreen
 import app.morphe.patches.shared.misc.settings.preference.IntentPreference
-import app.morphe.patches.shared.misc.settings.preference.NonInteractivePreference
-import app.morphe.patches.shared.misc.settings.preference.SwitchPreference
 import app.morphe.patches.shared.misc.settings.settingsPatch
 import app.morphe.patches.youtube.misc.settings.modifyActivityForSettingsInjection
 import app.morphe.util.ResourceGroup
@@ -137,21 +134,6 @@ val settingsPatch = patch(
         setAddResourceLocale(localesYouTube)
         addAppResources("shared-youtube")
         addAppResources("music")
-
-        PreferenceScreen.MORPHE_SETTINGS.addPreferences(
-            *morpheSettingsPreferences()
-        )
-
-        PreferenceScreen.addAboutPreference(PreferenceScreen.MISCELLANEOUS)
-
-        PreferenceScreen.GENERAL.addPreferences(
-            NonInteractivePreference(
-                key = "morphe_music_app_language",
-                summaryKey = null,
-                tag = "app.morphe.extension.music.settings.preference.AppLanguagePreference",
-                selectable = true
-            )
-        )
 
         SettingsHeadersOnCreatePreferencesFingerprint.let {
             val peerMethod = it.instructionMatches.first().methodReference

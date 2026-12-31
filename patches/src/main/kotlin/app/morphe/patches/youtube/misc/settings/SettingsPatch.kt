@@ -37,7 +37,6 @@ import app.morphe.patches.shared.misc.settings.MORPHE_SETTINGS_INTENT
 import app.morphe.patches.shared.misc.settings.SETTINGS_NAME_PREFERENCE_KEY
 import app.morphe.patches.shared.misc.settings.autoExportPatch
 import app.morphe.patches.shared.misc.settings.customSettingsNameInstructions
-import app.morphe.patches.shared.misc.settings.morpheSettingsPreferences
 import app.morphe.patches.shared.misc.settings.overrideThemeColors
 import app.morphe.patches.shared.misc.settings.preference.BasePreference
 import app.morphe.patches.shared.misc.settings.preference.BasePreferenceScreen
@@ -249,13 +248,6 @@ val settingsPatch = patch(
                 SwitchPreference("morphe_restore_old_settings_menus")
             )
         }
-
-        PreferenceScreen.MORPHE_SETTINGS.addPreferences(
-            SwitchPreference("morphe_native_snackbar", summary = true),
-            *morpheSettingsPreferences()
-        )
-
-        PreferenceScreen.addAboutPreference(PreferenceScreen.MISCELLANEOUS)
 
         // Update shared dark mode status based on YT theme.
         // This is needed because YT allows forcing light/dark mode
