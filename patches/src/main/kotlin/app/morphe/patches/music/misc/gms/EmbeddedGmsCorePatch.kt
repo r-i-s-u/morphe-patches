@@ -2114,7 +2114,7 @@ private fun microGPrivacyScreen() = MicroGScreenPreference(
 
 /** Move embedded MicroG preferences into Morphe Advanced screen. */
 private fun relocateEmbeddedMicroGPreferencesToMicroGCategory() {
-    val keysToMove = listOf("microg_settings", "morphe_microg_battery_optimization_dialog")
+    val keysToMove = listOf("microg_settings")
     val screen = PreferenceScreen.MISC
     val preferencesToMove: List<BasePreference> = screen.preferences.filter { it.key in keysToMove }
     screen.preferences.removeAll(preferencesToMove.toSet())
@@ -2130,12 +2130,6 @@ private fun relocateEmbeddedMicroGPreferencesToMicroGCategory() {
             microGCheckinScreen(),
             microGGcmScreen(),
             microGPrivacyScreen(),
-            SwitchPreference("morphe_microg_battery_optimization_dialog"),
-            SwitchPreference(
-                key = "morphe_microg_remote_auth",
-                tag = "app.morphe.extension.shared.settings.preference.GmsCoreRemoteAuthSwitchPreference",
-                summary = true
-            ),
         ),
     )
     PreferenceScreen.MISC.addPreferences(microGSettings)

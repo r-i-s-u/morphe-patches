@@ -76,22 +76,6 @@ val splashAnimationPatch = patch {
             else -> ""
         }
 
-        val splashPreferences = mutableSetOf<BasePreference>()
-
-        splashPreferences += ListPreference(
-            key = "morphe_splash_screen_style",
-            entriesKey = "morphe_splash_screen_style${arrayKeySuffix}_entries",
-            entryValuesKey = "morphe_splash_screen_style${arrayKeySuffix}_entry_values"
-        )
-
-        if (is_21_30_or_greater) {
-            splashPreferences += seekBarPreference("morphe_splash_screen_duration", selectable = true)
-        }
-
-        PreferenceScreen.APPEARANCE.addPreferences(
-            noTitleUnsortedPreferenceCategory(splashPreferences)
-        )
-
         // Lottie splash screen exists in earlier versions, but it may not be always on.
         val splashScreenStyleFingerprint = if (is_21_44_or_greater) {
             SplashScreenStyleDelegateFingerprint

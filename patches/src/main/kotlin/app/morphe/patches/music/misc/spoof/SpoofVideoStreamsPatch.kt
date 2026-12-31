@@ -55,43 +55,5 @@ val spoofVideoStreamsPatch = spoofVideoStreamsPatch(
         compatibleWith(COMPATIBILITY_YOUTUBE_MUSIC)
     },
 
-    executeBlock = {
-        PreferenceScreen.MISC.addPreferences(
-            PreferenceScreenPreference(
-                key = "morphe_spoof_video_streams_screen",
-                sorting = PreferenceScreenPreference.Sorting.UNSORTED,
-                preferences = setOf(
-                    noTitleUnsortedPreferenceCategory(microGStreamSpoofingPreferences),
-                    SwitchPreference(
-                        key = "morphe_spoof_video_streams",
-                        titleKey = "morphe_spoof_video_streams_screen_title",
-                        summary = true,
-                        tag = "app.morphe.extension.shared.settings.preference.SpoofVideoStreamsSwitchPreference"
-                    ),
-                    ListPreference("morphe_spoof_video_streams_client_type"),
-                    NonInteractivePreference(
-                        key = "morphe_spoof_video_streams_sign_in_android_vr_about",
-                        tag = "app.morphe.extension.music.settings.preference.SpoofVideoStreamsSignInPreference",
-                        selectable = true,
-                    ),
-                    NonInteractivePreference(
-                        key = "morphe_spoof_video_streams_sign_in_mweb_about",
-                        tag = "app.morphe.extension.music.settings.preference.SpoofVideoStreamsWebsiteSignInPreference",
-                        selectable = true,
-                    ),
-                    SwitchPreference("morphe_spoof_video_streams_player_js_quack", summary = true),
-                    TextPreference(
-                        "morphe_spoof_video_streams_player_js_scriptlets",
-                        inputType = InputType.TEXT_MULTI_LINE,
-                        hintKey = "morphe_spoof_video_streams_player_js_scriptlets_hint"
-                    ),
-                    TextPreference(
-                        "morphe_spoof_video_streams_website_scriptlets",
-                        inputType = InputType.TEXT_MULTI_LINE,
-                        hintKey = "morphe_spoof_video_streams_website_scriptlets_hint"
-                    ),
-                )
-            )
-        )
-    }
+    executeBlock = {}
 )

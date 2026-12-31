@@ -229,8 +229,5 @@ val themePatch = baseThemePatch(
             }
         }
 
-        PreferenceScreen.APPEARANCE.addPreferences(
-            themeColorsPreference(summaryKey = "morphe_music_theme_colors_summary")
-        )
     }
 )

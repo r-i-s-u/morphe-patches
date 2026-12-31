@@ -506,29 +506,6 @@ val themePatch = baseThemePatch(
             highPriority = true
         )
 
-        PreferenceScreen.APPEARANCE.addPreferences(
-            themeColorsPreference(),
-            SwitchPreference("morphe_gradient_loading_screen", summary = true)
-        )
-
-        val preferences = mutableSetOf(
-            SwitchPreference("morphe_seekbar_custom_color"),
-            TextPreference(
-                "morphe_seekbar_custom_color_primary",
-                tag = "app.morphe.extension.shared.settings.preference.ColorPickerPreference",
-                inputType = InputType.TEXT_CAP_CHARACTERS
-            ),
-            TextPreference(
-                "morphe_seekbar_custom_color_accent",
-                tag = "app.morphe.extension.shared.settings.preference.ColorPickerPreference",
-                inputType = InputType.TEXT_CAP_CHARACTERS
-            )
-        )
-
-        PreferenceScreen.SEEKBAR.addPreferences(
-            noTitleUnsortedPreferenceCategory(preferences)
-        )
-
         // Splash screen is drawn by the system with the theme of the launcher activity, so
         // the activity is handed over as soon as it exists. A patched theme color is
         // already a part of that theme, and no theme is generated to hand over.

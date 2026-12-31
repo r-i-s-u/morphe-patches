@@ -251,9 +251,6 @@ val settingsPatch = patch(
         }
 
         PreferenceScreen.MORPHE_SETTINGS.addPreferences(
-            SwitchPreference("morphe_settings_search_bar", summary = true),
-            SwitchPreference("morphe_settings_search_history"),
-            SwitchPreference("morphe_show_menu_icons"),
             SwitchPreference("morphe_native_snackbar", summary = true),
             *morpheSettingsPreferences()
         )

@@ -36,7 +36,7 @@ abstract class BasePreferenceScreen(
 
         declaredGroups.forEach { group ->
             val screens = insertedScreens.filter { it.group == group }
-            if (screens.isNotEmpty() || group.preferences.isNotEmpty()) {
+            if (screens.isNotEmpty()) {
                 commit(group.transform(screens))
             }
         }
