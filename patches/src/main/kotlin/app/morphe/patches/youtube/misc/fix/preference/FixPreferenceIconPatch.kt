@@ -9,21 +9,13 @@ package app.morphe.patches.youtube.misc.fix.preference
 
 import app.morphe.patcher.patch.patch
 import app.morphe.patcher.util.addInstructionsAtControlFlowLabel
-import app.morphe.patcher.util.addMethod
 import app.morphe.patcher.util.cloneParameters
 import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
-import app.morphe.patches.youtube.misc.extension.sharedExtensionPatch
-import app.morphe.patches.youtube.misc.playservice.is_21_14_or_greater
-import app.morphe.patches.youtube.misc.playservice.versionCheckPatch
 import app.morphe.util.indexOfFirstInstructionReversedOrThrow
-import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.reference.FieldReference
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 import java.lang.ref.WeakReference
-
-private const val EXTENSION_CLASS =
-    "Lapp/morphe/extension/youtube/patches/FixPreferenceIconPatch;"
 
 private lateinit var preferenceScreenMethodRef: WeakReference<MutableMethod>
 private lateinit var fragmentField: FieldReference
@@ -76,78 +68,5 @@ internal fun addPreferenceScreenHook(
                 nop
             """
         )
-    }
-}
-
-/**
- * Fixes https://github.com/MorpheApp/morphe-patches/issues/1117.
- */
-internal val fixPreferenceIconPatch = patch{
-    dependsOn(
-        sharedExtensionPatch,
-        versionCheckPatch,
-        preferenceScreenHookPatch,
-    )
-
-    execute {
-        if (!is_21_14_or_greater) {
-            return@execute
-        }
-
-        val setPreferenceIconMethodCall = SetPreferenceIconFingerprint.method
-        val setPreferenceIconSpaceReservedMethodCall = SetPreferenceIconSpaceReservedFingerprint.method
-
-        val helperMethod: MutableMethod
-
-        FindPreferenceByIndexFingerprint.let {
-            val getAllPreferenceField = it.instructionMatches.last()
-                .fieldReference
-
-            it.classDef.apply {
-                helperMethod = addMethod(
-                    name = "patch_removePreferenceIcon",
-                    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
-                    smali = """
-                        invoke-static { }, $EXTENSION_CLASS->removePreferenceIcon()Z
-                        move-result v0
-
-                        if-eqz v0, :exit
-                        iget-object v0, p0, $getAllPreferenceField
-                        invoke-interface { v0 }, Ljava/util/List;->iterator()Ljava/util/Iterator;
-                        move-result-object v1
-
-                        :loop
-                        invoke-interface { v1 }, Ljava/util/Iterator;->hasNext()Z
-                        move-result v2
-
-                        if-eqz v2, :exit
-                        invoke-interface { v1 }, Ljava/util/Iterator;->next()Ljava/lang/Object;
-                        move-result-object v2
-                        instance-of v3, v2, Landroidx/preference/Preference;
-
-                        if-eqz v3, :loop
-                        check-cast v2, Landroidx/preference/Preference;
-
-                        # setIconSpaceReserved(false).
-                        const/4 v3, 0x0
-                        invoke-virtual { v2, v3 }, $setPreferenceIconSpaceReservedMethodCall
-
-                        # setIcon(null).
-                        const/4 v3, 0x0
-                        invoke-virtual { v2, v3 }, $setPreferenceIconMethodCall
-
-                        goto :loop
-
-                        :exit
-                        return-void
-                    """
-                )
-
-            }
-        }
-
-        addPreferenceScreenHook(0) { screenRegister, _ ->
-            "invoke-virtual { $screenRegister }, $helperMethod"
-        }
     }
 }

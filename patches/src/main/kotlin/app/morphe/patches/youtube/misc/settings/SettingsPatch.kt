@@ -60,7 +60,6 @@ import app.morphe.patches.youtube.misc.fix.padding.fixPagePaddingPatch
 import app.morphe.patches.youtube.misc.fix.pipchatbar.fixPipChatBarPatch
 import app.morphe.patches.youtube.misc.fix.playbackspeed.fixPlaybackSpeedWhilePlayingPatch
 import app.morphe.patches.youtube.misc.fix.preference.addPreferenceScreenHook
-import app.morphe.patches.youtube.misc.fix.preference.fixPreferenceIconPatch
 import app.morphe.patches.youtube.misc.fix.preference.preferenceScreenHookPatch
 import app.morphe.patches.youtube.misc.fix.searchfocus.fixSearchFocusPatch
 import app.morphe.patches.youtube.misc.playservice.is_20_31_or_greater
@@ -204,7 +203,6 @@ val settingsPatch = patch(
         fixShortsAccessibilityPatch,
         fixTouchExplorationPatch,
         fixPlaybackSpeedWhilePlayingPatch,
-        fixPreferenceIconPatch,
         preferenceScreenHookPatch,
         fixLikeButtonPatch,
         fixContentProviderPatch,
