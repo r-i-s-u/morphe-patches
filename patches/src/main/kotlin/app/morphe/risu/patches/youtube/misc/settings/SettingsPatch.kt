@@ -290,7 +290,7 @@ val settingsPatch = patch(
 
                 // A new section of the app chooses the style as for the sections of the app settings.
                 it.classDef.addMethod(
-                    name = "patch_getTitleStyle",
+                    name = "patch_risu_getTitleStyle",
                     accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.STATIC),
                     returnType = "Landroid/widget/TextView;",
                     parameters = listOf("Landroid/content/Context;"),
@@ -316,7 +316,7 @@ val settingsPatch = patch(
                 ).method.addInstructions(
                     0,
                     """
-                        invoke-static { p0 }, $headerClass->patch_getTitleStyle(Landroid/content/Context;)Landroid/widget/TextView;
+                        invoke-static { p0 }, $headerClass->patch_risu_getTitleStyle(Landroid/content/Context;)Landroid/widget/TextView;
                         move-result-object p0
                         return-object p0
                     """
