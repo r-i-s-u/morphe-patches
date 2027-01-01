@@ -10,6 +10,7 @@ package app.morphe.risu.patches.shared.misc.fix.proto
 import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
+import app.morphe.patcher.patch.mutableClassDefBy
 import app.morphe.patcher.patch.patch
 import app.morphe.patcher.util.addMethod
 import app.morphe.patcher.util.addPatchInterface
@@ -122,19 +123,26 @@ internal val fixProtoLibraryPatch = patch(
             }
         }
 
-        // Use matchAll to pass --validation because both matches are for same class which is ok.
-        MessageLiteWriteToFingerprint.matchAll(2.. 2).first().let {
-            it.classDef.methods.add(
-                it.method.cloneMutable(
-                    parameters = listOf(
-                        ImmutableMethodParameter(
-                            "Lcom/google/protobuf/CodedOutputStream;",
-                            null,
-                            null
+        val messageLiteClass = mutableClassDefBy("Lcom/google/protobuf/MessageLite;")
+        val hasWriteToCodedOutputStream = messageLiteClass.methods.any { method ->
+            method.name == "writeTo" &&
+                method.parameterTypes.singleOrNull()?.toString() == "Lcom/google/protobuf/CodedOutputStream;"
+        }
+        if (!hasWriteToCodedOutputStream) {
+            // Use matchAll to pass --validation because both matches are for same class which is ok.
+            MessageLiteWriteToFingerprint.matchAll(2.. 2).first().let {
+                it.classDef.methods.add(
+                    it.method.cloneMutable(
+                        parameters = listOf(
+                            ImmutableMethodParameter(
+                                "Lcom/google/protobuf/CodedOutputStream;",
+                                null,
+                                null
+                            )
                         )
                     )
                 )
-            )
+            }
         }
 
         parseByteArrayMethodRef = WeakReference(ProtobufClassParseByteArrayFingerprint.method)
