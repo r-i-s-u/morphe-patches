@@ -55,6 +55,19 @@ private const val OLD_MICROG_ACTIVITY_CLASS_NAME =
     "app.morphe.extension.shared.patches.OldMicroGActivity"
 
 /**
+ * PoTokens service action that must stay in its original `com.google` namespace.
+ *
+ * The official "Spoof video streams" patch fingerprints this exact string
+ * (`PoTokenServiceActionFingerprint`), and the Embedded GmsCore manifest also
+ * declares this original action on its PoTokens service alongside the vendor
+ * action. Rewriting the app-side constant to the vendor namespace makes the
+ * official fingerprint fail when that patch runs after this bundle, so it is
+ * excluded from the global action rewrite.
+ */
+private const val PO_TOKEN_SERVICE_ACTION =
+    "com.google.android.gms.potokens.service.START"
+
+/**
  * Package name prefix of Morphe MicroG 8.0 and later. Older versions use "app.revanced".
  */
 internal const val GMS_CORE_VENDOR_GROUP_ID = "app.play"
@@ -181,7 +194,11 @@ fun microGSupportPatch(
             // Package names.
             "$fromPackageName.SuggestionProvider" to "$toPackageName.SuggestionProvider",
             "$fromPackageName.fileprovider" to "$toPackageName.fileprovider"
-        ) + (Constants.PERMISSIONS + Constants.ACTIONS + Constants.AUTHORITIES).map { fromString ->
+        ) + (
+            Constants.PERMISSIONS +
+                Constants.ACTIONS.filterNot { it == PO_TOKEN_SERVICE_ACTION } +
+                Constants.AUTHORITIES
+            ).map { fromString ->
             fromString to fromString.replace("com.google", vendorId)
         }
 
