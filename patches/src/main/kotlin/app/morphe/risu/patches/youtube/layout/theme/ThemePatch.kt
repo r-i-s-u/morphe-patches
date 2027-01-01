@@ -46,7 +46,6 @@ import app.morphe.risu.patches.shared.misc.settings.preference.InputType
 import app.morphe.risu.patches.shared.misc.settings.preference.SwitchPreference
 import app.morphe.risu.patches.shared.misc.settings.preference.TextPreference
 import app.morphe.risu.patches.shared.misc.settings.preference.noTitleUnsortedPreferenceCategory
-import app.morphe.risu.patches.youtube.layout.seekbar.seekbarColorPatch
 import app.morphe.risu.patches.youtube.misc.engagement.engagementPanelHookPatch
 import app.morphe.risu.patches.youtube.misc.extension.sharedExtensionPatch
 import app.morphe.risu.patches.youtube.misc.litho.rendernext.hookRenderNextBackgroundColor
@@ -350,7 +349,6 @@ val themePatch = baseThemePatch(
         dependsOn(
             sharedExtensionPatch,
             settingsPatch,
-            seekbarColorPatch,
             versionCheckPatch,
             // The colors of the gradients are changed only in the description panel.
             engagementPanelHookPatch,
