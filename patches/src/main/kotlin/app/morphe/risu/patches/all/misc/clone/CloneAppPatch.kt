@@ -27,13 +27,19 @@
 package app.morphe.risu.patches.all.misc.clone
 
 import app.morphe.patcher.Fingerprint
+import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
 import app.morphe.patcher.patch.Option
 import app.morphe.patcher.patch.booleanOption
+import app.morphe.patcher.patch.classDefByOrNull
+import app.morphe.patcher.patch.mutableClassDefByOrNull
 import app.morphe.patcher.patch.packageMetadata
 import app.morphe.patcher.patch.patch
 import app.morphe.patcher.patch.resourceXml
 import app.morphe.patcher.patch.stringOption
 import com.android.tools.smali.dexlib2.Opcode
+import com.android.tools.smali.dexlib2.iface.Method
+import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
+import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 import java.security.MessageDigest
 import java.util.logging.Logger
 
@@ -60,6 +66,50 @@ internal const val AUTOMATIC_GMS_CORE_VENDOR_ID = "Automatic"
 
 /** Vendor namespaces embedded in the unpatched YouTube and YouTube Music apps. */
 internal val BASE_GMS_CORE_VENDOR_IDS = setOf("app.music", "app.play")
+
+private const val PREFERENCE_CLASS_TYPE = "Landroidx/preference/Preference;"
+private const val SETTINGS_INTENT_FIX_CLASS_TYPE =
+    "Lapp/morphe/extension/shared/settings/preference/SettingsIntentFix;"
+
+/**
+ * Whether this method starts an activity from a preference intent.
+ *
+ * R8 can rename or add `performClick`, so the method that directly launches the preference
+ * intent is matched instead of relying on its name.
+ */
+private fun Method.startsActivityFromIntent(): Boolean =
+    implementation?.instructions?.any { instruction ->
+        val reference = (instruction as? ReferenceInstruction)?.reference as? MethodReference
+        reference != null &&
+            reference.definingClass == "Landroid/content/Context;" &&
+            reference.name == "startActivity" &&
+            reference.returnType == "V" &&
+            reference.parameterTypes.size == 1 &&
+            reference.parameterTypes.first() == "Landroid/content/Intent;"
+    } == true
+
+/**
+ * Redirects cloned preference intents before they are launched.
+ *
+ * Only injects the hook when the shared extension is part of the patched app, so other apps
+ * using "Clone app" without the extension do not fail at runtime.
+ */
+private fun injectSettingsIntentFixHook() {
+    if (classDefByOrNull(SETTINGS_INTENT_FIX_CLASS_TYPE) == null) return
+
+    val preferenceClass = mutableClassDefByOrNull(PREFERENCE_CLASS_TYPE) ?: return
+    val hookInstruction =
+        "invoke-static { p0 }, $SETTINGS_INTENT_FIX_CLASS_TYPE->fixPreferenceIntent(Ljava/lang/Object;)V"
+
+    preferenceClass.methods
+        .filter { method ->
+            if (method.implementation == null) return@filter false
+
+            method.parameterTypes.isEmpty() &&
+                (method.name == "performClick" || method.startsActivityFromIntent())
+        }
+        .forEach { method -> method.addInstruction(0, hookInstruction) }
+}
 
 private val GMS_CORE_VENDOR_ID_OPTION_DEFAULT = AUTOMATIC_GMS_CORE_VENDOR_ID
 
@@ -338,6 +388,8 @@ val cloneAppPatch = patch(
     }
 
     finalize {
+        injectSettingsIntentFixHook()
+
         /**
          * Apps that are confirmed to not work correctly with this patch.
          * This is not an exhaustive list, and is only the apps with
