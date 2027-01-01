@@ -52,8 +52,6 @@ import app.morphe.risu.patches.youtube.misc.extension.sharedExtensionPatch
 import app.morphe.risu.patches.youtube.misc.litho.rendernext.hookRenderNextBackgroundColor
 import app.morphe.risu.patches.youtube.misc.litho.rendernext.hookRenderNextImageDraw
 import app.morphe.risu.patches.youtube.misc.litho.rendernext.overrideRenderNextBackgroundColor
-import app.morphe.risu.patches.youtube.misc.navigation.addBottomBarContainerHook
-import app.morphe.risu.patches.youtube.misc.navigation.navigationBarHookPatch
 import app.morphe.risu.patches.youtube.misc.playertype.playerTypeHookPatch
 import app.morphe.risu.patches.youtube.misc.playservice.is_20_31_or_greater
 import app.morphe.risu.patches.youtube.misc.playservice.is_20_51_or_greater
@@ -358,7 +356,6 @@ val themePatch = baseThemePatch(
             engagementPanelHookPatch,
             // RenderNext draws the fade of a description as an image of the view that draws the text.
             // The system bars of the Shorts player get the dark theme color.
-            navigationBarHookPatch,
             playerTypeHookPatch,
             baseThemeResourcePatch(
                 includeLightColor = true,
@@ -496,13 +493,6 @@ val themePatch = baseThemePatch(
                 }
             }
         }
-
-        // The Shorts player is always dark, so its system bars get the dark theme color with any app theme.
-        // Before the other hooks of the navigation bar, so the glass navigation bar gets the color as well.
-        addBottomBarContainerHook(
-            descriptor = "$EXTENSION_CLASS->setShortsSystemBarsColor(Landroid/view/View;)V",
-            highPriority = true
-        )
 
         // Splash screen is drawn by the system with the theme of the launcher activity, so
         // the activity is handed over as soon as it exists. A patched theme color is
