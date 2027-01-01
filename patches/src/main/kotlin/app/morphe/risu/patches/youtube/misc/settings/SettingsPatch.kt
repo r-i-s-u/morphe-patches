@@ -36,7 +36,6 @@ import app.morphe.risu.patches.shared.misc.initialization.initializationPatch
 import app.morphe.risu.patches.shared.misc.settings.MORPHE_SETTINGS_INTENT
 import app.morphe.risu.patches.shared.misc.settings.SETTINGS_NAME_PREFERENCE_KEY
 import app.morphe.risu.patches.shared.misc.settings.autoExportPatch
-import app.morphe.risu.patches.shared.misc.settings.customSettingsNameInstructions
 import app.morphe.risu.patches.shared.misc.settings.overrideThemeColors
 import app.morphe.risu.patches.shared.misc.settings.preference.BasePreference
 import app.morphe.risu.patches.shared.misc.settings.preference.BasePreferenceScreen
@@ -57,8 +56,6 @@ import app.morphe.risu.patches.youtube.misc.fix.location.fixLocationSettingPatch
 import app.morphe.risu.patches.youtube.misc.fix.offlinestartup.fixOfflineStartupPatch
 import app.morphe.risu.patches.youtube.misc.fix.pipchatbar.fixPipChatBarPatch
 import app.morphe.risu.patches.youtube.misc.fix.playbackspeed.fixPlaybackSpeedWhilePlayingPatch
-import app.morphe.risu.patches.youtube.misc.fix.preference.addPreferenceScreenHook
-import app.morphe.risu.patches.youtube.misc.fix.preference.preferenceScreenHookPatch
 import app.morphe.risu.patches.youtube.misc.fix.searchfocus.fixSearchFocusPatch
 import app.morphe.risu.patches.youtube.misc.playservice.is_20_31_or_greater
 import app.morphe.risu.patches.youtube.misc.playservice.is_21_30_or_greater
@@ -201,7 +198,6 @@ val settingsPatch = patch(
         fixShortsAccessibilityPatch,
         fixTouchExplorationPatch,
         fixPlaybackSpeedWhilePlayingPatch,
-        preferenceScreenHookPatch,
         fixLikeButtonPatch,
         fixContentProviderPatch,
         fixDelayedPingCrashPatch,
@@ -322,15 +318,6 @@ val settingsPatch = patch(
                     """
                 )
             }
-        }
-
-        addPreferenceScreenHook(2) { screenRegister, (preferenceRegister, nameRegister) ->
-            customSettingsNameInstructions(
-                getPreferenceScreen = "",
-                screenRegister = screenRegister,
-                preferenceRegister = preferenceRegister,
-                nameRegister = nameRegister
-            )
         }
 
         // Show the extension messages in the YouTube snackbar instead of a toast,
