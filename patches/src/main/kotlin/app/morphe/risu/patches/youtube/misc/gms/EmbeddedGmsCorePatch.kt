@@ -43,7 +43,6 @@ import app.morphe.risu.patches.shared.misc.settings.preference.SwitchPreference
 import app.morphe.risu.patches.youtube.misc.gms.Constants.MORPHE_YOUTUBE_PACKAGE_NAME
 import app.morphe.risu.patches.youtube.misc.extension.sharedExtensionPatch
 import app.morphe.risu.patches.youtube.misc.settings.PreferenceScreen
-import app.morphe.risu.patches.youtube.layout.theme.themePatch
 import app.morphe.risu.patches.youtube.shared.Constants.COMPATIBILITY_YOUTUBE
 import app.morphe.util.inputStreamFromBundledResource
 import java.io.ByteArrayInputStream
@@ -2632,7 +2631,6 @@ val embeddedGmsCorePatch = bytecodePatch(
     dependsOn(
         microGSupportPatch,
         sharedExtensionPatch,
-        themePatch,
         embeddedGmsCoreResourcePatch,
     )
 

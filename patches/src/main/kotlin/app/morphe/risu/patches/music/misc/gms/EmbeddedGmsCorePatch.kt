@@ -43,7 +43,6 @@ import app.morphe.risu.patches.shared.misc.settings.preference.SwitchPreference
 import app.morphe.risu.patches.music.misc.gms.Constants.MORPHE_MUSIC_PACKAGE_NAME
 import app.morphe.risu.patches.music.misc.extension.sharedExtensionPatch
 import app.morphe.risu.patches.music.misc.settings.PreferenceScreen
-import app.morphe.risu.patches.music.layout.theme.themePatch
 import app.morphe.risu.patches.music.shared.Constants.COMPATIBILITY_YOUTUBE_MUSIC
 import app.morphe.util.inputStreamFromBundledResource
 import java.io.ByteArrayInputStream
@@ -2606,7 +2605,6 @@ val embeddedGmsCorePatch = bytecodePatch(
     dependsOn(
         microGSupportPatch,
         sharedExtensionPatch,
-        themePatch,
         embeddedGmsCoreResourcePatch,
     )
 
