@@ -64,7 +64,7 @@ private const val OLD_MICROG_ACTIVITY_CLASS_NAME =
  * official fingerprint fail when that patch runs after this bundle, so it is
  * excluded from the global action rewrite.
  */
-private const val PO_TOKEN_SERVICE_ACTION =
+internal const val PO_TOKEN_SERVICE_ACTION =
     "com.google.android.gms.potokens.service.START"
 
 /**

@@ -33,6 +33,7 @@ import app.morphe.patcher.util.returnEarly
 import app.morphe.risu.patches.all.misc.clone.BASE_GMS_CORE_VENDOR_IDS
 import app.morphe.risu.patches.all.misc.clone.resolveGmsCoreVendorId
 import app.morphe.risu.patches.all.misc.clone.rewriteGmsCoreVendorOccurrences
+import app.morphe.risu.patches.shared.misc.gms.PO_TOKEN_SERVICE_ACTION
 import app.morphe.risu.patches.all.misc.clone.setOrGetFallbackPackageName
 import app.morphe.risu.patches.shared.misc.gms.EXTENSION_CLASS as GMS_SUPPORT_EXTENSION_CLASS
 import app.morphe.risu.patches.shared.misc.settings.preference.BasePreference
@@ -2923,6 +2924,8 @@ val embeddedGmsCorePatch = bytecodePatch(
             string(needle, StringComparisonType.CONTAINS).matchAllMethodIndicesForEach(requireMatches = false) { index ->
                 val instr = getInstruction<com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction>(index)
                 val ref = (getInstruction<com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction>(index).reference as com.android.tools.smali.dexlib2.iface.reference.StringReference).string
+                // Keep the original action so the official "Spoof video streams" patch can fingerprint it.
+                if (ref == PO_TOKEN_SERVICE_ACTION) return@matchAllMethodIndicesForEach
                 val newValue = rewriteGmsCoreVendorOccurrences(ref, vendor.vendor)
                 if (newValue != ref) {
                     replaceInstruction(
