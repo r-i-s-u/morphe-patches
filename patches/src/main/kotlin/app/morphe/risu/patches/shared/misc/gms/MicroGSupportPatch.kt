@@ -39,8 +39,6 @@ import app.morphe.risu.patches.all.misc.clone.rewriteGmsCoreVendorOccurrences
 import app.morphe.risu.patches.all.misc.clone.setOrGetFallbackPackageName
 import app.morphe.patches.all.misc.gms.gmsCorePackageQueriesPatch
 import app.morphe.risu.patches.shared.misc.settings.preference.BasePreferenceScreen
-import app.morphe.risu.patches.shared.misc.settings.preference.ListPreference
-import app.morphe.risu.patches.shared.misc.spoof.microGStreamSpoofingPreferences
 import app.morphe.util.indexOfFirstStringInstructionOrThrow
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction21c
@@ -742,14 +740,6 @@ fun microGSupportResourcePatch(
         patchManifest()
         addSpoofingMetadata()
         addOldMicroGActivity()
-
-        // Not added by its own patch, because that is also included in a root installation.
-        microGStreamSpoofingPreferences.add(
-            ListPreference(
-                key = "morphe_microg_stream_spoofing",
-                tag = "app.morphe.extension.shared.settings.preference.MicroGStreamSpoofingPreference"
-            )
-        )
 
         executeBlock()
     }
