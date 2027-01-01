@@ -62,7 +62,7 @@ public class OldMicroGActivity extends Activity {
                     .setTitle(str("microg_dialog_old_microg_title"))
                     .setMessage(str("microg_dialog_old_microg_message"))
                     .setOkButton(str("microg_dialog_open_website_text"),
-                            () -> MicroGSupportPatch.openGmsCoreDownload(this))
+                            () -> RisuMicroGSupportPatch.openGmsCoreDownload(this))
                     .build()
                     .getDialog();
             dialog.setCancelable(false);

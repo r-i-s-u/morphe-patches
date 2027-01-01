@@ -33,7 +33,7 @@ import app.morphe.extension.shared.Utils;
 import app.morphe.extension.shared.oauth2.object.AccessTokenData;
 import app.morphe.extension.shared.oauth2.object.ActivationCodeData;
 import app.morphe.extension.shared.oauth2.requests.OAuth2Requester;
-import app.morphe.extension.shared.patches.MicroGSupportPatch;
+import app.morphe.extension.shared.patches.RisuMicroGSupportPatch;
 import app.morphe.extension.shared.settings.SharedYouTubeSettings;
 import app.morphe.extension.shared.ui.CustomDialog;
 import app.morphe.extension.shared.utils.ActivityLifecycleAdapter;
@@ -129,7 +129,7 @@ public abstract class OAuth2Preference extends SelfUpdatingPreference implements
 
     protected void updateUI(boolean currentlySignedIn) {
         // With 'Sign in to Google apps', Morphe MicroG gives out the token instead.
-        final boolean remoteAuthEnabled = MicroGSupportPatch.isRemoteAuthEnabled();
+        final boolean remoteAuthEnabled = RisuMicroGSupportPatch.isRemoteAuthEnabled();
         final boolean isSettingEnabled = !remoteAuthEnabled && isSettingEnabled();
         setEnabled(isSettingEnabled);
 

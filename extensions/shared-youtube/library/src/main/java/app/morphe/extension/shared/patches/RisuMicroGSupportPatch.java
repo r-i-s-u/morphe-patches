@@ -64,7 +64,7 @@ import app.morphe.extension.shared.utils.ActivityUtils;
 import app.morphe.extension.shared.utils.HashUtils;
 
 @SuppressWarnings("unused")
-public class MicroGSupportPatch {
+public class RisuMicroGSupportPatch {
     private static final String GMS_CORE_PACKAGE_NAME
             = "app.play.android.gms";
     private static final Uri GMS_CORE_PROVIDER
@@ -743,7 +743,7 @@ openGmsCoreDisableBatteryOptimizationsIntent(context);
     private static boolean matchesAnySigningCert(@Nullable Signature[] signatures) {
         if (signatures == null) return false;
         for (Signature signature : signatures) {
-            if (MicroGSupportPatch.OFFICIAL_MICROG_SIGNING_CERT_SHA256.equalsIgnoreCase(
+            if (RisuMicroGSupportPatch.OFFICIAL_MICROG_SIGNING_CERT_SHA256.equalsIgnoreCase(
                     HashUtils.toHex(HashUtils.hash(HashUtils.SHA_256, signature.toByteArray())))) {
                 return true;
             }
@@ -1033,7 +1033,7 @@ openGmsCoreDisableBatteryOptimizationsIntent(context);
         };
         for (String marker : markers) {
             try {
-                Class.forName(marker, false, MicroGSupportPatch.class.getClassLoader());
+                Class.forName(marker, false, RisuMicroGSupportPatch.class.getClassLoader());
                 return true;
             } catch (ClassNotFoundException ignored) {
                 // Try next marker.

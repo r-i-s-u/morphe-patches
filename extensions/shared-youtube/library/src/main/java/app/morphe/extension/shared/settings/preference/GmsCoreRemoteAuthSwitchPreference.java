@@ -10,13 +10,13 @@ package app.morphe.extension.shared.settings.preference;
 import android.content.Context;
 import android.util.AttributeSet;
 
-import app.morphe.extension.shared.patches.MicroGSupportPatch;
+import app.morphe.extension.shared.patches.RisuMicroGSupportPatch;
 
 @SuppressWarnings("unused")
 public class GmsCoreRemoteAuthSwitchPreference extends UnavailableSwitchPreference {
 
     public GmsCoreRemoteAuthSwitchPreference(Context context, AttributeSet attrs) {
         // Not available if the installed GmsCore is not Morphe MicroG, or is too old.
-        super(context, attrs, MicroGSupportPatch.isRemoteAuthSupported(), "morphe_microg_remote_auth_not_available");
+        super(context, attrs, RisuMicroGSupportPatch.isRemoteAuthSupported(), "morphe_microg_remote_auth_not_available");
     }
 }

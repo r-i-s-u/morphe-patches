@@ -47,7 +47,7 @@ import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.immutable.reference.ImmutableStringReference
 
 internal const val EXTENSION_CLASS =
-    "Lapp/morphe/extension/shared/patches/MicroGSupportPatch;"
+    "Lapp/morphe/extension/shared/patches/RisuMicroGSupportPatch;"
 
 private const val OLD_MICROG_ACTIVITY_CLASS_NAME =
     "app.morphe.extension.shared.patches.OldMicroGActivity"

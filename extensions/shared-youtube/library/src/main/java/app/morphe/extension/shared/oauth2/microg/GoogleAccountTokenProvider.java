@@ -24,13 +24,13 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import app.morphe.extension.shared.Logger;
 import app.morphe.extension.shared.Utils;
-import app.morphe.extension.shared.patches.MicroGSupportPatch;
+import app.morphe.extension.shared.patches.RisuMicroGSupportPatch;
 
 /**
  * Gets access tokens of other Google apps from Morphe MicroG, for the account that is signed in to this app.
  */
 public final class GoogleAccountTokenProvider {
-    private static final String ACCOUNT_TYPE = MicroGSupportPatch.getGmsCoreVendorGroupId();
+    private static final String ACCOUNT_TYPE = RisuMicroGSupportPatch.getGmsCoreVendorGroupId();
     private static final String OAUTH2_SCOPE = "oauth2:https://www.googleapis.com/auth/youtube";
 
     /**
