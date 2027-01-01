@@ -28,7 +28,7 @@ import app.morphe.risu.patches.youtube.misc.playservice.is_21_45_or_greater
 import app.morphe.risu.patches.youtube.misc.playservice.versionCheckPatch
 import app.morphe.risu.patches.youtube.misc.settings.PreferenceScreen
 import app.morphe.risu.patches.youtube.misc.settings.settingsPatch
-import app.morphe.risu.patches.youtube.misc.spoof.spoofVideoStreamsPatch
+import app.morphe.risu.patches.youtube.misc.spoof.microGStreamSpoofingPatch
 import app.morphe.risu.patches.youtube.shared.Constants.COMPATIBILITY_YOUTUBE
 import app.morphe.risu.patches.youtube.shared.YouTubeActivityOnCreateFingerprint
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
@@ -89,7 +89,7 @@ val microGSupportPatch = microGSupportPatch(
     dependsOn(
         sharedExtensionPatch,
         versionCheckPatch,
-        spoofVideoStreamsPatch,
+        microGStreamSpoofingPatch,
         deviceComplianceCheckPatch
     )
 
