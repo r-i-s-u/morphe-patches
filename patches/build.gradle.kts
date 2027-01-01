@@ -103,7 +103,7 @@ val addResourcesJson = tasks.register<JavaExec>("addResourcesJson") {
 
     // The compiled patches alone, as the main runtime classpath would need processResources.
     classpath = files(sourceSets["main"].output.classesDirs, configurations.runtimeClasspath)
-    mainClass.set("app.morphe.patches.all.misc.resources.TranslationsJson")
+    mainClass.set("app.morphe.risu.patches.all.misc.resources.TranslationsJson")
     args(source.asFile.path, output.get().asFile.path)
 }
 
@@ -131,7 +131,7 @@ tasks {
             configurations.runtimeClasspath,
             layout.projectDirectory.dir("src/main/resources"),
         )
-        mainClass.set("app.morphe.patches.util.resource.CheckStringResourcesKt")
+        mainClass.set("app.morphe.risu.patches.util.resource.CheckStringResourcesKt")
     }
 
     register<JavaExec>("generatePatchesList") {
