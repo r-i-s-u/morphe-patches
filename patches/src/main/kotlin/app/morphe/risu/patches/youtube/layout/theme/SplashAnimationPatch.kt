@@ -22,7 +22,6 @@ import app.morphe.risu.patches.shared.layout.branding.startupAnimationResourcePa
 import app.morphe.risu.patches.shared.misc.debugging.BootstrapStoreReadFingerprint
 import app.morphe.risu.patches.shared.misc.lottie.LOTTIE_ANIMATION_VIEW_CLASS_TYPE
 import app.morphe.risu.patches.shared.misc.lottie.LottieAnimationViewSetAnimationIntFingerprint
-import app.morphe.risu.patches.shared.misc.lottie.lottieAnimationPatch
 import app.morphe.risu.patches.shared.misc.settings.preference.BasePreference
 import app.morphe.risu.patches.shared.misc.settings.preference.ListPreference
 import app.morphe.risu.patches.shared.misc.settings.preference.noTitleUnsortedPreferenceCategory
@@ -61,7 +60,6 @@ val splashAnimationPatch = patch {
     dependsOn(
         sharedExtensionPatch,
         settingsPatch,
-        lottieAnimationPatch,
         versionCheckPatch,
         startupAnimationResourcePatch,
         glowMorpheAnimationResourcePatch
