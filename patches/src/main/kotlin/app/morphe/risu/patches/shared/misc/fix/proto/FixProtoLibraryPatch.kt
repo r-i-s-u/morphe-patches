@@ -106,8 +106,10 @@ internal val fixProtoLibraryPatch = patch(
 ) {
     execute {
         EmptyRegistryFingerprint.let {
-            it.method.apply {
-                it.classDef.addMethod(
+            val classDef = it.classDef
+            // Another patch bundle may already have added the standard protobuf method.
+            if (classDef.methods.none { method -> method.name == "getEmptyRegistry" }) {
+                classDef.addMethod(
                     name = "getEmptyRegistry",
                     accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.STATIC),
                     returnType = "Lcom/google/protobuf/ExtensionRegistryLite;",
