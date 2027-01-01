@@ -19,7 +19,6 @@ import app.morphe.patcher.util.getReference
 import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
 import app.morphe.patcher.util.registersUsed
 import app.morphe.risu.patches.shared.misc.litho.context.EXTENSION_CONTEXT_INTERFACE
-import app.morphe.risu.patches.shared.misc.litho.hosts.lithoHostsPatch
 import app.morphe.risu.patches.shared.misc.proto.ParsedMessageEncodeFingerprint
 import app.morphe.risu.patches.youtube.misc.extension.sharedExtensionPatch
 import app.morphe.risu.patches.youtube.misc.playservice.is_20_51_or_greater
@@ -90,8 +89,7 @@ val renderNextHookPatch = patch(
 ) {
     dependsOn(
         sharedExtensionPatch,
-        versionCheckPatch,
-        lithoHostsPatch
+        versionCheckPatch
     )
 
     execute {
