@@ -36,6 +36,7 @@ import app.morphe.risu.patches.all.misc.clone.rewriteGmsCoreVendorOccurrences
 import app.morphe.risu.patches.shared.misc.gms.PO_TOKEN_SERVICE_ACTION
 import app.morphe.risu.patches.all.misc.clone.setOrGetFallbackPackageName
 import app.morphe.risu.patches.shared.misc.gms.EXTENSION_CLASS as GMS_SUPPORT_EXTENSION_CLASS
+import app.morphe.risu.patches.shared.misc.settings.writeMicroGAddOnPreferences
 import app.morphe.risu.patches.shared.misc.settings.preference.BasePreference
 import app.morphe.risu.patches.shared.misc.settings.preference.PreferenceCategory
 import app.morphe.risu.patches.shared.misc.settings.preference.PreferenceScreenPreference
@@ -2869,6 +2870,7 @@ val embeddedGmsCorePatch = bytecodePatch(
 
         rewriteEmbeddedMicroGPackageTargets(appPackage, vendor)
         relocateEmbeddedMicroGPreferencesToMicroGCategory()
+        writeMicroGAddOnPreferences(PreferenceScreen.MISC.preferences)
         trimEmbeddedAccountsMoreOptions()
         fixEmbeddedCheckinForegroundService()
         enableEmbeddedCloudMessaging()

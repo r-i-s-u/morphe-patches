@@ -37,6 +37,8 @@ import app.morphe.risu.patches.all.misc.clone.cloneAppPatch
 import app.morphe.risu.patches.all.misc.clone.resolveGmsCoreVendorId
 import app.morphe.risu.patches.all.misc.clone.rewriteGmsCoreVendorOccurrences
 import app.morphe.risu.patches.all.misc.clone.setOrGetFallbackPackageName
+import app.morphe.risu.patches.all.misc.resources.addAppResources
+import app.morphe.risu.patches.all.misc.resources.addResourcesPatch
 import app.morphe.patches.all.misc.gms.gmsCorePackageQueriesPatch
 import app.morphe.risu.patches.shared.misc.settings.preference.BasePreferenceScreen
 import app.morphe.util.indexOfFirstStringInstructionOrThrow
@@ -650,10 +652,14 @@ fun microGSupportResourcePatch(
     dependsOn(
         cloneAppPatch,
         gmsCorePackageQueriesPatch,
-        linkHandlingPatch(fromPackageName, linkHandlingScreen)
+        linkHandlingPatch(fromPackageName, linkHandlingScreen),
+        addResourcesPatch,
     )
 
     execute {
+        // MicroG support and link handling strings live in the add-on's shared resources.
+        addAppResources("shared")
+
         val toPackageName = setOrGetFallbackPackageName(toPackageNameDefault)
         val vendorId = resolveGmsCoreVendorId(gmsCoreVendorGroupId, toPackageNameDefault, toPackageName)
 

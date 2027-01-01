@@ -11,6 +11,10 @@ import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.methodCall
 import app.morphe.patcher.patch.patch
+import app.morphe.risu.patches.all.misc.resources.addAppResources
+import app.morphe.risu.patches.all.misc.resources.addResourcesPatch
+import app.morphe.risu.patches.all.misc.resources.localesYouTube
+import app.morphe.risu.patches.all.misc.resources.setAddResourceLocale
 import app.morphe.risu.patches.youtube.misc.extension.sharedExtensionPatch
 import app.morphe.risu.patches.youtube.shared.Constants.COMPATIBILITY_YOUTUBE
 import com.android.tools.smali.dexlib2.Opcode
@@ -24,11 +28,20 @@ val youtubeWebSignInPatch = patch(
     description = "Opens an in-app Google web sign-in page when Add account or Sign in is selected, " +
             "like the official iOS app. The signed-in account is added to Android and used by YouTube."
 ) {
-    dependsOn(sharedExtensionPatch)
+    dependsOn(
+        sharedExtensionPatch,
+        addResourcesPatch,
+    )
 
     compatibleWith(COMPATIBILITY_YOUTUBE)
 
     execute {
+        // The web sign-in error strings are fork-owned add-resource strings.
+        setAddResourceLocale(localesYouTube)
+        addAppResources("shared")
+        addAppResources("shared-youtube")
+        addAppResources("youtube")
+
         // Some YouTube builds open the invisible AddAccountActivity, which then opens the
         // Android add-account screen. Open the in-app web sign-in instead.
         AddAccountActivityOnCreateFingerprint.let { fingerprint ->

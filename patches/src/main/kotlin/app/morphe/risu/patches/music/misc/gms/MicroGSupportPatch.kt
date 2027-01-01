@@ -11,6 +11,9 @@
 
 package app.morphe.risu.patches.music.misc.gms
 
+import app.morphe.risu.patches.all.misc.resources.addAppResources
+import app.morphe.risu.patches.all.misc.resources.localesYouTube
+import app.morphe.risu.patches.all.misc.resources.setAddResourceLocale
 import app.morphe.risu.patches.music.misc.extension.sharedExtensionPatch
 import app.morphe.risu.patches.music.misc.fileprovider.fileProviderPatch
 import app.morphe.risu.patches.music.misc.gms.Constants.MORPHE_MUSIC_PACKAGE_NAME
@@ -21,7 +24,6 @@ import app.morphe.risu.patches.music.misc.playservice.is_9_40_or_greater
 import app.morphe.risu.patches.music.misc.playservice.is_9_45_or_greater
 import app.morphe.risu.patches.music.misc.playservice.versionCheckPatch
 import app.morphe.risu.patches.music.misc.settings.PreferenceScreen
-import app.morphe.risu.patches.music.misc.settings.settingsPatch
 import app.morphe.risu.patches.music.shared.Constants.COMPATIBILITY_YOUTUBE_MUSIC
 import app.morphe.risu.patches.music.shared.MusicActivityOnCreateFingerprint
 import app.morphe.risu.patches.shared.PrimeMethodFingerprint
@@ -64,9 +66,13 @@ private fun microGSupportResourcePatch() =
         screen = PreferenceScreen.MISC,
         linkHandlingScreen = PreferenceScreen.PRIVACY,
         gmsCoreVendorGroupId = MUSIC_GMS_CORE_VENDOR_GROUP_ID,
+        executeBlock = {
+            setAddResourceLocale(localesYouTube)
+            addAppResources("shared-youtube")
+            addAppResources("music")
+        },
         block = {
             dependsOn(
-                settingsPatch,
                 fileProviderPatch(
                     MUSIC_PACKAGE_NAME,
                     MORPHE_MUSIC_PACKAGE_NAME

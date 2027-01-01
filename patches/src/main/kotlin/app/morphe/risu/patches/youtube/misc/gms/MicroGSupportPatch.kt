@@ -13,6 +13,9 @@ package app.morphe.risu.patches.youtube.misc.gms
 
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
+import app.morphe.risu.patches.all.misc.resources.addAppResources
+import app.morphe.risu.patches.all.misc.resources.localesYouTube
+import app.morphe.risu.patches.all.misc.resources.setAddResourceLocale
 import app.morphe.risu.patches.shared.PrimeMethodFingerprint
 import app.morphe.risu.patches.shared.misc.gms.EXTENSION_CLASS
 import app.morphe.risu.patches.shared.misc.gms.microGSupportPatch
@@ -27,7 +30,6 @@ import app.morphe.risu.patches.youtube.misc.playservice.is_21_39_or_greater
 import app.morphe.risu.patches.youtube.misc.playservice.is_21_45_or_greater
 import app.morphe.risu.patches.youtube.misc.playservice.versionCheckPatch
 import app.morphe.risu.patches.youtube.misc.settings.PreferenceScreen
-import app.morphe.risu.patches.youtube.misc.settings.settingsPatch
 import app.morphe.risu.patches.youtube.shared.Constants.COMPATIBILITY_YOUTUBE
 import app.morphe.risu.patches.youtube.shared.YouTubeActivityOnCreateFingerprint
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
@@ -101,9 +103,13 @@ private fun microGSupportResourcePatch() = microGSupportResourcePatch(
     screen = PreferenceScreen.MISC,
     linkHandlingScreen = PreferenceScreen.PRIVACY,
     gmsCoreVendorGroupId = YOUTUBE_GMS_CORE_VENDOR_GROUP_ID,
+    executeBlock = {
+        setAddResourceLocale(localesYouTube)
+        addAppResources("shared-youtube")
+        addAppResources("youtube")
+    },
     block = {
         dependsOn(
-            settingsPatch,
             accountCredentialsInvalidTextPatch
         )
     }
