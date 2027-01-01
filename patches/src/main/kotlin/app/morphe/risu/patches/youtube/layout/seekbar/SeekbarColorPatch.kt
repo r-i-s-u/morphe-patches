@@ -21,7 +21,6 @@ import app.morphe.risu.patches.shared.layout.theme.lithoColorOverrideHook
 import app.morphe.risu.patches.youtube.layout.theme.splashAnimationPatch
 import app.morphe.risu.patches.youtube.misc.extension.sharedExtensionPatch
 import app.morphe.risu.patches.youtube.misc.litho.rendernext.overrideRenderNextBackgroundColor
-import app.morphe.risu.patches.youtube.misc.litho.rendernext.renderNextHookPatch
 import app.morphe.risu.patches.youtube.misc.playservice.is_20_34_or_greater
 import app.morphe.risu.patches.youtube.misc.playservice.is_21_21_or_greater
 import app.morphe.risu.patches.youtube.misc.playservice.is_21_30_or_greater
@@ -41,7 +40,6 @@ val seekbarColorPatch = patch(
         // Owns the hook that loads the splash screen animation.
         splashAnimationPatch,
         versionCheckPatch,
-        renderNextHookPatch,
         lithoColorHookPatch { is_21_30_or_greater }
     )
 

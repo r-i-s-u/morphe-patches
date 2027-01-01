@@ -52,7 +52,6 @@ import app.morphe.risu.patches.youtube.misc.extension.sharedExtensionPatch
 import app.morphe.risu.patches.youtube.misc.litho.rendernext.hookRenderNextBackgroundColor
 import app.morphe.risu.patches.youtube.misc.litho.rendernext.hookRenderNextImageDraw
 import app.morphe.risu.patches.youtube.misc.litho.rendernext.overrideRenderNextBackgroundColor
-import app.morphe.risu.patches.youtube.misc.litho.rendernext.renderNextHookPatch
 import app.morphe.risu.patches.youtube.misc.navigation.addBottomBarContainerHook
 import app.morphe.risu.patches.youtube.misc.navigation.navigationBarHookPatch
 import app.morphe.risu.patches.youtube.misc.playertype.playerTypeHookPatch
@@ -358,7 +357,6 @@ val themePatch = baseThemePatch(
             // The colors of the gradients are changed only in the description panel.
             engagementPanelHookPatch,
             // RenderNext draws the fade of a description as an image of the view that draws the text.
-            renderNextHookPatch,
             // The system bars of the Shorts player get the dark theme color.
             navigationBarHookPatch,
             playerTypeHookPatch,
