@@ -23,6 +23,7 @@ import app.morphe.risu.patches.shared.misc.request.hookMediaResponseChunk
 import app.morphe.risu.patches.shared.misc.spoof.ReloadPlayerResponseFingerprint
 import app.morphe.risu.patches.shared.misc.spoof.hookTokenBytesReceived
 import app.morphe.risu.patches.shared.misc.spoof.tokenResultTypeOrNull
+import app.morphe.risu.patches.shared.misc.spoof.OfficialPatchPresence
 import app.morphe.risu.patches.shared.misc.spoof.gmsCoreStreamSpoofingPatch
 import app.morphe.risu.patches.shared.misc.spoof.spoofLogger
 
@@ -41,6 +42,13 @@ private val reloadSongWithoutTokenPatch = bytecodePatch(
     dependsOn(sharedExtensionPatch, musicVideoInformationPatch)
 
     execute {
+        if (OfficialPatchPresence.isOfficialMicroGStreamSpoofingPresent()) {
+            spoofLogger.info(
+                "Official Music MicroG stream spoofing owns song reload hooks; skipping fork duplicates."
+            )
+            return@execute
+        }
+
         val tokenType = tokenResultTypeOrNull()
         if (tokenType == null) {
             spoofLogger.warning(
@@ -126,6 +134,13 @@ private val detectRejectedTokenPatch = bytecodePatch(
     )
 
     execute {
+        if (OfficialPatchPresence.isOfficialMicroGStreamSpoofingPresent()) {
+            spoofLogger.info(
+                "Official Music MicroG stream spoofing owns rejected-token hooks; skipping fork duplicates."
+            )
+            return@execute
+        }
+
         hookMediaRequest("$EXTENSION_REJECTED_TOKEN_CLASS->onMediaRequest")
         hookMediaResponseChunk("$EXTENSION_REJECTED_TOKEN_CLASS->onMediaResponseChunk")
         addSetPlaybackStateHook(

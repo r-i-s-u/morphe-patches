@@ -3,58 +3,9 @@
   "version": "5.0.1",
   "patches": [
     {
-      "name": "Clone app",
-      "description": "Changes the app package name to allow installing the same app multiple times. By default \".morphe\" is appended to the package name. Each cloned install must use a unique package name. Cloning does not work with all apps and using this patch may cause app crashes or other unexpected behavior.",
-      "default": false,
-      "category": null,
-      "compatiblePackages": null,
-      "options": [
-        {
-          "key": "packageName",
-          "title": "Package name",
-          "description": "Package name to use for the cloned app. For YouTube and YouTube Music, \"MicroG support\" adds \"app.morphe.\" to the start if the name does not have it, unless it is the original package name of the app.",
-          "required": true,
-          "type": "kotlin.String",
-          "default": "Default",
-          "values": {
-            "Default": "Default"
-          }
-        },
-        {
-          "key": "gmsCoreVendorId",
-          "title": "GmsCore vendor id",
-          "description": "Vendor id for embedded GmsCore. Automatic mutates it for a custom clone package name; a custom value can be entered to choose it manually.",
-          "required": true,
-          "type": "kotlin.String",
-          "default": "Automatic",
-          "values": {
-            "Automatic": "Automatic"
-          }
-        },
-        {
-          "key": "updatePermissions",
-          "title": "Update permissions",
-          "description": "Update custom permissions declared by the app. Fixes installation conflicts, but can break features in certain apps.",
-          "required": false,
-          "type": "kotlin.Boolean",
-          "default": true,
-          "values": null
-        },
-        {
-          "key": "updateProviders",
-          "title": "Update providers",
-          "description": "Update provider names declared by the app. Fixes installation conflicts, but can break features in certain apps.",
-          "required": false,
-          "type": "kotlin.Boolean",
-          "default": true,
-          "values": null
-        }
-      ]
-    },
-    {
       "name": "Embedded GmsCore",
       "description": "Embeds MicroG sign-in and push services in patched YouTube Music.",
-      "default": false,
+      "default": true,
       "category": null,
       "compatiblePackages": [
         {
@@ -119,7 +70,7 @@
     {
       "name": "Embedded GmsCore",
       "description": "Embeds MicroG sign-in and push services in patched YouTube.",
-      "default": false,
+      "default": true,
       "category": null,
       "compatiblePackages": [
         {
@@ -258,7 +209,48 @@
           ]
         }
       ],
-      "options": []
+      "options": [
+        {
+          "key": "packageName",
+          "title": "Package name",
+          "description": "Package name to use for the cloned app. For YouTube and YouTube Music, \"MicroG support\" adds \"app.morphe.\" to the start if the name does not have it, unless it is the original package name of the app.",
+          "required": true,
+          "type": "kotlin.String",
+          "default": "Default",
+          "values": {
+            "Default": "Default"
+          }
+        },
+        {
+          "key": "gmsCoreVendorId",
+          "title": "GmsCore vendor id",
+          "description": "Vendor id for embedded GmsCore. Automatic mutates it for a custom clone package name; a custom value can be entered to choose it manually.",
+          "required": true,
+          "type": "kotlin.String",
+          "default": "Automatic",
+          "values": {
+            "Automatic": "Automatic"
+          }
+        },
+        {
+          "key": "updatePermissions",
+          "title": "Update permissions",
+          "description": "Update custom permissions declared by the app. Fixes installation conflicts, but can break features in certain apps.",
+          "required": false,
+          "type": "kotlin.Boolean",
+          "default": true,
+          "values": null
+        },
+        {
+          "key": "updateProviders",
+          "title": "Update providers",
+          "description": "Update provider names declared by the app. Fixes installation conflicts, but can break features in certain apps.",
+          "required": false,
+          "type": "kotlin.Boolean",
+          "default": true,
+          "values": null
+        }
+      ]
     },
     {
       "name": "MicroG support",
@@ -337,86 +329,48 @@
           ]
         }
       ],
-      "options": []
-    },
-    {
-      "name": "YouTube web sign-in",
-      "description": "Opens an in-app Google web sign-in page when Add account or Sign in is selected, like the official iOS app. The signed-in account is added to Android and used by YouTube.",
-      "default": true,
-      "category": null,
-      "compatiblePackages": [
+      "options": [
         {
-          "packageName": "com.google.android.youtube",
-          "name": "YouTube",
-          "description": null,
-          "apkFileType": "APK_REQUIRED",
-          "appIconColor": "#FF0033",
-          "signatures": [
-            "5aad2bee6db95d17e05a08d7d1e64c10a1511879154483916b6ae6c7fd9cb0c6",
-            "3d7a1223019aa39d9ea0e3436ab7c0896bfb4fb679f4de5fe7c23f326c8f994a"
-          ],
-          "formFactor": "MOBILE",
-          "targets": [
-            {
-              "version": "21.51.370",
-              "versionCodes": null,
-              "isExperimental": true,
-              "minSdk": 29,
-              "description": null
-            },
-            {
-              "version": "21.50.524",
-              "versionCodes": null,
-              "isExperimental": true,
-              "minSdk": 29,
-              "description": null
-            },
-            {
-              "version": "21.49.128",
-              "versionCodes": null,
-              "isExperimental": true,
-              "minSdk": 29,
-              "description": null
-            },
-            {
-              "version": "21.40.166",
-              "versionCodes": null,
-              "isExperimental": false,
-              "minSdk": 29,
-              "description": null
-            },
-            {
-              "version": "21.35.448",
-              "versionCodes": null,
-              "isExperimental": false,
-              "minSdk": 29,
-              "description": null
-            },
-            {
-              "version": "21.28.208",
-              "versionCodes": null,
-              "isExperimental": false,
-              "minSdk": 29,
-              "description": null
-            },
-            {
-              "version": "21.23.492",
-              "versionCodes": null,
-              "isExperimental": false,
-              "minSdk": 28,
-              "description": null
-            },
-            {
-              "version": "20.26.46",
-              "versionCodes": null,
-              "isExperimental": false,
-              "minSdk": 26,
-              "description": null
-            }
-          ]
+          "key": "packageName",
+          "title": "Package name",
+          "description": "Package name to use for the cloned app. For YouTube and YouTube Music, \"MicroG support\" adds \"app.morphe.\" to the start if the name does not have it, unless it is the original package name of the app.",
+          "required": true,
+          "type": "kotlin.String",
+          "default": "Default",
+          "values": {
+            "Default": "Default"
+          }
+        },
+        {
+          "key": "gmsCoreVendorId",
+          "title": "GmsCore vendor id",
+          "description": "Vendor id for embedded GmsCore. Automatic mutates it for a custom clone package name; a custom value can be entered to choose it manually.",
+          "required": true,
+          "type": "kotlin.String",
+          "default": "Automatic",
+          "values": {
+            "Automatic": "Automatic"
+          }
+        },
+        {
+          "key": "updatePermissions",
+          "title": "Update permissions",
+          "description": "Update custom permissions declared by the app. Fixes installation conflicts, but can break features in certain apps.",
+          "required": false,
+          "type": "kotlin.Boolean",
+          "default": true,
+          "values": null
+        },
+        {
+          "key": "updateProviders",
+          "title": "Update providers",
+          "description": "Update provider names declared by the app. Fixes installation conflicts, but can break features in certain apps.",
+          "required": false,
+          "type": "kotlin.Boolean",
+          "default": true,
+          "values": null
         }
-      ],
-      "options": []
+      ]
     }
   ]
 }

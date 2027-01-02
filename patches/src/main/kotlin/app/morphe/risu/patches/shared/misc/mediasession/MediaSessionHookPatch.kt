@@ -14,6 +14,7 @@ import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
 import app.morphe.patcher.patch.patch
 import app.morphe.risu.patches.shared.MediaSessionSetMetadataFingerprint
 import app.morphe.risu.patches.shared.MediaSessionSetPlaybackStateFingerprint
+import app.morphe.risu.patches.shared.misc.spoof.OfficialPatchPresence
 import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
 
 private const val EXTENSION_CLASS = "Lapp/morphe/extension/shared/patches/MediaSessionPatch;"
@@ -56,6 +57,12 @@ internal val mediaSessionHookPatch = patch(
             "and lets extension code control the session."
 ) {
     finalize {
+        if (OfficialPatchPresence.isOfficialMicroGStreamSpoofingPresent()) {
+            setMetadataHooks.clear()
+            setPlaybackStateHooks.clear()
+            return@finalize
+        }
+
         // First, so the other hooks can already use the session.
         val sessionHook = Hook(
             "$EXTENSION_CLASS->onSetMetadata(Landroid/media/session/MediaSession;Landroid/media/MediaMetadata;)V",
