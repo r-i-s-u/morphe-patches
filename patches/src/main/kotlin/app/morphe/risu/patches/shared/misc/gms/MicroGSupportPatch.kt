@@ -185,7 +185,8 @@ fun microGSupportPatch(
     )
 
     execute {
-        GooglePlayUtilityFingerprint.method.returnEarly(0)
+        // This fingerprint may not match in newer app versions. Skip gracefully if absent.
+        GooglePlayUtilityFingerprint.matchOrNull()?.method?.returnEarly(0)
 
         val requestedPackageName = setOrGetFallbackPackageName(toPackageNameDefault)
         val toPackageName = ensureMicroGSupportedPackageName(requestedPackageName, fromPackageName)
