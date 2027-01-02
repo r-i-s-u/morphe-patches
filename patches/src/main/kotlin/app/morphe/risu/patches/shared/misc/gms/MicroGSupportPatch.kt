@@ -374,6 +374,7 @@ fun microGSupportPatch(
     finalize {
         val resolvedPackageName = setOrGetFallbackPackageName(toPackageNameDefault)
         patchOfficialMicroGSupportExtension(fromPackageName, resolvedPackageName)
+        patchEmbeddedPoTokenPackageAllowList()
     }
 
     block()
@@ -427,6 +428,27 @@ private fun patchOfficialMicroGSupportExtension(
             method.parameterTypes.isEmpty() &&
             method.returnType == "Ljava/lang/String;"
     }?.returnEarly((ROM_PACKAGE_NAMES + supportedPackageName).joinToString(","))
+}
+
+private const val EMBEDDED_PO_TOKEN_SERVICE_KT_CLASS =
+    "Lorg/microg/gms/potokens/MorphePoTokensServiceKt;"
+
+/**
+ * The bundled Embedded GmsCore token service independently checks the real caller package and only
+ * accepts original/Morphe-prefixed packages. This add-on intentionally supports custom Clone-app
+ * package names, so allow the host application when the Embedded GmsCore classes are present.
+ *
+ * External MicroG APKs cannot be modified by the host patch; the package-prefix normalization above
+ * handles that setup.
+ */
+private fun patchEmbeddedPoTokenPackageAllowList() {
+    val tokenServiceKt = mutableClassDefByOrNull(EMBEDDED_PO_TOKEN_SERVICE_KT_CLASS) ?: return
+
+    tokenServiceKt.methods.firstOrNull { method ->
+        method.name == "isAllowedPackageName" &&
+            method.parameterTypes == listOf("Ljava/lang/String;") &&
+            method.returnType == "Z"
+    }?.returnEarly(true)
 }
 
 /**
