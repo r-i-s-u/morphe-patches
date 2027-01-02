@@ -162,8 +162,8 @@ val zopfliIterations = providers.gradleProperty("zopfliIterations").map(String::
 // These resources are already ZIP/APK archives. Keeping them stored in the outer patch bundle
 // avoids a second DEFLATE layer when patchers read them through Android's class loader.
 val storedEmbeddedPayloads = setOf(
-    "embedded/microg-resources-play.bin",
-    "embedded/microg-runtime-dex-play.bin",
+    "embedded/microg-resources.zip",
+    "embedded/microg-runtime-dex.zip",
 )
 
 fun storeEmbeddedPayloads(archive: File) {

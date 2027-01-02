@@ -1108,7 +1108,7 @@ private fun addEmbeddedRuntimeManifest(
 }
 
 private fun embeddedMicroGDexStreams(vendor: EmbeddedVendor = resolveEmbeddedVendor()): Iterable<Supplier<InputStream>> {
-    val dexArchive = inputStreamFromBundledResource("embedded", "microg-runtime-dex-music.zip")
+    val dexArchive = inputStreamFromBundledResource("embedded", "microg-runtime-dex.zip")
         ?: throw PatchException("Embedded MicroG DEX payload is missing from this patch bundle")
 
     val dexFiles = mutableListOf<Pair<Int, ByteArray>>()
@@ -1210,7 +1210,7 @@ private fun addMicroGResourcesToHostPackageTable(vendor: EmbeddedVendor) {
     val appPackage = setOrGetFallbackPackageName(MORPHE_MUSIC_PACKAGE_NAME)
     val gmsPrefix = vendor.gmsPrefix
     val microgBasePackageName = vendor.vendor
-    val resourceArchive = inputStreamFromBundledResource("embedded", "microg-resources-music.zip")
+    val resourceArchive = inputStreamFromBundledResource("embedded", "microg-resources.zip")
         ?: throw PatchException("Embedded MicroG resource payload is missing from this patch bundle")
 
     val tempRoot = fileWorkspace.resolve("embedded-microg-resource-merge")
