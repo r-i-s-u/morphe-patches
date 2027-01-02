@@ -24,7 +24,7 @@ import app.morphe.risu.patches.music.misc.playservice.is_9_40_or_greater
 import app.morphe.risu.patches.music.misc.playservice.is_9_45_or_greater
 import app.morphe.risu.patches.music.misc.playservice.versionCheckPatch
 import app.morphe.risu.patches.music.misc.settings.PreferenceScreen
-import app.morphe.risu.patches.music.misc.spoof.microGStreamSpoofingPatch
+import app.morphe.risu.patches.music.misc.spoof.gmsCoreStreamSpoofingPatch
 import app.morphe.risu.patches.music.shared.Constants.COMPATIBILITY_YOUTUBE_MUSIC
 import app.morphe.risu.patches.music.shared.MusicActivityOnCreateFingerprint
 import app.morphe.risu.patches.shared.PrimeMethodFingerprint
@@ -53,7 +53,7 @@ val microGSupportPatch = microGSupportPatch(
     },
 ) {
     dependsOn(
-        microGStreamSpoofingPatch,
+        gmsCoreStreamSpoofingPatch,
         versionCheckPatch,
     )
 

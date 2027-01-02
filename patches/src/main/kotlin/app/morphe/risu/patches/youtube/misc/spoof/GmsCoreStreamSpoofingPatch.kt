@@ -8,10 +8,10 @@
 
 package app.morphe.risu.patches.youtube.misc.spoof
 
-import app.morphe.risu.patches.shared.misc.spoof.microGStreamSpoofingPatch
+import app.morphe.risu.patches.shared.misc.spoof.gmsCoreStreamSpoofingPatch
 import app.morphe.risu.patches.youtube.misc.extension.sharedExtensionPatch
 
-internal val microGStreamSpoofingPatch = microGStreamSpoofingPatch(
+internal val gmsCoreStreamSpoofingPatch = gmsCoreStreamSpoofingPatch(
     block = {
         // The preference resources are registered by MicroG support's resource patch and merged
         // through morphe_addon_prefs.xml. This bytecode patch only needs the shared extension.

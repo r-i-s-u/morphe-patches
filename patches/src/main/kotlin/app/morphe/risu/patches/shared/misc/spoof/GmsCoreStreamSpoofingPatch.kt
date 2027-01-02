@@ -25,12 +25,12 @@ import java.util.logging.Logger
 
 private const val EXTENSION_CLASS = "Lapp/morphe/extension/shared/spoof/MicroGStreamSpoofingPatch;"
 
-internal val spoofLogger = Logger.getLogger("MicroGStreamSpoofingPatch")
+internal val spoofLogger = Logger.getLogger("GmsCoreStreamSpoofingPatch")
 
 /**
  * Setting above the 'Spoof video streams' switch, or empty if 'MicroG support' is not included.
  */
-internal val microGStreamSpoofingPreferences = mutableSetOf<BasePreference>()
+internal val gmsCoreStreamSpoofingPreferences = mutableSetOf<BasePreference>()
 
 /**
  * Matches the method that returns a PoToken. Returns null instead of throwing if the class or method
@@ -85,10 +85,10 @@ internal fun hookTokenReceived(descriptor: String): Boolean {
 /**
  * Lets the app use tokens of Morphe MicroG, so its own video streams work without spoofing them.
  */
-internal fun microGStreamSpoofingPatch(
+internal fun gmsCoreStreamSpoofingPatch(
     block: PatchDefinition.() -> Unit,
 ) = patch(
-    description = "microGStreamSpoofingPatch",
+    description = "gmsCoreStreamSpoofingPatch",
 ) {
     block()
 

@@ -44,7 +44,7 @@ import app.morphe.risu.patches.shared.misc.settings.MORPHE_ADVANCED_SCREEN_KEY
 import app.morphe.risu.patches.shared.misc.settings.writeAddOnPreferences
 import app.morphe.risu.patches.shared.misc.settings.preference.BasePreferenceScreen
 import app.morphe.risu.patches.shared.misc.settings.preference.ListPreference
-import app.morphe.risu.patches.shared.misc.spoof.microGStreamSpoofingPreferences
+import app.morphe.risu.patches.shared.misc.spoof.gmsCoreStreamSpoofingPreferences
 import app.morphe.util.indexOfFirstStringInstructionOrThrow
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction21c
@@ -762,13 +762,13 @@ fun microGSupportResourcePatch(
             key = "morphe_microg_stream_spoofing",
             tag = "app.morphe.extension.shared.settings.preference.MicroGStreamSpoofingPreference"
         )
-        microGStreamSpoofingPreferences.add(streamSpoofingPreference)
+        gmsCoreStreamSpoofingPreferences.add(streamSpoofingPreference)
 
         // The old forked settings screen is gone. Merge this list into the single official
         // Advanced screen through the add-on declaration.
         writeAddOnPreferences(
             screenKey = MORPHE_ADVANCED_SCREEN_KEY,
-            preferences = microGStreamSpoofingPreferences,
+            preferences = gmsCoreStreamSpoofingPreferences,
         )
 
         executeBlock()

@@ -23,7 +23,7 @@ import app.morphe.risu.patches.shared.misc.request.hookMediaResponseChunk
 import app.morphe.risu.patches.shared.misc.spoof.ReloadPlayerResponseFingerprint
 import app.morphe.risu.patches.shared.misc.spoof.hookTokenReceived
 import app.morphe.risu.patches.shared.misc.spoof.matchReturnPoToken
-import app.morphe.risu.patches.shared.misc.spoof.microGStreamSpoofingPatch
+import app.morphe.risu.patches.shared.misc.spoof.gmsCoreStreamSpoofingPatch
 import app.morphe.risu.patches.shared.misc.spoof.spoofLogger
 
 private const val EXTENSION_CLASS = "Lapp/morphe/extension/music/patches/ReloadSongWithoutTokenPatch;"
@@ -127,7 +127,7 @@ private val detectRejectedTokenPatch = bytecodePatch(
     }
 }
 
-internal val microGStreamSpoofingPatch = microGStreamSpoofingPatch(
+internal val gmsCoreStreamSpoofingPatch = gmsCoreStreamSpoofingPatch(
     block = {
         // No add-on settings patch dependency: the official Morphe settings patch owns the UI,
         // while MicroG support writes this preference to morphe_addon_prefs.xml.
