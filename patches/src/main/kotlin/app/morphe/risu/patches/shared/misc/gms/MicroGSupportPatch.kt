@@ -174,6 +174,10 @@ fun microGSupportPatch(
         }
     }
 
+    // Clone-app is an internal dependency, but its package/vendor options are configured here in
+    // the MicroG support screen. Reuse the same Option instances so manager values reach Clone.
+    cloneAppPatch.options.values.forEach { option -> option() }
+
     dependsOn(
         cloneAppPatch,
         microGSupportResourcePatchFactory(),

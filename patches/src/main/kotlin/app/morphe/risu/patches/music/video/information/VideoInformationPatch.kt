@@ -17,6 +17,7 @@ import app.morphe.patcher.util.addPatchInterface
 import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
 import app.morphe.risu.patches.music.misc.extension.sharedExtensionPatch
 import app.morphe.risu.patches.music.shared.Constants.COMPATIBILITY_YOUTUBE_MUSIC
+import app.morphe.risu.patches.shared.misc.spoof.OfficialPatchPresence
 import app.morphe.risu.patches.shared.misc.videoinformation.PlayerControllerSetTimeReferenceFingerprint
 import app.morphe.risu.patches.shared.misc.videoinformation.seekSourceUnknownField
 import app.morphe.util.addInstructionsToEnd
@@ -65,6 +66,30 @@ val musicVideoInformationPatch = patch(
     compatibleWith(COMPATIBILITY_YOUTUBE_MUSIC)
 
     execute {
+        // Official Morphe patches include the same Music VideoInformation patch and extension
+        // class. Do not add patch_seekTo/setVideoInformation a second time; only resolve the time
+        // hook state used by this add-on's additional token-reload hook.
+        if (OfficialPatchPresence.isOfficialMusicVideoInformationPresent()) {
+            val videoTimeMethod = PlayerControllerSetTimeReferenceFingerprint.method
+            videoTimeMethodRef = WeakReference(videoTimeMethod)
+
+            var pReg = 1
+            var jCount = 0
+            for (type in videoTimeMethod.parameterTypes) {
+                val ts = type.toString()
+                if (ts == "J") {
+                    jCount++
+                    if (jCount == 2) {
+                        videoTimeRegisters = "p$pReg .. p${pReg + 1}"
+                        break
+                    }
+                }
+                pReg += if (ts == "J" || ts == "D") 2 else 1
+            }
+
+            return@execute
+        }
+
         val playerClass = VideoEndFingerprint.classDef
 
         // The extension seeks with the player. The seek method takes the seek source as its second parameter.

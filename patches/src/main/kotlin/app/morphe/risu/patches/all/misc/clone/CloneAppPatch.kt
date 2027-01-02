@@ -328,7 +328,8 @@ internal fun setPackageName(packageName: String) {
 }
 
 val cloneAppPatch = patch(
-    name = "Clone app",
+    // This is an internal dependency of MicroG support. Its options are surfaced through the
+    // MicroG support patch, so it is intentionally unnamed and hidden from the patch list.
     description = "Changes the app package name to allow installing the same app multiple times. " +
             "By default \".morphe\" is appended to the package name. Each cloned install must " +
             "use a unique package name. Cloning does not work with all apps and using this patch " +

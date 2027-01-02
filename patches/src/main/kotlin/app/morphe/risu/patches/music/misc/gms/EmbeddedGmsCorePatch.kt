@@ -10,6 +10,8 @@ import app.morphe.patcher.fieldAccess
 import app.morphe.patcher.methodCall
 import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
+import app.morphe.patcher.patch.InstallerType
+import app.morphe.patcher.patch.PatchAvailability
 import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.classDefByOrNull
 import app.morphe.patcher.patch.mutableClassDefBy
@@ -2601,8 +2603,15 @@ private fun rewriteEmbeddedErrorReportCreatorReference() {
 val embeddedGmsCorePatch = bytecodePatch(
     name = "Embedded GmsCore",
     description = "Embeds MicroG sign-in and push services in patched YouTube Music.",
-    default = false
+    default = true
 ) {
+    availability { installer, _ ->
+        when (installer) {
+            InstallerType.MOUNT -> PatchAvailability.UNAVAILABLE
+            InstallerType.STANDARD, InstallerType.SHIZUKU -> PatchAvailability.REQUIRED
+        }
+    }
+
     dependsOn(
         microGSupportPatch,
         sharedExtensionPatch,

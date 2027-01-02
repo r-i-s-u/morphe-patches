@@ -32,6 +32,11 @@ internal object OfficialPatchPresence {
         "misc.request.MediaRequestPatchKt",
     )
 
+    private val MUSIC_VIDEO_INFORMATION_SOURCE_TOKENS = listOf(
+        "music.video.information.VideoInformationPatch",
+        "music.video.information.VideoInformationPatchKt",
+    )
+
     /**
      * @return True when an official `Spoof video streams` patch is present in the current run.
      *   Its dependencies include the official MicroG stream spoofing and media request patches.
@@ -50,10 +55,15 @@ internal object OfficialPatchPresence {
     fun isOfficialMediaRequestPatchPresent(): Boolean =
         inspect().spoofVideoStreams || inspect().mediaRequestPatch
 
+    /** @return True when the official Music video-information patch is in the same run. */
+    fun isOfficialMusicVideoInformationPresent(): Boolean =
+        inspect().musicVideoInformation
+
     private data class Presence(
         val spoofVideoStreams: Boolean = false,
         val microGStreamSpoofing: Boolean = false,
         val mediaRequestPatch: Boolean = false,
+        val musicVideoInformation: Boolean = false,
     )
 
     private fun inspect(): Presence = runCatching {
@@ -73,6 +83,7 @@ internal object OfficialPatchPresence {
         var spoofVideoStreams = false
         var microGStreamSpoofing = false
         var mediaRequestPatch = false
+        var musicVideoInformation = false
 
         patches.forEach { patch ->
             val sourceClassName = patchSourceClassName(patch).orEmpty()
@@ -85,9 +96,17 @@ internal object OfficialPatchPresence {
             if (name == "Spoof video streams") spoofVideoStreams = true
             if (MICROG_SOURCE_TOKENS.any(sourceClassName::contains)) microGStreamSpoofing = true
             if (MEDIA_REQUEST_SOURCE_TOKENS.any(sourceClassName::contains)) mediaRequestPatch = true
+            if (MUSIC_VIDEO_INFORMATION_SOURCE_TOKENS.any(sourceClassName::contains)) {
+                musicVideoInformation = true
+            }
         }
 
-        Presence(spoofVideoStreams, microGStreamSpoofing, mediaRequestPatch)
+        Presence(
+            spoofVideoStreams,
+            microGStreamSpoofing,
+            mediaRequestPatch,
+            musicVideoInformation,
+        )
     }.onFailure { error ->
         logger.warning("Could not inspect the active patcher patch set: ${error.message}")
     }.getOrDefault(Presence())
