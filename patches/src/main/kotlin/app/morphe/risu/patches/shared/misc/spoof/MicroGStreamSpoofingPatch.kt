@@ -7,6 +7,7 @@
 
 package app.morphe.risu.patches.shared.misc.spoof
 
+import app.morphe.patcher.Match
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
 import app.morphe.patcher.patch.PatchDefinition
@@ -20,8 +21,11 @@ import app.morphe.util.setExtensionIsPatchIncluded
 import app.morphe.util.toPublicAccessFlags
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction
+import java.util.logging.Logger
 
 private const val EXTENSION_CLASS = "Lapp/morphe/extension/shared/spoof/MicroGStreamSpoofingPatch;"
+
+internal val spoofLogger = Logger.getLogger("MicroGStreamSpoofingPatch")
 
 /**
  * Setting above the 'Spoof video streams' switch, or empty if 'MicroG support' is not included.
@@ -29,27 +33,53 @@ private const val EXTENSION_CLASS = "Lapp/morphe/extension/shared/spoof/MicroGSt
 internal val microGStreamSpoofingPreferences = mutableSetOf<BasePreference>()
 
 /**
- * @param descriptor Called with the bytes of each token the app receives. Can be hooked more than once.
+ * Matches the method that returns a PoToken. Returns null instead of throwing if the class or method
+ * changed in a newer app version, because this hook only observes the token.
  */
-internal fun hookTokenReceived(descriptor: String) {
-    ReturnPoTokenFingerprint.let {
-        val tokenBytesField = mutableClassDefBy(it.method.returnType).fields.single { field -> field.type == "[B" }
-        val returnMatch = it.instructionMatches.last()
-        // Hooks are added at the index of the return, so the instruction there can be of another hook.
-        val tokenRegister = returnMatch.instruction.registersUsed.first()
+internal fun matchReturnPoToken(): Match? {
+    val tokenClassDef = RequestPoTokenFingerprint.matchOrNull()?.originalClassDef ?: return null
+    return ReturnPoTokenFingerprint.matchOrNull(tokenClassDef)
+}
 
-        it.method.apply {
-            val freeRegister = getFreeRegisterProvider(returnMatch.index, 1, tokenRegister).getFreeRegister()
-
-            addInstructions(
-                returnMatch.index,
-                """
-                    iget-object v$freeRegister, v$tokenRegister, $tokenBytesField
-                    invoke-static { v$freeRegister }, $descriptor
-                """
-            )
-        }
+/**
+ * @param descriptor Called with the bytes of each token the app receives. Can be hooked more than once.
+ * @return False if the hook could not be added because the app method changed.
+ */
+internal fun hookTokenReceived(descriptor: String): Boolean {
+    val match = matchReturnPoToken()
+    if (match == null) {
+        spoofLogger.warning(
+            "ReturnPoTokenFingerprint did not match; skipping token received hook ($descriptor)."
+        )
+        return false
     }
+
+    val tokenBytesField = mutableClassDefBy(match.method.returnType).fields.singleOrNull { field ->
+        field.type == "[B"
+    }
+    if (tokenBytesField == null) {
+        spoofLogger.warning(
+            "PoToken class has no byte[] field; skipping token received hook ($descriptor)."
+        )
+        return false
+    }
+
+    val returnMatch = match.instructionMatches.last()
+    // Hooks are added at the index of the return, so the instruction there can be of another hook.
+    val tokenRegister = returnMatch.instruction.registersUsed.first()
+
+    match.method.apply {
+        val freeRegister = getFreeRegisterProvider(returnMatch.index, 1, tokenRegister).getFreeRegister()
+
+        addInstructions(
+            returnMatch.index,
+            """
+                iget-object v$freeRegister, v$tokenRegister, $tokenBytesField
+                invoke-static { v$freeRegister }, $descriptor
+            """
+        )
+    }
+    return true
 }
 
 /**
@@ -125,17 +155,30 @@ internal fun microGStreamSpoofingPatch(
         }
 
         // Offer to spoof the video streams if YouTube rejects the token.
-        val errorCodeField = mutableClassDefBy(PLAYER_ERROR_CLASS).fields.single { field ->
-            field.type == "Ljava/lang/String;"
-        }
-        errorCodeField.accessFlags = errorCodeField.accessFlags.toPublicAccessFlags()
+        val playerErrorMatch = PlayerFatalErrorFingerprint.matchOrNull()
+        if (playerErrorMatch == null) {
+            spoofLogger.warning(
+                "PlayerFatalErrorFingerprint did not match; skipping playback failure hook."
+            )
+        } else {
+            val errorCodeField = mutableClassDefBy(PLAYER_ERROR_CLASS).fields.singleOrNull { field ->
+                field.type == "Ljava/lang/String;"
+            }
+            if (errorCodeField == null) {
+                spoofLogger.warning(
+                    "Player error class has no String error code field; skipping playback failure hook."
+                )
+            } else {
+                errorCodeField.accessFlags = errorCodeField.accessFlags.toPublicAccessFlags()
 
-        PlayerFatalErrorFingerprint.method.addInstructions(
-            0,
-            """
-                iget-object v0, p1, $errorCodeField
-                invoke-static { v0 }, $EXTENSION_CLASS->onPlaybackFailed(Ljava/lang/String;)V
-            """
-        )
+                playerErrorMatch.method.addInstructions(
+                    0,
+                    """
+                        iget-object v0, p1, $errorCodeField
+                        invoke-static { v0 }, $EXTENSION_CLASS->onPlaybackFailed(Ljava/lang/String;)V
+                    """
+                )
+            }
+        }
     }
 }

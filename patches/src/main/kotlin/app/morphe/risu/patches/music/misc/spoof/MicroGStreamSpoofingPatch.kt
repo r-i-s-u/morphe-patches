@@ -21,9 +21,10 @@ import app.morphe.risu.patches.shared.misc.mediasession.mediaSessionHookPatch
 import app.morphe.risu.patches.shared.misc.request.hookMediaRequest
 import app.morphe.risu.patches.shared.misc.request.hookMediaResponseChunk
 import app.morphe.risu.patches.shared.misc.spoof.ReloadPlayerResponseFingerprint
-import app.morphe.risu.patches.shared.misc.spoof.ReturnPoTokenFingerprint
 import app.morphe.risu.patches.shared.misc.spoof.hookTokenReceived
+import app.morphe.risu.patches.shared.misc.spoof.matchReturnPoToken
 import app.morphe.risu.patches.shared.misc.spoof.microGStreamSpoofingPatch
+import app.morphe.risu.patches.shared.misc.spoof.spoofLogger
 
 private const val EXTENSION_CLASS = "Lapp/morphe/extension/music/patches/ReloadSongWithoutTokenPatch;"
 private const val EXTENSION_REJECTED_TOKEN_CLASS = "Lapp/morphe/extension/music/patches/DetectRejectedTokenPatch;"
@@ -40,8 +41,21 @@ private val reloadSongWithoutTokenPatch = bytecodePatch(
     dependsOn(sharedExtensionPatch, musicVideoInformationPatch)
 
     execute {
-        val tokenClass = classDefBy(ReturnPoTokenFingerprint.method.returnType)
-        val tokenBytesField = tokenClass.fields.single { it.type == "[B" }
+        val returnMatch = matchReturnPoToken()
+        if (returnMatch == null) {
+            spoofLogger.warning(
+                "ReturnPoTokenFingerprint did not match; skipping song reload hooks."
+            )
+            return@execute
+        }
+        val tokenClass = classDefBy(returnMatch.method.returnType)
+        val tokenBytesField = tokenClass.fields.singleOrNull { it.type == "[B" }
+        if (tokenBytesField == null) {
+            spoofLogger.warning(
+                "PoToken class has no byte[] field; skipping song reload hooks."
+            )
+            return@execute
+        }
 
         hookTokenReceived("$EXTENSION_CLASS->onTokenReceived([B)V")
 
