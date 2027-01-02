@@ -10,6 +10,10 @@
 
 package app.morphe.extension.youtube.patches.spoof;
 
+import androidx.annotation.Nullable;
+
+import com.google.protobuf.MessageLite;
+
 import java.util.List;
 
 import app.morphe.extension.shared.settings.Setting;
@@ -61,5 +65,31 @@ public class SpoofVideoStreamsPatch {
 
         app.morphe.extension.shared.spoof.SpoofVideoStreamsPatch.setClientsToUse(
                 availableClients, client);
+    }
+
+    // The official dev.9 bytecode calls these methods on this extension class. The fork keeps the
+    // older, smaller YouTube-specific class because the rest of SVS is owned by the official patch.
+    // Keep binary-compatible no-op overrides here so the merged extension cannot fail verification.
+    // The shared stream-spoofing and MicroG behavior remains in the shared extension class.
+
+    /** Injection point used by official SVS. */
+    public static boolean useSoftwareAv1(boolean original) {
+        return original;
+    }
+
+    /** Injection point used by official SVS. */
+    public static int getSoftwareAv1MaxSize(int original) {
+        return original;
+    }
+
+    /** Injection point used by official SVS. */
+    public static int getSoftwareAv1MaxFrameRate(int original) {
+        return original;
+    }
+
+    /** Injection point used by official SVS. Returning null keeps the original capabilities. */
+    @Nullable
+    public static byte[] overrideMediaCapabilities(@Nullable MessageLite mediaCapabilities) {
+        return null;
     }
 }

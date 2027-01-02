@@ -21,8 +21,8 @@ import app.morphe.risu.patches.shared.misc.mediasession.mediaSessionHookPatch
 import app.morphe.risu.patches.shared.misc.request.hookMediaRequest
 import app.morphe.risu.patches.shared.misc.request.hookMediaResponseChunk
 import app.morphe.risu.patches.shared.misc.spoof.ReloadPlayerResponseFingerprint
-import app.morphe.risu.patches.shared.misc.spoof.hookTokenReceived
-import app.morphe.risu.patches.shared.misc.spoof.matchReturnPoToken
+import app.morphe.risu.patches.shared.misc.spoof.hookTokenBytesReceived
+import app.morphe.risu.patches.shared.misc.spoof.tokenResultTypeOrNull
 import app.morphe.risu.patches.shared.misc.spoof.gmsCoreStreamSpoofingPatch
 import app.morphe.risu.patches.shared.misc.spoof.spoofLogger
 
@@ -41,14 +41,14 @@ private val reloadSongWithoutTokenPatch = bytecodePatch(
     dependsOn(sharedExtensionPatch, musicVideoInformationPatch)
 
     execute {
-        val returnMatch = matchReturnPoToken()
-        if (returnMatch == null) {
+        val tokenType = tokenResultTypeOrNull()
+        if (tokenType == null) {
             spoofLogger.warning(
-                "ReturnPoTokenFingerprint did not match; skipping song reload hooks."
+                "PoToken fingerprint did not match; skipping song reload hooks."
             )
             return@execute
         }
-        val tokenClass = classDefBy(returnMatch.method.returnType)
+        val tokenClass = classDefBy(tokenType)
         val tokenBytesField = tokenClass.fields.singleOrNull { it.type == "[B" }
         if (tokenBytesField == null) {
             spoofLogger.warning(
@@ -57,7 +57,14 @@ private val reloadSongWithoutTokenPatch = bytecodePatch(
             return@execute
         }
 
-        hookTokenReceived("$EXTENSION_CLASS->onTokenReceived([B)V")
+        // Hook the token constructor/field write instead of the return instruction, so this does
+        // not break the official ReturnPoTokenFingerprint when official SVS runs in the same patcher.
+        if (!hookTokenBytesReceived("$EXTENSION_CLASS->onTokenReceived([B)V")) {
+            spoofLogger.warning(
+                "Could not attach the Music token-reload callback; skipping song reload hooks."
+            )
+            return@execute
+        }
 
         SongPlayerConstructorFingerprint.let {
             val songTokenField = classDefBy(it.method.parameterTypes.first().toString()).fields.single { field ->
@@ -129,8 +136,8 @@ private val detectRejectedTokenPatch = bytecodePatch(
 
 internal val gmsCoreStreamSpoofingPatch = gmsCoreStreamSpoofingPatch(
     block = {
-        // No add-on settings patch dependency: the official Morphe settings patch owns the UI,
-        // while MicroG support writes this preference to morphe_addon_prefs.xml.
+        // The official Morphe settings patch owns the UI. The Music SpoofVideoStreams bridge
+        // contributes this preference through morphe_addon_prefs.xml.
         dependsOn(
             sharedExtensionPatch,
             reloadSongWithoutTokenPatch,

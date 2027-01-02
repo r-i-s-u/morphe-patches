@@ -688,6 +688,20 @@ public class SpoofVideoStreamsPatch {
     }
 
     /**
+     * @return The url of a request for a SABR stream, or null if the request is for anything else.
+     */
+    @Nullable
+    public static Uri getSabrStreamUri(MediaHttpRequest request) {
+        String url = request.patch_getUrl();
+        if (url == null || !url.contains(STREAM_URL_PATH)) {
+            return null;
+        }
+
+        Uri uri = Uri.parse(url);
+        return STREAM_URL_PATH.equals(uri.getPath()) && uri.getQueryParameter("sabr") != null ? uri : null;
+    }
+
+    /**
      * Injection point.
      * <p>
      * Called off the main thread when native code starts a media request.

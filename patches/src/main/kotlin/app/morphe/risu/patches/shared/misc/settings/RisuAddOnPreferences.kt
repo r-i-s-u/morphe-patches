@@ -11,7 +11,10 @@ package app.morphe.risu.patches.shared.misc.settings
 import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.resourceFile
 import app.morphe.patcher.patch.resourceXml
+import app.morphe.patcher.xml.XmlElement
 import app.morphe.risu.patches.shared.misc.settings.preference.BasePreference
+import app.morphe.risu.patches.shared.misc.settings.preference.PreferenceCategory
+import app.morphe.risu.patches.shared.misc.settings.preference.PreferenceScreenPreference
 
 /**
  * Key of the official Morphe Advanced screen.
@@ -38,6 +41,7 @@ const val MORPHE_PRIVACY_SCREEN_KEY = "morphe_privacy_screen"
 internal fun writeAddOnPreferences(
     screenKey: String,
     preferences: Collection<BasePreference>,
+    afterKey: String? = null,
 ) {
     if (preferences.isEmpty()) return
 
@@ -61,17 +65,38 @@ internal fun writeAddOnPreferences(
             setAttribute("key", screenKey)
         }
 
-        preferences.forEach { preference ->
-            // Make repeated writes idempotent when the same execute path runs more than once.
-            preference.key?.let { key ->
-                screen.children.firstOrNull { existing ->
-                    existing.attribute("android:key") == key
-                }?.remove()
-            }
+        // The official merger first looks for "after", then falls back to the screen key.
+        // Keeping both lets an older/newer official build append to the screen if the anchor moves.
+        if (!afterKey.isNullOrBlank()) {
+            screen.setAttribute("after", afterKey)
+        }
 
+        val incomingKeys = preferences.flatMapTo(mutableSetOf()) { it.allPreferenceKeys() }
+
+        // Remove old copies of whole categories/screens too, not only direct preference children.
+        screen.children.toList().forEach { existing ->
+            if (existing.allPreferenceKeysDeep().any { it in incomingKeys }) {
+                existing.remove()
+            }
+        }
+
+        preferences.forEach { preference ->
             preference.serialize(screen, screen.children.size)
         }
     }
+}
+
+private fun BasePreference.allPreferenceKeys(): Set<String> = buildSet {
+    key?.let(::add)
+    when (this@allPreferenceKeys) {
+        is PreferenceCategory -> preferences.forEach { addAll(it.allPreferenceKeys()) }
+        is PreferenceScreenPreference -> preferences.forEach { addAll(it.allPreferenceKeys()) }
+    }
+}
+
+private fun XmlElement.allPreferenceKeysDeep(): Set<String> = buildSet {
+    attribute("android:key")?.let(::add)
+    children.forEach { addAll(it.allPreferenceKeysDeep()) }
 }
 
 /**

@@ -8,8 +8,10 @@
 package app.morphe.risu.patches.shared.misc.spoof
 
 import app.morphe.patcher.Match
+import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
+import app.morphe.patcher.extensions.InstructionExtensions.instructions
 import app.morphe.patcher.patch.PatchDefinition
 import app.morphe.patcher.patch.mutableClassDefBy
 import app.morphe.patcher.patch.patch
@@ -19,8 +21,11 @@ import app.morphe.patcher.util.registersUsed
 import app.morphe.risu.patches.shared.misc.settings.preference.BasePreference
 import app.morphe.util.setExtensionIsPatchIncluded
 import app.morphe.util.toPublicAccessFlags
+import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction
+import com.android.tools.smali.dexlib2.iface.reference.FieldReference
 import java.util.logging.Logger
 
 private const val EXTENSION_CLASS = "Lapp/morphe/extension/shared/spoof/MicroGStreamSpoofingPatch;"
@@ -83,6 +88,86 @@ internal fun hookTokenReceived(descriptor: String): Boolean {
 }
 
 /**
+ * @return The obfuscated token result class, or null if both PoToken fingerprints moved.
+ */
+internal fun tokenResultTypeOrNull(): String? =
+    matchReturnPoToken()?.method?.returnType
+        ?: RequestPoTokenFingerprint.matchOrNull()?.method?.returnType
+
+/**
+ * Hooks writes to the token result's `byte[]` field in its constructors.
+ *
+ * Unlike [hookTokenReceived], this does not insert instructions between `CHECK_CAST` and
+ * `RETURN_OBJECT`. It therefore cannot invalidate the official ReturnPoTokenFingerprint when the
+ * official MicroG stream-spoofing patch runs in the same patcher.
+ *
+ * @param descriptor Static method that receives the token bytes.
+ * @return False if the token class/field or constructor writes could not be found.
+ */
+internal fun hookTokenBytesReceived(descriptor: String): Boolean {
+    val tokenType = tokenResultTypeOrNull()
+    if (tokenType == null) {
+        spoofLogger.warning(
+            "PoToken result class did not match; skipping token bytes hook ($descriptor)."
+        )
+        return false
+    }
+
+    val tokenClass = mutableClassDefBy(tokenType)
+    val tokenBytesField = tokenClass.fields.singleOrNull { field -> field.type == "[B" }
+    if (tokenBytesField == null) {
+        spoofLogger.warning(
+            "PoToken class has no byte[] field; skipping token bytes hook ($descriptor)."
+        )
+        return false
+    }
+
+    data class FieldWrite(val index: Int, val register: Int)
+
+    val targets = tokenClass.methods.mapNotNull { method ->
+        if (method.instructions.any { it.toString().contains(descriptor) }) {
+            return@mapNotNull null
+        }
+
+        val writes = method.instructions.mapIndexedNotNull { index, instruction ->
+            if (instruction.opcode != Opcode.IPUT_OBJECT) return@mapIndexedNotNull null
+
+            val field = (instruction as? ReferenceInstruction)?.reference as? FieldReference
+                ?: return@mapIndexedNotNull null
+            if (field.type != "[B" || field.name != tokenBytesField.name) {
+                return@mapIndexedNotNull null
+            }
+
+            val register = (instruction as? TwoRegisterInstruction)?.registerA
+                ?: return@mapIndexedNotNull null
+
+            FieldWrite(index, register)
+        }
+
+        writes.takeIf { it.isNotEmpty() }?.let { method to it }
+    }
+
+    if (targets.isEmpty()) {
+        spoofLogger.warning(
+            "No PoToken byte[] constructor write matched; skipping token bytes hook ($descriptor)."
+        )
+        return false
+    }
+
+    targets.forEach { (method, writes) ->
+        // Reverse order keeps earlier instruction indices valid while inserting.
+        writes.sortedByDescending { it.index }.forEach { write ->
+            method.addInstruction(
+                write.index + 1,
+                "invoke-static { v${write.register} }, $descriptor"
+            )
+        }
+    }
+
+    return true
+}
+
+/**
  * Lets the app use tokens of Morphe MicroG, so its own video streams work without spoofing them.
  */
 internal fun gmsCoreStreamSpoofingPatch(
@@ -93,6 +178,14 @@ internal fun gmsCoreStreamSpoofingPatch(
     block()
 
     execute {
+        if (OfficialPatchPresence.isOfficialMicroGStreamSpoofingPresent()) {
+            spoofLogger.info(
+                "Official MicroG stream spoofing/Spoof video streams is present; " +
+                    "skipping duplicate base MicroG token hooks."
+            )
+            return@execute
+        }
+
         setExtensionIsPatchIncluded(EXTENSION_CLASS)
 
         ServiceBindIntentUtilsFingerprint.let {

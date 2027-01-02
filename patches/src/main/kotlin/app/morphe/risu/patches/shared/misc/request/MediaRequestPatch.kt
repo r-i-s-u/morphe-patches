@@ -13,7 +13,11 @@ import app.morphe.patcher.patch.PatchDefinition
 import app.morphe.patcher.patch.mutableClassDefBy
 import app.morphe.patcher.patch.patch
 import app.morphe.patcher.util.addPatchInterface
+import app.morphe.risu.patches.shared.misc.spoof.OfficialPatchPresence
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
+import java.util.logging.Logger
+
+private val logger = Logger.getLogger("RisuMediaRequestPatch")
 
 private const val EXTENSION_MEDIA_HTTP_REQUEST_INTERFACE =
     "Lapp/morphe/extension/shared/patches/MediaHttpRequest;"
@@ -35,6 +39,14 @@ internal fun mediaRequestPatch(
     block()
 
     execute {
+        if (OfficialPatchPresence.isOfficialMediaRequestPatchPresent()) {
+            logger.info(
+                "Official MediaRequestPatch/Spoof video streams is present; " +
+                    "skipping duplicate HttpRequest/HttpHeader interface hooks."
+            )
+            return@execute
+        }
+
         mutableClassDefBy(HTTP_REQUEST_CLASS_TYPE).apply {
             // Each field of the request has its own type.
             val urlField = instanceFields.single { field -> field.type == "Ljava/lang/String;" }

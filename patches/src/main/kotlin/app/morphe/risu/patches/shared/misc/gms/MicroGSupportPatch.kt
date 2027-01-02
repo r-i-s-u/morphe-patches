@@ -40,11 +40,7 @@ import app.morphe.risu.patches.all.misc.clone.setOrGetFallbackPackageName
 import app.morphe.risu.patches.all.misc.resources.addAppResources
 import app.morphe.risu.patches.all.misc.resources.addResourcesPatch
 import app.morphe.patches.all.misc.gms.gmsCorePackageQueriesPatch
-import app.morphe.risu.patches.shared.misc.settings.MORPHE_ADVANCED_SCREEN_KEY
-import app.morphe.risu.patches.shared.misc.settings.writeAddOnPreferences
 import app.morphe.risu.patches.shared.misc.settings.preference.BasePreferenceScreen
-import app.morphe.risu.patches.shared.misc.settings.preference.ListPreference
-import app.morphe.risu.patches.shared.misc.spoof.gmsCoreStreamSpoofingPreferences
 import app.morphe.util.indexOfFirstStringInstructionOrThrow
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction21c
@@ -756,20 +752,9 @@ fun microGSupportResourcePatch(
         addSpoofingMetadata()
         addOldMicroGActivity()
 
-        // The bytecode patch is also included for root/MicroG builds that do not show this add-on
-        // setting, so the preference is registered here rather than by that patch itself.
-        val streamSpoofingPreference = ListPreference(
-            key = "morphe_microg_stream_spoofing",
-            tag = "app.morphe.extension.shared.settings.preference.MicroGStreamSpoofingPreference"
-        )
-        gmsCoreStreamSpoofingPreferences.add(streamSpoofingPreference)
-
-        // The old forked settings screen is gone. Merge this list into the single official
-        // Advanced screen through the add-on declaration.
-        writeAddOnPreferences(
-            screenKey = MORPHE_ADVANCED_SCREEN_KEY,
-            preferences = gmsCoreStreamSpoofingPreferences,
-        )
+        // The MicroG stream-spoofing preference is contributed by the YouTube/Music
+        // SpoofVideoStreams compatibility bridge. It merges the preference into the official
+        // "Spoof video streams" screen, matching official MicroG support placement.
 
         executeBlock()
     }
