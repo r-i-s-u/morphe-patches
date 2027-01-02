@@ -25,6 +25,7 @@ import app.morphe.patcher.patch.InstallerType
 import app.morphe.patcher.patch.Patch
 import app.morphe.patcher.patch.PatchAvailability
 import app.morphe.patcher.patch.PatchDefinition
+import app.morphe.patcher.patch.mutableClassDefByOrNull
 import app.morphe.patcher.patch.patch
 import app.morphe.patcher.patch.replaceStrings
 import app.morphe.patcher.patch.resourceXml
@@ -361,7 +362,44 @@ fun microGSupportPatch(
         executeBlock()
     }
 
+    // Official SVS merges the upstream extension classes in the same run. Its duplicate
+    // MicroGStreamSpoofingPatch can survive extension merging and call the official
+    // MicroGSupportPatch instead of RisuMicroGSupportPatch. Official MicroG support itself is
+    // excluded, so patch that extension's package injection after every extension DEX is merged.
+    finalize {
+        val resolvedPackageName = setOrGetFallbackPackageName(toPackageNameDefault)
+        patchOfficialMicroGSupportExtension(fromPackageName, resolvedPackageName)
+    }
+
     block()
+}
+
+private const val OFFICIAL_MICROG_SUPPORT_EXTENSION_CLASS =
+    "Lapp/morphe/extension/shared/patches/MicroGSupportPatch;"
+
+/**
+ * Supplies the same package-name injections to the official MicroG support extension class.
+ *
+ * The class is absent in fork-only builds, so this is a no-op unless the official bundle/extension
+ * was merged in the same patcher.
+ */
+private fun patchOfficialMicroGSupportExtension(
+    originalPackageName: String,
+    supportedPackageName: String,
+) {
+    val extensionClass = mutableClassDefByOrNull(OFFICIAL_MICROG_SUPPORT_EXTENSION_CLASS) ?: return
+
+    extensionClass.methods.firstOrNull { method ->
+        method.name == "getOriginalPackageName" &&
+            method.parameterTypes.isEmpty() &&
+            method.returnType == "Ljava/lang/String;"
+    }?.returnEarly(originalPackageName)
+
+    extensionClass.methods.firstOrNull { method ->
+        method.name == "getRomPackageNames" &&
+            method.parameterTypes.isEmpty() &&
+            method.returnType == "Ljava/lang/String;"
+    }?.returnEarly((ROM_PACKAGE_NAMES + supportedPackageName).joinToString(","))
 }
 
 /**
