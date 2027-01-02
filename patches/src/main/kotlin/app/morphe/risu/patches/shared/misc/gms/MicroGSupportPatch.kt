@@ -37,6 +37,7 @@ import app.morphe.risu.patches.all.misc.clone.BASE_GMS_CORE_VENDOR_IDS
 import app.morphe.risu.patches.all.misc.clone.cloneAppPatch
 import app.morphe.risu.patches.all.misc.clone.resolveGmsCoreVendorId
 import app.morphe.risu.patches.all.misc.clone.rewriteGmsCoreVendorOccurrences
+import app.morphe.risu.patches.all.misc.clone.setPackageName
 import app.morphe.risu.patches.all.misc.clone.setOrGetFallbackPackageName
 import app.morphe.risu.patches.all.misc.resources.addAppResources
 import app.morphe.risu.patches.all.misc.resources.addResourcesPatch
@@ -182,7 +183,11 @@ fun microGSupportPatch(
     execute {
         GooglePlayUtilityFingerprint.method.returnEarly(0)
 
-        val toPackageName = setOrGetFallbackPackageName(toPackageNameDefault)
+        val requestedPackageName = setOrGetFallbackPackageName(toPackageNameDefault)
+        val toPackageName = ensureMicroGSupportedPackageName(requestedPackageName, fromPackageName)
+        if (toPackageName != requestedPackageName) {
+            setPackageName(toPackageName)
+        }
         val vendorId = resolveGmsCoreVendorId(gmsCoreVendorGroupId, toPackageNameDefault, toPackageName)
 
         // Exact string replacements.
@@ -376,6 +381,28 @@ fun microGSupportPatch(
 
 private const val OFFICIAL_MICROG_SUPPORT_EXTENSION_CLASS =
     "Lapp/morphe/extension/shared/patches/MicroGSupportPatch;"
+
+private const val MICROG_SUPPORTED_PACKAGE_PREFIX = "app.morphe."
+
+/**
+ * The bundled MicroG token services only allow original package names or packages with the
+ * `app.morphe.` prefix. A custom Clone-app package such as `com.rishu.youtube` binds successfully
+ * but receives `API_DISABLED`, causing infinite buffering after the first minute.
+ */
+private fun ensureMicroGSupportedPackageName(
+    packageName: String,
+    originalPackageName: String,
+): String {
+    if (
+        packageName == originalPackageName ||
+        packageName.startsWith(MICROG_SUPPORTED_PACKAGE_PREFIX) ||
+        packageName in ROM_PACKAGE_NAMES
+    ) {
+        return packageName
+    }
+
+    return MICROG_SUPPORTED_PACKAGE_PREFIX + packageName
+}
 
 /**
  * Supplies the same package-name injections to the official MicroG support extension class.
